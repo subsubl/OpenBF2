@@ -34,9 +34,10 @@ bool hasAbilityPosition(const Vec2& position)
 {
     const float sentinel = -4000.0f;
     const float epsilon = FLT_EPSILON;
+    const Vec2* const posPtr = &position;
     bool valid;
     __asm {
-        mov ecx, position
+        mov ecx, posPtr
         fld dword ptr [ecx+4]
         fsub sentinel
         fabs
