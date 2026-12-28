@@ -33,6 +33,15 @@ struct Fh2UtilsConfig {
     std::map<std::string, Fh2Color> colors;
     std::map<std::string, std::string> toggleSettings;
     std::map<std::string, std::string> chatListSettings;
+    struct SniperRangeEntry {
+        float pitch = 0.0f;
+        std::string label;
+    };
+    struct SniperRangingConfig {
+        std::vector<SniperRangeEntry> entries;
+        int currentIndex = 0;
+    };
+    std::map<std::string, SniperRangingConfig> sniperRanging;
     float chatFadeTime = 0.1f;
 };
 
@@ -359,6 +368,57 @@ public:
     { config().chatFadeTime = parseFloat(arg(0)); }
 };
 
+std::string toLowerAscii(const std::string& s)
+{
+    std::string out = s;
+    for (size_t i = 0; i < out.size(); ++i) {
+        if (out[i] >= 'A' && out[i] <= 'Z') out[i] = static_cast<char>(out[i] - 'A' + 'a');
+    }
+    return out;
+}
+
+class CreateSniperRangingConfigBinding final : public Fh2UtilsBindingBase {
+public:
+    CreateSniperRangingConfigBinding()
+        : Fh2UtilsBindingBase("fh2utils", "createSniperRangingConfig", 2, 3) {}
+    void executeObjectMethod() override
+    {
+        if (arg(0).empty() || arg(1).empty()) return;
+        const std::string key = toLowerAscii(arg(0));
+        Fh2UtilsConfig::SniperRangingConfig cfg;
+        const std::string& spec = arg(1);
+        size_t pos = 0;
+        while (pos < spec.size()) {
+            size_t comma = spec.find(',', pos);
+            if (comma == std::string::npos) comma = spec.size();
+            const std::string token = spec.substr(pos, comma - pos);
+            const size_t colon = token.find(':');
+            if (colon != std::string::npos) {
+                Fh2UtilsConfig::SniperRangeEntry entry;
+                entry.pitch = parseFloat(token.substr(0, colon));
+                entry.label = token.substr(colon + 1);
+                if (!entry.label.empty()) cfg.entries.push_back(entry);
+            }
+            pos = comma + 1;
+        }
+        if (!cfg.entries.empty()) {
+            int idx = !arg(2).empty() ? std::atoi(arg(2).c_str()) : 0;
+            if (idx < 0) idx = 0;
+            if (idx >= static_cast<int>(cfg.entries.size()))
+                idx = static_cast<int>(cfg.entries.size()) - 1;
+            cfg.currentIndex = idx;
+            config().sniperRanging[key] = cfg;
+        }
+    }
+};
+
+class SniperSaveScriptBinding final : public Fh2UtilsBindingBase {
+public:
+    SniperSaveScriptBinding()
+        : Fh2UtilsBindingBase("fh2utils", "sniperSaveScript", 1, 1) {}
+    void executeObjectMethod() override {}
+};
+
 SettingsRepoStringGetBinding g_settingsRepoStringGet;
 ToggleableHudSettingsBinding g_toggleableHudSettings;
 BindMinimapAlphaBinding g_bindMinimapAlpha;
@@ -375,6 +435,8 @@ SetNodeSecondaryAlphaVarBinding g_setNodeSecondaryAlphaVar;
 ResetToDefaultsCmdBinding g_resetToDefaultsCmd;
 IngameChatListSettingsBinding g_ingameChatListSettings;
 SetIngameChatFadeTimeBinding g_setIngameChatFadeTime;
+CreateSniperRangingConfigBinding g_createSniperRangingConfig;
+SniperSaveScriptBinding g_sniperSaveScript;
 
 } // namespace
 
@@ -407,6 +469,21 @@ bool fh2UtilsGetHideTicketsInRoundWonText() { return config().hideTicketsInRound
 float fh2UtilsGetMinimapRotationSpeed() { return config().minimapRotationSpeed; }
 float fh2UtilsGetMinimapInterpolationSpeed() { return config().minimapInterpolationSpeed; }
 float fh2UtilsGetWeaponScrollMenuDelay() { return config().weaponScrollMenuDelay; }
+
+bool fh2UtilsGetSniperRanging(const std::string& weaponName,
+                             std::string& prevOut,
+                             std::string& currOut,
+                             std::string& nextOut)
+{
+    const auto it = config().sniperRanging.find(toLowerAscii(weaponName));
+    if (it == config().sniperRanging.end() || it->second.entries.empty()) return false;
+    const auto& cfg = it->second;
+    const int idx = cfg.currentIndex;
+    currOut = cfg.entries[idx].label;
+    prevOut = (idx > 0) ? cfg.entries[idx - 1].label : std::string();
+    nextOut = (idx + 1 < static_cast<int>(cfg.entries.size())) ? cfg.entries[idx + 1].label : std::string();
+    return true;
+}
 
 } } }
 #endif // !DEDICATED

@@ -2,6 +2,7 @@
 #include "HudAmmo.h"
 #if !DEDICATED
 #include "BF2HudManager.h"
+#include "Fh2UtilsConsole.h"
 #include "HudBlinker.h"
 #include "HudInformationAdapter.h"
 #include "../Core/EventManager.h"
@@ -743,6 +744,18 @@ bool HudAmmo::updatePrimaryWeapon(world::IObject* object)
         ? clampUnitWeapon(1.0f - weapon->getTotalReloadTimeLeftInPercent())
         : 0.0f;
     s_fh2Weapon.sniperIsInIronsights = (weapon->getZoom() == 1);
+    if (HudInformationLayer* const layer = static_cast<HudInformationLayer*>(g_hudInformationLayer)) {
+        std::string prevRange, currRange, nextRange;
+        const bool showRange = (weapon->getZoom() == 1) && weaponObject->getTemplate()
+            && fh2UtilsGetSniperRanging(weaponObject->getTemplate()->getName(),
+                                       prevRange, currRange, nextRange);
+        if (bool* slot = layer->getBoolByName("FH2ShowRange")) *slot = showRange;
+        if (showRange) {
+            if (const char** s = layer->getStringByName("FH2ScopeRangePrev")) updateString(s, prevRange.c_str());
+            if (const char** s = layer->getStringByName("FH2ScopeRange")) updateString(s, currRange.c_str());
+            if (const char** s = layer->getStringByName("FH2ScopeRangeNext")) updateString(s, nextRange.c_str());
+        }
+    }
     m_field0f4 = weapon->getHeat();
     m_field0ed = m_field0f4 > 0.0f;
     m_field0bf = m_field0ed && weapon->getShowHudIcon();

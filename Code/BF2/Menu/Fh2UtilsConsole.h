@@ -24,6 +24,10 @@ bool fh2UtilsGetHideTicketsInRoundWonText();
 float fh2UtilsGetMinimapRotationSpeed();
 float fh2UtilsGetMinimapInterpolationSpeed();
 float fh2UtilsGetWeaponScrollMenuDelay();
+bool fh2UtilsGetSniperRanging(const std::string& weaponName,
+                             std::string& prevOut,
+                             std::string& currOut,
+                             std::string& nextOut);
 
 } } }
 #endif // !DEDICATED
