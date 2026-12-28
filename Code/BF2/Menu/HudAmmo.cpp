@@ -52,6 +52,21 @@ namespace dice { namespace hfe { namespace world {
 float projectileTimeToLive(void* projectile);
 } } }
 namespace dice { namespace hfe { namespace hud {
+namespace {
+struct Fh2WeaponHudState {
+    bool primaryDelayToUseShow = false;
+    float primaryDelayToUse = 0.0f;
+    bool sniperIsInIronsights = false;
+};
+Fh2WeaponHudState s_fh2Weapon;
+
+float clampUnitWeapon(float value)
+{
+    if (value < 0.0f) return 0.0f;
+    if (value > 1.0f) return 1.0f;
+    return value;
+}
+}
 char HudAmmo::s_emptyString;
 wchar_t HudAmmo::s_emptyWideString;
 HudAmmo::HudAmmo(meme::System* system) // 7A5B10, complete1428-byte body
@@ -596,7 +611,13 @@ bool HudAmmo::updatePrimaryWeapon(world::IObject* object)
 
     bool hasMag = false;
     if (hudCompRaw) {
-        if (!weapon) { m_field12d = true; return true; }
+        if (!weapon) {
+        s_fh2Weapon.primaryDelayToUseShow = false;
+        s_fh2Weapon.primaryDelayToUse = 0.0f;
+        s_fh2Weapon.sniperIsInIronsights = false;
+        m_field12d = true;
+        return true;
+    }
 
         if (!hudComp->getHudInfo()->showInfo) {                         // info +0xB4
             world::IPlayer* const local = playerManager->getLocalHumanPlayer();
@@ -662,7 +683,13 @@ bool HudAmmo::updatePrimaryWeapon(world::IObject* object)
         m_field108 = hudComp->getHudInfo()->minVisualDeviation;
     }
 
-    if (!weapon) { m_field12d = true; return true; }
+    if (!weapon) {
+        s_fh2Weapon.primaryDelayToUseShow = false;
+        s_fh2Weapon.primaryDelayToUse = 0.0f;
+        s_fh2Weapon.sniperIsInIronsights = false;
+        m_field12d = true;
+        return true;
+    }
     updateCrosshairPositions(weapon);
     if (hudCompRaw && !hudComp->getHudInfo()->showInfo) return false;
     m_field12d = true;
@@ -711,6 +738,11 @@ bool HudAmmo::updatePrimaryWeapon(world::IObject* object)
     m_field0ea = weapon->getZoom() != 0;
     m_field0b8 = 1.0f - weapon->getTotalReloadTimeLeftInPercent();
     m_field0bc = m_field0b8 < 1.0f;
+    s_fh2Weapon.primaryDelayToUseShow = !weapon->isReloading() && !weapon->isReadyToUseFire();
+    s_fh2Weapon.primaryDelayToUse = s_fh2Weapon.primaryDelayToUseShow
+        ? clampUnitWeapon(1.0f - weapon->getTotalReloadTimeLeftInPercent())
+        : 0.0f;
+    s_fh2Weapon.sniperIsInIronsights = (weapon->getZoom() == 1);
     m_field0f4 = weapon->getHeat();
     m_field0ed = m_field0f4 > 0.0f;
     m_field0bf = m_field0ed && weapon->getShowHudIcon();
@@ -1352,6 +1384,9 @@ bool HudAmmo::registerData() // 7A62C0; all return values ignored
     information()->registerBool("PrimaryEternalMagsShow", &m_field0be);
     information()->registerBool("PrimaryReloadTimeShow", &m_field0bc);
     information()->registerFloat("PrimaryReloadTime", &m_field0b8);
+    information()->registerBool("FH2PrimaryDelayToUseShow", &s_fh2Weapon.primaryDelayToUseShow);
+    information()->registerFloat("FH2PrimaryDelayToUse", &s_fh2Weapon.primaryDelayToUse);
+    information()->registerBool("FH2SniperIsInIronsights", &s_fh2Weapon.sniperIsInIronsights);
     information()->registerBool("PrimarySingleFireShow", &m_field0c1);
     information()->registerBool("SecondarySingleFireShow", &m_field0cf);
     information()->registerBool("PrimaryAmmoBarShow", &m_field0ac);
