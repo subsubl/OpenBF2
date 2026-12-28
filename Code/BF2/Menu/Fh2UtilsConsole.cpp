@@ -3,6 +3,7 @@
 #if !DEDICATED
 #include "BF2HudManager.h"
 #include "Bf2MenuMapNode.h"
+#include "HudColors.h"
 #include "../Core/ConsoleObjectBase.h"
 #include "../Core/ConsoleObjects.h"
 #include "../Core/SettingsRepostitory.h"
@@ -66,6 +67,48 @@ void setHudBoolIfRegistered(const char* name, bool value)
         static_cast<HudInformationLayer*>(g_hudInformationLayer);
     if (bool* slot = layer->getBoolByName(std::string(name)))
         *slot = value;
+}
+
+void applyFh2Color(const std::string& name, const Fh2Color& c)
+{
+    const meme::Color mc = { c.r, c.g, c.b, c.a };
+    if (name == "ScoreboardEnemyDeadTextColor") {
+        scoreboardDeadColors[1] = mc;
+    } else if (name == "ScoreboardFriendlyDeadTextColor") {
+        scoreboardDeadColors[2] = mc;
+        scoreboardDeadColors[3] = mc;
+    } else if (name == "ScoreboardFriendlyNamesTextColor") {
+        scoreboardNameColors[2] = mc;
+    } else if (name == "ScoreboardEnemyNamesTextColor") {
+        scoreboardNameColors[1] = mc;
+        scoreboardNameColors[3] = mc;
+    } else if (name == "ScoreboardSquadNamesTextColor") {
+        scoreboardSquadColors[1] = mc;
+        scoreboardSquadColors[2] = mc;
+        scoreboardSquadColors[3] = mc;
+    } else if (name == "MinimapFriendlyUnitIconColor") {
+        mapObjectColors[2] = mc;
+    } else if (name == "CommanderListBoxesColor") {
+        commanderCellColors[0] = mc;
+    } else if (name == "CommanderListBoxesHighlightedColor") {
+        commanderCellColors[1] = mc;
+        commanderHighlightColors[1] = mc;
+    } else if (name == "CommanderSquadIconColor") {
+        commanderSquadIconColors[0] = mc;
+        commanderSquadIconColors[1] = mc;
+    } else if (name == "OrderMoveColor") {
+        mapOrderColors[4] = mc;
+    } else if (name == "OrderAttackColor") {
+        mapOrderColors[5] = mc;
+    } else if (name == "OrderDefendColor") {
+        mapOrderColors[6] = mc;
+    } else if (name == "OrderRepairColor") {
+        mapOrderColors[7] = mc;
+    } else if (name == "OrderDestroyColor") {
+        mapOrderColors[8] = mc;
+    } else if (name == "OrderMineColor") {
+        mapOrderColors[9] = mc;
+    }
 }
 
 class Fh2UtilsBindingBase : public ConsoleObjectBaseImpl {
@@ -229,6 +272,7 @@ public:
             if (m_argCount >= 5) c.a = parseFloat(arg(4));
         }
         config().colors[name] = c;
+        applyFh2Color(name, c);
     }
 };
 
