@@ -2,7 +2,7 @@
 // AIDLL.dll 0x10123490 is instruction-identical to RendDX9.dll 0x10078270.
 // The dedicated engine implementation has different rounding and remains declaration-only.
 #include "Mat4.h"
-#if !defined(_MSC_VER) || !defined(_M_IX86) || defined(__clang__)
+#if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "PortableX87.h"
 #endif
 #if !DEDICATED || defined(BF2_IMAGE_AIDLL)
@@ -14,7 +14,7 @@ namespace {
 float roundedPairProduct(float left, float right)
 {
     float value;
-#if defined(_MSC_VER) && defined(_M_IX86) && !defined(__clang__)
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld left
         fmul right
@@ -29,7 +29,7 @@ float roundedPairProduct(float left, float right)
 double pairProduct(float left, float right)
 {
     double value;
-#if defined(_MSC_VER) && defined(_M_IX86) && !defined(__clang__)
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld left
         fmul right
@@ -45,9 +45,10 @@ void cofactor(float& output, double a0, double b0, double a1, double b1,
               double a2, double b2, double a3, double b3, double a4, double b4,
               double a5, double b5)
 {
-#if defined(_MSC_VER) && defined(_M_IX86) && !defined(__clang__)
+#if defined(_MSC_VER) && defined(_M_IX86)
+    float* const outPtr = &output;
     __asm {
-        mov edx, output
+        mov edx, outPtr
         fld a0
         fmul b0
         fld a1
@@ -78,7 +79,7 @@ void divideByDeterminant(const float* input, float* output)
     const float one = 1.0f;
     // Retain the reciprocal on the x87 stack throughout all16 scaled stores.
     // No zero/NaN/infinity test exists in either shipped image.
-#if defined(_MSC_VER) && defined(_M_IX86) && !defined(__clang__)
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         mov ecx, input
         mov edx, output
