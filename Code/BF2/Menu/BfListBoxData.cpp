@@ -600,7 +600,7 @@ int BfListBoxData::getAvailableWidth(int index, int alignment)
         ListBoxColumn* column = m_columns[index];
         if (column) {
             int start = column->width;
-            if (alignment > 0 && alignment <= 2 && (!m_field022 || !m_activeColumn->field019)) {
+            if (alignment > 0 && alignment <= 2 && (!m_field022 || !m_activeColumn || !m_activeColumn->field019)) {
                 if (m_node->m_border) {
                     const int border = m_node->m_left;
                     return getColumnRightEdge(column->index + 1) - border;
