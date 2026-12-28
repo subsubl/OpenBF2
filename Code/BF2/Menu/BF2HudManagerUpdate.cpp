@@ -30,6 +30,8 @@
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Core/System.h"
 #include "../Core/SettingsRepostitory.h"
+#include <cstdio>
+#include <cstdlib>
 
 namespace dice { namespace hfe {
 class IMenuLogic;
@@ -121,6 +123,48 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
                 setMode(1, true);
                 gameLogic->selectSpawnGroup(player, 0);
                 setDone(false);
+            }
+            static const bool s_autoSpawn = (std::getenv("BF2_AUTO_SPAWN") != 0);
+            static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+            if (s_autoSpawn && m_field11c && spawnManager) {
+                static float s_autoSpawnWait = 1.0f;
+                s_autoSpawnWait -= delta;
+                if (s_autoSpawnWait <= 0.0f) {
+                    s_autoSpawnWait = 2.0f;
+                    const int team = player->getTeam();
+                    int foundId = 0;
+                    for (int id = 1; id < 128; ++id) {
+                        ISpawnGroup* cand = static_cast<SpawnManager*>(spawnManager)->getSpawnGroup(id);
+                        if (cand && cand->getActive(false) && cand->getTeam() == team) {
+                            foundId = id;
+                            break;
+                        }
+                    }
+                    if (foundId > 0) {
+                        m_field11c->m_selectedTeam = team;
+                        m_field11c->setSpawnGroup(foundId);
+                        setDone(true);
+                        if (s_devDiag) {
+                            std::fprintf(stderr, "[DIAG] BF2_AUTO_SPAWN: selected spawnGroup=%d team=%d -> setDone(true)\n", foundId, team);
+                            std::fflush(stderr);
+                        }
+                    } else if (s_devDiag) {
+                        std::fprintf(stderr, "[DIAG] BF2_AUTO_SPAWN: no active spawnGroup found for team=%d\n", team);
+                        std::fflush(stderr);
+                    }
+                }
+            }
+        }
+        static const bool s_autoScoreboard = (std::getenv("BF2_AUTO_SCOREBOARD") != 0);
+        if (s_autoScoreboard && player->getIsAlive() && m_field104) {
+            static float s_sbWait = 2.0f;
+            static bool s_sbDone = false;
+            if (!s_sbDone) {
+                s_sbWait -= delta;
+                if (s_sbWait <= 0.0f) {
+                    s_sbDone = true;
+                    m_field104->setBool("ScoreboardShow", true);
+                }
             }
         }
         if (ref2System) {
