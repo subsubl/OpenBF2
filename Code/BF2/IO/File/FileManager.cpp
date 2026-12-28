@@ -405,6 +405,8 @@ IArchive* FileManager::mountArchive(const std::string& archiveName,
             break;
     }
     if (!arc)
+        arc = openArchive(resolved, 0, true);
+    if (!arc)
         return 0;
 
     // Configure and index
