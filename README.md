@@ -7,6 +7,22 @@ It should be indistinguishable from retail and provide all the features retail d
 This is an independent reconstruction in progress. Parts of the engine remain incomplete;
 successful compilation or a diagnostic executable does not establish a playable game.
 
+## Fork Status (`subsubl/OpenBF2`)
+
+This fork adds mod compatibility and Linux/Wine client fixes on top of upstream OpenBF2, targeting standalone WWII mod playability (such as [bf2-slovenia-golovec](https://github.com/subsubl/bf2-slovenia-golovec) / `mods/fh2`) alongside vanilla `mods/bf2`:
+
+- **SwiffPlayer / `gameswf` menu fixes (`Code/BF2/External/gameswf/gameswf_impl.cpp`):**
+  - Execute `DoInitAction` tags up through the target frame before placing new sprites in `apply_goto_frame` and `execute_frame_tags`, ensuring `Object.registerClass` bindings (`InputField`, `CheckBox`, `Radio`, `ScrollTainer`, `SelectBox`, `ProgressBar`, `ToggleField`, `SortButton`, `Slider`) are active when `PlaceObject2` triggers `on_event_load -> bind_class_prototype`.
+  - Drain `frame=0` actions in `on_event_load()` instead of discarding them, fixing FH2 Login and Singleplayer UI component initialization and map list rendering.
+- **Mod HUD & CLI login support:**
+  - `Code/BF2/Game/HudInformationLayer.cpp`: dynamically registers fallback slots for custom mod HUD variables without altering `HudInformationLayer::State` layout.
+  - `Code/BF2/Menu/HudConsoleBindings.cpp`: safely ignores unimplemented mod HUD console bindings (such as `hudManager.setSpottedAngle`) instead of aborting.
+  - `Code/BF2/Game/Main/BF2Engine.cpp`: supports password-free `+playerName <name>` offline quick-login.
+- **Wine / DXVK runtime:**
+  - Requires native `d3dx9_24=n,b;d3dx9_25=n,b` (alongside `d3d9=n,b;dinput8=n,b`) in `WINEDLLOVERRIDES` so `ID3DXEffectCompiler` compiles world shaders cleanly.
+- **Known gap:**
+  - Loading `mods/fh2` maps in `BF2.exe` currently hits `SyntaxError` on `mods/fh2/python/game/__init__.py` (`from . import readConfig`) because OpenBF2 embeds Python 2.3 while FH2 scripts use Python 2.5+ relative imports.
+
 ## Start here
 
 - [Getting started](docs/getting-started.md): toolchains, build targets, and runtime setup.
