@@ -668,6 +668,7 @@ bool BfListBoxData::insertWideCell(int index, int row, std::wstring text,
 }
 int BfListBoxData::measureText(System* system, std::wstring text, int column, int row, int* fontMode)
 {
+    if (!m_node || !system) return 0;
     int characters[256];
     std::string narrow;
     std::wstring wide;
