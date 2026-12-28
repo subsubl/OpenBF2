@@ -6,10 +6,13 @@
 #include "DefaultZoomComp.h"
 
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <sstream>
 #include <string>
 
 #include "../GenericFireArm.h"
+#include "../../../IGameLogic.h"
 #include "../../Game/Soldier.h"
 #include "../../IObject.h"
 #include "../../IPlayer.h"
@@ -23,6 +26,7 @@
 
 namespace dice {
 namespace hfe {
+extern IGameLogic* gameLogic;
 namespace world {
 
 namespace {
@@ -341,6 +345,17 @@ void DefaultZoomComp::changeZoom(int camera, bool immediate)
     IPlayer* const player = firearm()->getPlayer();
     if (!player || camera == m_currentZoom)
         return;
+
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+    static int s_zoomLogCount = 0;
+    if (s_devDiag && ++s_zoomLogCount <= 60)
+    {
+        std::fprintf(stderr, "[DIAG][ZOOM] changeZoom %d->%d imm=%d tick=%d srv=%d weapon=%s\n",
+            m_currentZoom, camera, immediate ? 1 : 0, WorldPref::getTickCount(),
+            gameLogic ? (gameLogic->isServer() ? 1 : 0) : -1,
+            firearm()->getTemplate() ? firearm()->getTemplate()->getName().c_str() : "?");
+        std::fflush(stderr);
+    }
 
     m_changeTick = static_cast<unsigned int>(WorldPref::getTickCount());
     const std::vector<float>& factors = m_defaultTemplate->getZoomFactors();

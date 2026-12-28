@@ -1075,7 +1075,28 @@ void GenericFireArm::internalHandleMessage(TemplateMessage message, IPlayer* pla
         }
     }
 
-    if (busy(false))
+    const bool isBusy = busy(false);
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+    static int s_wpnLogCount = 0;
+    if (s_devDiag && (messageValue == 3 || messageValue == 7 || messageValue == 9) && ++s_wpnLogCount <= 80)
+    {
+        std::fprintf(stderr,
+                     "[DIAG][WPN] msg=%d btn=%d tick=%d srv=%d busy=%d weapon=%s"
+                     " (deployDone=%u ammo=%d fire=%d zoom=%d anim=%d heat=%d)\n",
+                     messageValue, static_cast<int>(firingButton), WorldPref::getTickCount(),
+                     gameLogic ? (gameLogic->isServer() ? 1 : 0) : -1,
+                     isBusy ? 1 : 0,
+                     m_template ? m_template->getName().c_str() : "?",
+                     static_cast<unsigned int>(m_deployDoneTick),
+                     m_ammoComp ? (m_ammoComp->busy() ? 1 : 0) : -1,
+                     m_fireComp ? (m_fireComp->busy() ? 1 : 0) : -1,
+                     m_zoomComp ? (m_zoomComp->busy() ? 1 : 0) : -1,
+                     m_animationComp ? (m_animationComp->busy() ? 1 : 0) : -1,
+                     getHasHeat() ? 1 : 0);
+        std::fflush(stderr);
+    }
+
+    if (isBusy)
     {
         if (frTrace)
         {
@@ -2570,6 +2591,17 @@ void GenericFireArm::setTargetObject(IObject* target)
 // path instead of leaving m_byte1D4 latched forever.
 void GenericFireArm::processStateSyncedData()
 {
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+    static int s_syncLogCount = 0;
+    if (s_devDiag && m_syncedCamera != getZoom() && ++s_syncLogCount <= 40)
+    {
+        std::fprintf(stderr,
+                     "[DIAG][WPN] processStateSyncedData camera %d->%d tick=%d srv=%d weapon=%s\n",
+                     getZoom(), m_syncedCamera, WorldPref::getTickCount(),
+                     gameLogic ? (gameLogic->isServer() ? 1 : 0) : -1,
+                     m_template ? m_template->getName().c_str() : "?");
+        std::fflush(stderr);
+    }
     setCurrentNrOfMags(m_syncedCurrentNrOfMags);
     setAmmoInMag(0, m_syncedAmmoInMag);
     if (m_fireComp)
