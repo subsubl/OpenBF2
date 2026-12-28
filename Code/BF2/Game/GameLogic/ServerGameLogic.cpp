@@ -381,7 +381,12 @@ void ServerGameLogic::update(float deltaTime)
 {
     if (!m_isLevelLoaded)                                                      // +0x38
         return;
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+    static int s_diagSglCount = 0;
+    const bool logThis = s_devDiag && (++s_diagSglCount <= 15);
+    if (logThis) { fprintf(stderr, "[DIAG] SGL::update #%d status=%d\n", s_diagSglCount, m_gameStatus); fflush(stderr); }
     GameLogic::update(deltaTime);
+    if (logThis) { fprintf(stderr, "[DIAG] SGL::update #%d after GameLogic::update\n", s_diagSglCount); fflush(stderr); }
     if (world::artilleryManager)
         world::artilleryManager->update(deltaTime);
     if (world::commanderToolsManager)
@@ -398,12 +403,19 @@ void ServerGameLogic::update(float deltaTime)
     }
     else if (status == GameStatus_Playing)                                     // 1
     {
+        if (logThis) { fprintf(stderr, "[DIAG] SGL::update #%d uPlaying enter\n", s_diagSglCount); fflush(stderr); }
         uPlaying(deltaTime);                                                   // recovered 1,981-byte gameplay tick
+        if (logThis) { fprintf(stderr, "[DIAG] SGL::update #%d uPlaying leave\n", s_diagSglCount); fflush(stderr); }
         status = m_gameStatus;
     }
     if (status == GameStatus_PreGame)                                          // 3 - re-read after the handler
+    {
+        if (logThis) { fprintf(stderr, "[DIAG] SGL::update #%d uPreGame enter\n", s_diagSglCount); fflush(stderr); }
         uPreGame(deltaTime);
+        if (logThis) { fprintf(stderr, "[DIAG] SGL::update #%d uPreGame leave\n", s_diagSglCount); fflush(stderr); }
+    }
     ServerVoteManager::getInstance()->updateKickPlayers();                     // always
+    if (logThis) { fprintf(stderr, "[DIAG] SGL::update #%d done\n", s_diagSglCount); fflush(stderr); }
 }
 
 
@@ -737,9 +749,13 @@ void ServerGameLogic::uPlayingInsideGameArea(float deltaTime)
 // and their spawn tick set to now + 30 * m_startDelay.
 void ServerGameLogic::uPreGame(float)
 {
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+    if (s_devDiag) { fprintf(stderr, "[DIAG] uPreGame enter m_preGame=%d\n", (int)m_preGame); fflush(stderr); }
     if (m_preGame)                                                             // +0x1F0
         uFirstPreGame();
+    if (s_devDiag) { fprintf(stderr, "[DIAG] uPreGame setGameStatus(Playing)\n"); fflush(stderr); }
     setGameStatus(GameStatus_Playing, false, 0.0f);
+    if (s_devDiag) { fprintf(stderr, "[DIAG] uPreGame resetPlayerFreeCameraPosition loop\n"); fflush(stderr); }
     const float spawnDelayTicks = 30.0f * m_startDelay;                        // +0x1FC
     const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();   // +0x3C
     for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
@@ -749,21 +765,27 @@ void ServerGameLogic::uPreGame(float)
         const int tick = WorldPref::getTickCount();
         player->setSpawnAtTick(static_cast<unsigned int>(spawnDelayTicks + static_cast<float>(tick)));   // IPlayer +0xF0
     }
+    if (s_devDiag) { fprintf(stderr, "[DIAG] uPreGame done\n"); fflush(stderr); }
 }
 
 void ServerGameLogic::uFirstPreGame()
 {
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
     m_preGame = false;                                                         // +0x1F0
+    if (s_devDiag) { fprintf(stderr, "[DIAG] uFirstPreGame CPs=%u\n", (unsigned)m_controlPointMap.size()); fflush(stderr); }
     for (std::map<unsigned int, world::IObject*>::iterator it = m_controlPointMap.begin();
          it != m_controlPointMap.end(); ++it)
         static_cast<world::ControlPoint*>(it->second)->reset();                // primary +0x180
+    if (s_devDiag) { fprintf(stderr, "[DIAG] uFirstPreGame Depots=%u\n", (unsigned)m_supplyDepotMap.size()); fflush(stderr); }
     for (std::map<unsigned int, world::IObject*>::iterator it = m_supplyDepotMap.begin();
          it != m_supplyDepotMap.end(); ++it)
         // > 0x81BB3D0; PE 0x45624B -> 0x5736F0 (misnamed in the IDB).
         static_cast<world::SupplyDepot*>(it->second)->reset();                 // direct, no null/QI guard
+    if (s_devDiag) { fprintf(stderr, "[DIAG] uFirstPreGame Spawners=%u\n", (unsigned)m_objectSpawnerMap.size()); fflush(stderr); }
     for (std::map<unsigned int, world::IObject*>::iterator it = m_objectSpawnerMap.begin();
          it != m_objectSpawnerMap.end(); ++it)
         static_cast<world::ObjectSpawner*>(it->second)->reset();
+    if (s_devDiag) { fprintf(stderr, "[DIAG] uFirstPreGame done\n"); fflush(stderr); }
 }
 
 void ServerGameLogic::uFirstPlaying()

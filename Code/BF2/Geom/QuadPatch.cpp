@@ -1775,7 +1775,16 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
     TerrainCullerNode** const end = reinterpret_cast<TerrainCullerNode**>(list->last);
     currentDetailMap = -1;
     int previous = -2;
-    if (!t->m_lowQualityB)
+    static int s_diagPatchDraw = 0;
+    const bool diagThis = (std::getenv("BF2_DEV_DIAG") != 0) && (begin && (*begin)->lod == 0) && (++s_diagPatchDraw == 50);
+    if (diagThis)
+    {
+        ::renddx9abi::logf("[DIAG] QuadPatch::drawFinal lod0 #50 patch=%d dbg=%u hasNoDet=%d lowQB=%d detFirst=%p detLast=%p",
+            patchIndex, t->m_drawDebugFlags, (int)hasNoDetailLayers, (int)t->m_lowQualityB, detailLayers.first, detailLayers.last);
+    }
+    bool drewDetail = false;
+    const bool forceLow = (std::getenv("BF2_DIAG_FORCE_LOW_TERRAIN") != 0);
+    if (!t->m_lowQualityB && !forceLow)
     {
         for (int layerIter = -1; layerIter < 7; ++layerIter)
         {
@@ -1881,7 +1890,11 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
                 if ((t->m_drawDebugFlags & 2) == 0)
                 {
                     const unsigned int prims = count / 3;
+                    if (diagThis)
+                        ::renddx9abi::logf("[DIAG] QuadPatch::drawFinal #500 layer=%d pass=%d prims=%u start=%u",
+                            layer, t->m_currentPass, prims, table[0]);
                     drawPatchRange(t, prims, s_vertexCount, table[0]);
+                    drewDetail = true;
                     ++terrainRendererStat(628);
                     terrainRendererStat(632) += prims;
                     ++it;
@@ -1919,7 +1932,15 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
                     ++it;
                 }
                 if (!flushed && static_cast<int>(total) > 0)
+                {
+                    if (diagThis)
+                        ::renddx9abi::logf("[DIAG] QuadPatch::drawFinal lod0 merged layer=%d pass=%d total=%u start=%u detMap=%p tex=%p sel=(%.1f,%.1f,%.1f)",
+                            layer, t->m_currentPass, total / 3, start, detailMap[detailLayer->detailIndex / 3],
+                            reinterpret_cast<TerrainDetailTexture**>(t->m_detailTextures.first)[detailLayer->detailIndex]->texture,
+                            detailLayer->selectorX, detailLayer->selectorY, detailLayer->selectorZ);
                     drawPatchRange(t, total / 3, s_vertexCount, start);
+                    drewDetail = true;
+                }
             }
         }
     }
@@ -1946,7 +1967,7 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
         if (node->patch != this)
             break;
         const int lod = node->lod;
-        if (lod || t->m_lowQualityB)
+        if (lod || t->m_lowQualityB || forceLow || !drewDetail)
         {
             if (t->m_currentLod != lod)
                 t->setMorphConstants(lod);

@@ -892,6 +892,22 @@ void Terrain::drawFinal()
     dx9rend::vertexDeclarationBind(m_vertexDeclaration);
     dx9rend::effectSetTechniqueByName(m_effect, vc71::string(m_lowQuality ? "Low_Terrain" : "Hi_Terrain"));
     dx9rend::effectBegin(m_effect);
+    {
+        static int s_diagFinalCount = 0;
+        if (std::getenv("BF2_DEV_DIAG") && ++s_diagFinalCount == 10)
+        {
+            const unsigned int nVis = list->first ? static_cast<unsigned int>((list->last - list->first) / sizeof(TerrainCullerNode*)) : 0;
+            QuadPatch* p0 = nVis ? (*reinterpret_cast<TerrainCullerNode**>(list->first))->patch : 0;
+            ::renddx9abi::logf("[DIAG] Terrain::drawFinal #10: lowQ=%d lowQB=%d hemiMode=%d msaa=%d nVis=%u sun=(%.2f,%.2f,%.2f) gi=(%.2f,%.2f,%.2f) amb=(%.2f,%.2f,%.2f) p0=%p noDet=%d cmap=%p lmap=%p lowd=%p det0=%p det1=%p",
+                (int)m_lowQuality, (int)m_lowQualityB, dx9rend::rendererGetHemiRenderMode(), (int)isMultisampleActive(), nVis,
+                m_sunColor.x, m_sunColor.y, m_sunColor.z,
+                m_giColor.x, m_giColor.y, m_giColor.z,
+                m_ambientColor.x, m_ambientColor.y, m_ambientColor.z,
+                (void*)p0, p0 ? (int)p0->hasNoDetailLayers : -1,
+                p0 ? p0->colormap : 0, p0 ? p0->lightmap : 0, p0 ? p0->lowDetailmap : 0,
+                p0 ? p0->detailMap[0] : 0, p0 ? p0->detailMap[1] : 0);
+        }
+    }
     if (m_flag35B)
     {
         // sub_10074300(6, __FILE__, 2557, "") << the message - dice's debug stream, kept as one line.

@@ -403,6 +403,10 @@ bool GameClient::update(int steps, float dt)
     const bool demoPlaying = m_demoRecorder != 0;    // : recorder && 54B8F0(recorder)
     if (demoPlaying)
         GAMECLIENT_FRONTIER("update", "DemoRecorder playback predicate (54B8F0) is unmapped");
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+    static int s_diagUpdateCount = 0;
+    const bool logThis = s_devDiag && (++s_diagUpdateCount <= 5);
+    if (logThis) { fprintf(stderr, "[DIAG] GameClient::update #%d steps=%d m_isRunning=%d\n", s_diagUpdateCount, steps, (int)m_isRunning); fflush(stderr); }
     if (!demoPlaying)
     {
         if (steps)
@@ -410,6 +414,7 @@ bool GameClient::update(int steps, float dt)
     }
     else if (!m_isRunning && steps)
         ok = receive(dt);
+    if (logThis) { fprintf(stderr, "[DIAG] GameClient::update #%d after receive -> ok=%d m_isRunning=%d\n", s_diagUpdateCount, (int)ok, (int)m_isRunning); fflush(stderr); }
 
     if (m_disconnectRequested)
     {
@@ -438,7 +443,9 @@ bool GameClient::update(int steps, float dt)
             if (demoPlaying)
                 receive(dt);
             world::responsePhysicsManager->resetCachedCollisionObjects();   // +0x28
+            if (logThis) { fprintf(stderr, "[DIAG] GameClient::update #%d stepWorld enter\n", s_diagUpdateCount); fflush(stderr); }
             stepWorld(dt);
+            if (logThis) { fprintf(stderr, "[DIAG] GameClient::update #%d stepWorld leave\n", s_diagUpdateCount); fflush(stderr); }
             world::responsePhysicsManager->startFrame();                    // +0x2C
             if (i == steps - 1)
             {

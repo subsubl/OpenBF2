@@ -266,19 +266,31 @@ void BetweenRoundsLogic::onMouseMove(int x, int y)
 }
 void BetweenRoundsLogic::onMouseButtonDown()
 {
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+    if (s_devDiag)
+    {
+        fprintf(stderr, "[DIAG] BetweenRoundsLogic::onMouseButtonDown busy=%d\n", (int)m_host->getBusy());
+        fflush(stderr);
+    }
     if (m_host->getBusy())                                                    // +0x2B8
         return;
     m_mouseDown = true;
+    if (m_player)
+        m_player->queueMouseState(m_mouseX, m_mouseY, 1);
     m_player->legacyModeOff();                                                // +0x74
 }
 void BetweenRoundsLogic::onMouseButtonUp()
 {
     m_mouseDown = false;
+    if (m_player)
+        m_player->queueMouseState(m_mouseX, m_mouseY, 0);
 }
 void BetweenRoundsLogic::onMouseDoubleClick()
 {
     if (m_host->getBusy())                                                    // +0x2B8
         return;
+    if (m_player)
+        m_player->queueMouseState(m_mouseX, m_mouseY, 2);
     m_player->legacyModeOn();                                                 // +0x78
 }
 

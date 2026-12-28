@@ -2357,6 +2357,10 @@ void clearPlayerActionsPerConnection(IClientConnection* connection);            
 // uses elapsed time from getDeltaTime. Recording sends after each simulation step.
 bool GameServer::update(int steps, float dt)
 {
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+    static int s_diagUpdateCount = 0;
+    const bool logThis = s_devDiag && dt >= 0.0f && (++s_diagUpdateCount <= 5);
+    if (logThis) { fprintf(stderr, "[DIAG] GameServer::update #%d enter (steps=%d dt=%f)\n", s_diagUpdateCount, steps, dt); fflush(stderr); }
     if (dt < 0.0f)                                              // fldz / fucomip: 0 <= dt is the full path
     {
         processReceivedPackets();
@@ -2385,7 +2389,9 @@ bool GameServer::update(int steps, float dt)
     {
         ++bf2Engine->dword54;                                   // BF2Engine +0x54 - the engine's frame counter
         world::responsePhysicsManager->startFrame();            // +0x2C
+        if (logThis) { fprintf(stderr, "[DIAG] GameServer::update #%d simulateFrame enter\n", s_diagUpdateCount); fflush(stderr); }
         simulateFrame(dt);                                      // the parameter, not getDeltaTime()
+        if (logThis) { fprintf(stderr, "[DIAG] GameServer::update #%d simulateFrame leave\n", s_diagUpdateCount); fflush(stderr); }
         world::responsePhysicsManager->stopFrame();             // +0x30
         if (isRecordingDemo())                                  // an extra send per iteration while recording
         {
@@ -2512,29 +2518,44 @@ int g_collisionDumpFlag = 0;                            // ds:0x8ABA820 [UNRESOL
 
 bool GameServer::simulateFrame(float dt)
 {
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+    static int s_diagSimCount = 0;
+    const bool logThis = s_devDiag && (++s_diagSimCount <= 15);
+    if (logThis) { fprintf(stderr, "[DIAG] simulateFrame #%d: gameLogic->update\n", s_diagSimCount); fflush(stderr); }
     gameLogic->update(dt);                                      // +0x20
     if (gameLogic->getGameStatus() == 1)                        // +0x158: playing
     {
         if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
+        {
+            if (logThis) { fprintf(stderr, "[DIAG] simulateFrame #%d: aiInstance->update\n", s_diagSimCount); fflush(stderr); }
             ai::aiInstance()->update(static_cast<double>(dt));
+        }
     }
+    if (logThis) { fprintf(stderr, "[DIAG] simulateFrame #%d: processEvents\n", s_diagSimCount); fflush(stderr); }
     eventManager->processEvents(dt);                            // +0x20
+    if (logThis) { fprintf(stderr, "[DIAG] simulateFrame #%d: simulatePlayersUpdate\n", s_diagSimCount); fflush(stderr); }
     simulatePlayersUpdate(dt);
     if (gameLogic->getGameStatus() != 4)
     {
         updateTriggerManager(dt);
         updateTriggerableManager(dt);
+        if (logThis) { fprintf(stderr, "[DIAG] simulateFrame #%d: updateObjects\n", s_diagSimCount); fflush(stderr); }
         world::objectManager->updateObjects(dt, static_cast<world::UpdateFreqencyType>(0), 3);
+        if (logThis) { fprintf(stderr, "[DIAG] simulateFrame #%d: simulatePlayersPhysics\n", s_diagSimCount); fflush(stderr); }
         simulatePlayersPhysics(dt);
+        if (logThis) { fprintf(stderr, "[DIAG] simulateFrame #%d: physicsNodeManager->update\n", s_diagSimCount); fflush(stderr); }
         world::physicsNodeManager->update(dt, 0, 0);
         world::responsePhysicsManager->resetCachedCollisionObjects();
+        if (logThis) { fprintf(stderr, "[DIAG] simulateFrame #%d: updateWorldCollision\n", s_diagSimCount); fflush(stderr); }
         updateWorldCollision(dt);
         world::responsePhysicsManager->resetCachedCollisionObjects();
+        if (logThis) { fprintf(stderr, "[DIAG] simulateFrame #%d: simulatePlayersCollisions\n", s_diagSimCount); fflush(stderr); }
         simulatePlayersCollisions(dt);
         world::physicsNodeManager->postFrameUpdate();
         world::responsePhysicsManager->postFrameUpdate();
         updatePortals(dt);
     }
+    if (logThis) { fprintf(stderr, "[DIAG] simulateFrame #%d: done\n", s_diagSimCount); fflush(stderr); }
     ++m_frameCount;                                             // +0x60
     memory::nextPhysicFrame();
     if (*g_collDumpAllTests == 1)

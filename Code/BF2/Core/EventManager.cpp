@@ -348,10 +348,26 @@ void EventManager::dispatchEvent(EventNode* node)
     node->m_time = m_time;
 
     // Select the handler list once, but re-read the event category for each callback.
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+    const bool logGameStatus = s_devDiag && (node->m_category == ECGameLogic) && (id == 1);
     Handler* h = m_handlers[node->m_category];
+    int idx = 0;
     while (h != 0)
     {
+        if (logGameStatus)
+        {
+            void* vtbl = h->m_listener ? *reinterpret_cast<void**>(h->m_listener) : 0;
+            std::fprintf(stderr, "[DIAG] ECGameLogic(1) listener[%d]=%p vtbl=%p\n",
+                         idx, (void*)h->m_listener, vtbl);
+            std::fflush(stderr);
+        }
         h->m_listener->handleEvent(node->m_category, id, node, userData);
+        if (logGameStatus)
+        {
+            std::fprintf(stderr, "[DIAG] ECGameLogic(1) listener[%d] done\n", idx);
+            std::fflush(stderr);
+        }
+        ++idx;
         h = h->m_next;
     }
 

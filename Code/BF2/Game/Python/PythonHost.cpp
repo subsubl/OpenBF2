@@ -912,9 +912,19 @@ void PythonHost::handleEvent(EventCategory category, unsigned int id, EventNode*
     // eax, [eax+14h]` at 0x8161EDF, inside the loop) but the current node is not re-validated, so a
     // callback that erases its own entry leaves this walking a freed node. Not guarded in the
     // original; the re-read is reproduced because it is what lets a callback append safely.
+    static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+    int cbIdx = 0;
     for (std::list<PyRef>::iterator it = m_data->m_list14.begin();
-         it != m_data->m_list14.end(); ++it)
+         it != m_data->m_list14.end(); ++it, ++cbIdx)
     {
+        if (s_devDiag)
+        {
+            PyObject* r = PyObject_Repr(it->get());
+            const char* s = r ? PyString_AsString(r) : "<null>";
+            std::fprintf(stderr, "[DIAG] PyGameStatus(%d) cb[%d] enter: %s\n", code, cbIdx, s ? s : "?");
+            std::fflush(stderr);
+            Py_XDECREF(r);
+        }
         PyObject* result;
         {
             // buildArgs' own guard returns an empty PyRef when Python is down - see its note. The
@@ -922,6 +932,11 @@ void PythonHost::handleEvent(EventCategory category, unsigned int id, EventNode*
             PyRef args = buildArgs(code);
             result = PyObject_CallObject(it->get(), args);
         }   // args released here - the binary decrefs the tuple before it looks at the result
+        if (s_devDiag)
+        {
+            std::fprintf(stderr, "[DIAG] PyGameStatus(%d) cb[%d] leave result=%p\n", code, cbIdx, (void*)result);
+            std::fflush(stderr);
+        }
 
         // A raising callback IS swallowed, NOT logged. PyErr_Clear and nothing else - no Debug
         // line, no getExceptionText, and the callback stays registered. That is the opposite of

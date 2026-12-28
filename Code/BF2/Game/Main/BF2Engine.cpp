@@ -1685,6 +1685,14 @@ bool BF2Engine::mainLoop()
 
 #if !DEDICATED
     // THE menu / movie ARM - BF2.exe 0x40CA80, never in a dedicated image
+    static void* s_diagLastMenuLogic = (void*)1;
+    if ((void*)menuLogic != s_diagLastMenuLogic)
+    {
+        s_diagLastMenuLogic = (void*)menuLogic;
+        fprintf(stderr, "[DIAG] mainLoop menuLogic changed -> %p (moviePlayer=%p byte52=%d)\n",
+                (void*)menuLogic, (void*)moviePlayer, (int)byte52);
+        fflush(stderr);
+    }
     if (menuActive && !menuLogic && s_activateMenuOnFrame1)
     {
         // First frame: log the profile in from the settings, raise the main menu, draw it once.
@@ -1776,7 +1784,20 @@ bool BF2Engine::mainLoop()
         if (!simRateZero)
         {
             g_system->restoreFPUExceptions();                       //  (vtbl+0x30) - a 1-byte ret in every image
-            if (!game->update(ticks, 1.0f / 30.0f))                 // dt = 0x3D088889
+            static const bool s_devDiag = (std::getenv("BF2_DEV_DIAG") != 0);
+            static int s_diagGameUpdateCount = 0;
+            if (s_devDiag && ++s_diagGameUpdateCount <= 5)
+            {
+                fprintf(stderr, "[DIAG] game->update #%d enter (ticks=%d)\n", s_diagGameUpdateCount, ticks);
+                fflush(stderr);
+            }
+            const bool gameUpdated = game->update(ticks, 1.0f / 30.0f); // dt = 0x3D088889
+            if (s_devDiag && s_diagGameUpdateCount <= 5)
+            {
+                fprintf(stderr, "[DIAG] game->update #%d leave -> %d\n", s_diagGameUpdateCount, (int)gameUpdated);
+                fflush(stderr);
+            }
+            if (!gameUpdated)
                 shutdownGame(true);                                //  on a failed update
         }
     }
@@ -2379,6 +2400,8 @@ bool BF2Engine::startMission(const std::string& map, const std::string& /*mode -
 #endif
 
     const bool started = startGame(false, false);
+    fprintf(stderr, "[DIAG] startMission: startGame returned %d, menuLogic=%p\n", (int)started, (void*)menuLogic);
+    fflush(stderr);
     if (!started)
     {
         activateMenu(0);
@@ -2560,6 +2583,31 @@ void BF2Engine::renderMenu(int renderTicks, float renderDt, double wallDelta, bo
         menuLogic->endFrame();                              // +0x34
     }
     updateMenuInput(renderTicks, renderDt);
+
+    if (const char* autoMap = std::getenv("BF2_AUTO_MAP"))
+    {
+        static int s_autoMapFrames = 0;
+        if (menuLogic && menuLogic->getClassId() == CID_MainMenuLogic && ++s_autoMapFrames == 60)
+        {
+            settings->boolSet(std::string("GSMenu"), false);
+            settings->stringSet(std::string("GSGameMode"), std::string("sp1"));
+            startMission(std::string(autoMap), std::string("sp1"));
+            return;
+        }
+    }
+
+    if (std::getenv("BF2_AUTO_JOIN") && menuLogic && menuLogic->getClassId() != CID_MainMenuLogic
+        && gameLogic && gameLogic->getGameStatus() == 1)
+    {
+        static bool s_autoJoined = false;
+        if (!s_autoJoined)
+        {
+            s_autoJoined = true;
+            MenuEvent autoJoin;
+            autoJoin.type = 15;
+            menuLogic->getSwiffHost()->pushEvent(autoJoin);
+        }
+    }
 
     MenuEvent event;
     ui::ISwiffHost* host = menuLogic->getSwiffHost();       // +0x20

@@ -586,6 +586,29 @@ static int __stdcall bf2Main(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR
     return 0;
 }
 
+static void diagLogException(EXCEPTION_POINTERS* ep)
+{
+    if (!ep || !ep->ExceptionRecord || !ep->ContextRecord)
+        return;
+    const EXCEPTION_RECORD* er = ep->ExceptionRecord;
+    const CONTEXT* ctx = ep->ContextRecord;
+    fprintf(stderr, "[DIAG] CRASH code=0x%08lX addr=%p EIP=0x%08lX ESP=0x%08lX EBP=0x%08lX EAX=0x%08lX EBX=0x%08lX ECX=0x%08lX EDX=0x%08lX ESI=0x%08lX EDI=0x%08lX\n",
+            (unsigned long)er->ExceptionCode, er->ExceptionAddress,
+            (unsigned long)ctx->Eip, (unsigned long)ctx->Esp, (unsigned long)ctx->Ebp,
+            (unsigned long)ctx->Eax, (unsigned long)ctx->Ebx, (unsigned long)ctx->Ecx,
+            (unsigned long)ctx->Edx, (unsigned long)ctx->Esi, (unsigned long)ctx->Edi);
+    const DWORD* sp = reinterpret_cast<const DWORD*>(ctx->Esp);
+    fprintf(stderr, "[DIAG] STACK:");
+    for (int i = 0; i < 48 && !IsBadReadPtr(sp + i, 4); ++i)
+    {
+        DWORD v = sp[i];
+        if ((v >= 0x00401000 && v <= 0x01000000) || (v >= 0x10000000 && v <= 0x22000000))
+            fprintf(stderr, " 0x%08lX", (unsigned long)v);
+    }
+    fprintf(stderr, "\n");
+    fflush(stderr);
+}
+
 // Desktop entry wrapper and SEH frame. Do not create objects with C++ destructors
 // in this function because it contains __try. [INFERRED] name.
 static int bf2WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine)
@@ -629,7 +652,8 @@ static int bf2WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
         {
             result = bf2Main(hInstance, hPrevInstance, lpCmdLine);
         }
-        __except (writeCrashDump(GetExceptionInformation(), crashDumpTargetName(dumpFileName)),
+        __except (diagLogException(GetExceptionInformation()),
+                  writeCrashDump(GetExceptionInformation(), crashDumpTargetName(dumpFileName)),
                   EXCEPTION_EXECUTE_HANDLER)
         {
             result = 42;                            //  / 0x40180C: `mov edi, 2Ah`
