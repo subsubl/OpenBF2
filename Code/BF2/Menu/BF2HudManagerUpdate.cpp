@@ -158,12 +158,17 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
         static const bool s_autoScoreboard = (std::getenv("BF2_AUTO_SCOREBOARD") != 0);
         if (s_autoScoreboard && player->getIsAlive() && m_field104) {
             static float s_sbWait = 2.0f;
-            static bool s_sbDone = false;
-            if (!s_sbDone) {
+            static bool s_sbLogged = false;
+            if (s_sbWait > 0.0f) {
                 s_sbWait -= delta;
-                if (s_sbWait <= 0.0f) {
-                    s_sbDone = true;
-                    m_field104->setBool("ScoreboardShow", true);
+            } else {
+                if (getMode() != 9) setMode(9, false);
+                if (!s_sbLogged) {
+                    s_sbLogged = true;
+                    if (std::getenv("BF2_DEV_DIAG")) {
+                        std::fprintf(stderr, "[DIAG] BF2_AUTO_SCOREBOARD: setMode(9)\n");
+                        std::fflush(stderr);
+                    }
                 }
             }
         }
