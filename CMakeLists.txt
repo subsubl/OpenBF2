@@ -201,6 +201,7 @@ set(bf2_client_only_sources
     "${BF2_ROOT}/Menu/BF2HudManagerHudEvents.cpp"
     "${BF2_ROOT}/Menu/BF2HudManagerFrontiers.cpp"
     "${BF2_ROOT}/Menu/ClientConsoleModules.cpp"
+    "${BF2_ROOT}/Menu/Fh2UtilsConsole.cpp"
     "${BF2_ROOT}/Menu/HudConsoleBindings.cpp"
     "${BF2_ROOT}/Menu/ProfileConsoleBindings.cpp"
     "${BF2_ROOT}/Menu/ClientUiFrontiers.cpp"

@@ -1,0 +1,368 @@
+// Native fh2utils.* console command bindings for Forgotten Hope 2 mod support.
+#include "Fh2UtilsConsole.h"
+#if !DEDICATED
+#include "BF2HudManager.h"
+#include "Bf2MenuMapNode.h"
+#include "../Core/ConsoleObjectBase.h"
+#include "../Core/ConsoleObjects.h"
+#include "../Core/SettingsRepostitory.h"
+#include "../Game/HudInformationLayer.h"
+#include "../Game/Main/BF2ClientSeams.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace dice { namespace hfe { namespace hud {
+namespace {
+
+struct Fh2UtilsConfig {
+    float minimapRotationSpeed = -24.0f;
+    float minimapInterpolationSpeed = -10.0f;
+    float weaponScrollMenuDelay = 1.0f;
+    bool disableMinimapFrame = false;
+    bool roundMinimapMask = false;
+    bool hideTicketsInRoundWonText = false;
+    std::string resetToDefaultsCmd;
+    std::string minimapAlphaVar;
+    std::string minimapFullyOpenVar;
+    std::string secondaryAlphaVar;
+    std::map<std::string, Fh2Color> colors;
+    std::map<std::string, std::string> toggleSettings;
+    std::map<std::string, std::string> chatListSettings;
+    float chatFadeTime = 0.1f;
+};
+
+Fh2UtilsConfig& config()
+{
+    static Fh2UtilsConfig s_cfg;
+    return s_cfg;
+}
+
+ConsoleObjects::ConsoleObjectList& bindingStorage()
+{
+    static ConsoleObjects::ConsoleObjectList s_bindings;
+    return s_bindings;
+}
+
+bool parseBool(const std::string& value)
+{
+    if (value.empty()) return false;
+    if (value == "0" || value == "false" || value == "FALSE" || value == "False") return false;
+    return std::atoi(value.c_str()) != 0 || value == "true" || value == "TRUE" || value == "True";
+}
+
+float parseFloat(const std::string& value)
+{
+    return static_cast<float>(std::atof(value.c_str()));
+}
+
+void setHudBoolIfRegistered(const char* name, bool value)
+{
+    if (!g_hudInformationLayer) return;
+    HudInformationLayer* const layer =
+        static_cast<HudInformationLayer*>(g_hudInformationLayer);
+    if (bool* slot = layer->getBoolByName(std::string(name)))
+        *slot = value;
+}
+
+class Fh2UtilsBindingBase : public ConsoleObjectBaseImpl {
+protected:
+    Fh2UtilsBindingBase(const char* objectName, const char* functionName,
+                        int minArgs, int maxArgs, const char* returnType = "void")
+        : m_hasResult(false)
+    {
+        m_objectName = objectName;
+        m_functionName = functionName;
+        m_isDynamic = false;
+        m_type = 0;
+        m_access = 2;
+        m_category = 0;
+        m_minNoArgs = minArgs;
+        m_maxNoArgs = maxArgs;
+        m_returnType = returnType;
+        m_hasReturnValue = (std::strcmp(returnType, "void") != 0);
+        for (int i = 0; i < maxArgs && i < 8; ++i) {
+            m_argTypes[i] = "std::string";
+            m_argNeedsConversion[i] = 0;
+        }
+        bindingStorage().push_back(this);
+    }
+
+public:
+    bool isObjectActive() const override { return true; }
+    std::string getReturnValueAsString() const override { return m_hasResult ? m_result : std::string(); }
+    std::string getObjectDeltaAsString() const override { return "No Delta"; }
+    bool objectHasRange() const override { return false; }
+    std::pair<const void*, const void*> getObjectRange() const override
+    { return std::pair<const void*, const void*>(nullptr, nullptr); }
+    std::pair<std::string, std::string> getObjectRangeAsString() const override
+    { return std::pair<std::string, std::string>(); }
+    void checkObjectRange(bool) override {}
+    bool objectHasBundledType() const override { return false; }
+    std::string getObjectTypeDescription() const override { return ""; }
+
+    void setArgFromString(int index, const std::string& value) override
+    {
+        if (index >= 1 && index <= 8) {
+            m_rawArgs[index - 1] = value;
+            m_args[index - 1] = &m_rawArgs[index - 1];
+        }
+    }
+
+    std::string execute(std::string* args, int count) override
+    {
+        m_argCount = count;
+        for (int i = 0; i < count && i < 8; ++i) {
+            m_rawArgs[i] = args ? args[i] : std::string();
+            m_args[i] = &m_rawArgs[i];
+        }
+        executeObjectMethod();
+        return getReturnValueAsString();
+    }
+
+protected:
+    std::string arg(int index) const
+    {
+        if (index >= 0 && index < m_argCount && index < 8 && m_args[index])
+            return *m_args[index];
+        return std::string();
+    }
+
+    void setResult(const std::string& value)
+    {
+        m_result = value;
+        m_hasResult = true;
+        m_hasReturnValue = true;
+    }
+
+    std::string m_rawArgs[8];
+    std::string m_result;
+    bool m_hasResult;
+};
+
+class SettingsRepoStringGetBinding final : public Fh2UtilsBindingBase {
+public:
+    SettingsRepoStringGetBinding()
+        : Fh2UtilsBindingBase("fh2utils.settingsRepository", "stringGet", 2, 2, "std::string") {}
+    void executeObjectMethod() override
+    {
+        const std::string key = arg(0);
+        const std::string fallback = arg(1);
+        std::string value = fallback;
+        if (settings) {
+            const std::string found = settings->stringGet(key, fallback);
+            if (!found.empty())
+                value = found;
+        }
+        setResult(value);
+    }
+};
+
+class ToggleableHudSettingsBinding final : public Fh2UtilsBindingBase {
+public:
+    ToggleableHudSettingsBinding()
+        : Fh2UtilsBindingBase("fh2utils", "toggleableHudSettings", 2, 2) {}
+    void executeObjectMethod() override
+    {
+        const std::string name = arg(0);
+        const std::string val = arg(1);
+        config().toggleSettings[name] = val;
+        // Only propagate direct boolean show/hide toggles when given a literal 0/1/bool.
+        const bool isNumericOrBool = (!val.empty() &&
+            ((val[0] >= '0' && val[0] <= '9') || val == "true" || val == "false" ||
+             val == "TRUE" || val == "FALSE" || val == "True" || val == "False"));
+        if (!isNumericOrBool) return;
+        const bool enabled = parseBool(val);
+        if (name == "ShowVehicleHud") setHudBoolIfRegistered("FH2VehicleHudShow", enabled);
+        else if (name == "ShowAmmoHud") setHudBoolIfRegistered("FH2AmmoCountShow", enabled);
+        else if (name == "ShowMinimap") setHudBoolIfRegistered("FH2MinimapShow", enabled);
+        else if (name == "ShowCrosshair") setHudBoolIfRegistered("FH2CrosshairShow", enabled);
+        else if (name == "ShowServerMessages") setHudBoolIfRegistered("FH2ServerMessagesShow", enabled);
+        else if (name == "ShowDeviationInd") setHudBoolIfRegistered("FH2DeviationIndShow", enabled);
+    }
+};
+
+class BindMinimapAlphaBinding final : public Fh2UtilsBindingBase {
+public:
+    BindMinimapAlphaBinding()
+        : Fh2UtilsBindingBase("fh2utils", "bindMinimapAlphaToVariable", 1, 1) {}
+    void executeObjectMethod() override
+    { config().minimapAlphaVar = arg(0); }
+};
+
+class BindMinimapFullyOpenBinding final : public Fh2UtilsBindingBase {
+public:
+    BindMinimapFullyOpenBinding()
+        : Fh2UtilsBindingBase("fh2utils", "bindMinimapFullyOpenToVariable", 1, 1) {}
+    void executeObjectMethod() override
+    { config().minimapFullyOpenVar = arg(0); }
+};
+
+class CancelSquadOrderBinding final : public Fh2UtilsBindingBase {
+public:
+    CancelSquadOrderBinding()
+        : Fh2UtilsBindingBase("fh2utils", "cancelSquadOrder", 0, 0) {}
+    void executeObjectMethod() override
+    {
+        if (hudManager && hudManager->getMap())
+            hudManager->getMap()->clearOrder();
+    }
+};
+
+class ChangeColorBinding final : public Fh2UtilsBindingBase {
+public:
+    ChangeColorBinding()
+        : Fh2UtilsBindingBase("fh2utils", "changeColor", 2, 5) {}
+    void executeObjectMethod() override
+    {
+        const std::string name = arg(0);
+        Fh2Color c;
+        if (m_argCount == 2) {
+            c.a = parseFloat(arg(1));
+        } else {
+            if (m_argCount >= 2) c.r = parseFloat(arg(1));
+            if (m_argCount >= 3) c.g = parseFloat(arg(2));
+            if (m_argCount >= 4) c.b = parseFloat(arg(3));
+            if (m_argCount >= 5) c.a = parseFloat(arg(4));
+        }
+        config().colors[name] = c;
+    }
+};
+
+class DisableMinimapFrameBinding final : public Fh2UtilsBindingBase {
+public:
+    DisableMinimapFrameBinding()
+        : Fh2UtilsBindingBase("fh2utils", "disableMinimapFrame", 1, 1) {}
+    void executeObjectMethod() override
+    { config().disableMinimapFrame = parseBool(arg(0)); }
+};
+
+class SetRoundMinimapMaskBinding final : public Fh2UtilsBindingBase {
+public:
+    SetRoundMinimapMaskBinding()
+        : Fh2UtilsBindingBase("fh2utils", "setRoundMinimapMask", 1, 1) {}
+    void executeObjectMethod() override
+    { config().roundMinimapMask = parseBool(arg(0)); }
+};
+
+class SetMinimapRotationSpeedBinding final : public Fh2UtilsBindingBase {
+public:
+    SetMinimapRotationSpeedBinding()
+        : Fh2UtilsBindingBase("fh2utils", "setMinimapRotationSpeed", 1, 1) {}
+    void executeObjectMethod() override
+    { config().minimapRotationSpeed = parseFloat(arg(0)); }
+};
+
+class SetMinimapInterpolationSpeedBinding final : public Fh2UtilsBindingBase {
+public:
+    SetMinimapInterpolationSpeedBinding()
+        : Fh2UtilsBindingBase("fh2utils", "setMinimapInterpolationSpeed", 1, 1) {}
+    void executeObjectMethod() override
+    { config().minimapInterpolationSpeed = parseFloat(arg(0)); }
+};
+
+class SetWeaponScrollMenuDelayBinding final : public Fh2UtilsBindingBase {
+public:
+    SetWeaponScrollMenuDelayBinding()
+        : Fh2UtilsBindingBase("fh2utils", "setWeaponScrollMenuDelay", 1, 1) {}
+    void executeObjectMethod() override
+    { config().weaponScrollMenuDelay = parseFloat(arg(0)); }
+};
+
+class HideTicketsInRoundWonTextBinding final : public Fh2UtilsBindingBase {
+public:
+    HideTicketsInRoundWonTextBinding()
+        : Fh2UtilsBindingBase("fh2utils", "hideTicketsInRoundWonText", 1, 1) {}
+    void executeObjectMethod() override
+    { config().hideTicketsInRoundWonText = parseBool(arg(0)); }
+};
+
+class SetNodeSecondaryAlphaVarBinding final : public Fh2UtilsBindingBase {
+public:
+    SetNodeSecondaryAlphaVarBinding()
+        : Fh2UtilsBindingBase("fh2utils", "setNodeSecondaryAlphaVariable", 1, 1) {}
+    void executeObjectMethod() override
+    { config().secondaryAlphaVar = arg(0); }
+};
+
+class ResetToDefaultsCmdBinding final : public Fh2UtilsBindingBase {
+public:
+    ResetToDefaultsCmdBinding()
+        : Fh2UtilsBindingBase("fh2utils", "resetToDefaultsCmd", 1, 1) {}
+    void executeObjectMethod() override
+    { config().resetToDefaultsCmd = arg(0); }
+};
+
+class IngameChatListSettingsBinding final : public Fh2UtilsBindingBase {
+public:
+    IngameChatListSettingsBinding()
+        : Fh2UtilsBindingBase("fh2utils", "ingameChatListSettings", 0, 4) {}
+    void executeObjectMethod() override
+    {
+        if (m_argCount >= 2)
+            config().chatListSettings[arg(0)] = arg(1);
+    }
+};
+
+class SetIngameChatFadeTimeBinding final : public Fh2UtilsBindingBase {
+public:
+    SetIngameChatFadeTimeBinding()
+        : Fh2UtilsBindingBase("fh2utils", "setIngameChatListFadeInOutTime", 1, 2) {}
+    void executeObjectMethod() override
+    { config().chatFadeTime = parseFloat(arg(0)); }
+};
+
+SettingsRepoStringGetBinding g_settingsRepoStringGet;
+ToggleableHudSettingsBinding g_toggleableHudSettings;
+BindMinimapAlphaBinding g_bindMinimapAlpha;
+BindMinimapFullyOpenBinding g_bindMinimapFullyOpen;
+CancelSquadOrderBinding g_cancelSquadOrder;
+ChangeColorBinding g_changeColor;
+DisableMinimapFrameBinding g_disableMinimapFrame;
+SetRoundMinimapMaskBinding g_setRoundMinimapMask;
+SetMinimapRotationSpeedBinding g_setMinimapRotationSpeed;
+SetMinimapInterpolationSpeedBinding g_setMinimapInterpolationSpeed;
+SetWeaponScrollMenuDelayBinding g_setWeaponScrollMenuDelay;
+HideTicketsInRoundWonTextBinding g_hideTicketsInRoundWonText;
+SetNodeSecondaryAlphaVarBinding g_setNodeSecondaryAlphaVar;
+ResetToDefaultsCmdBinding g_resetToDefaultsCmd;
+IngameChatListSettingsBinding g_ingameChatListSettings;
+SetIngameChatFadeTimeBinding g_setIngameChatFadeTime;
+
+} // namespace
+
+void registerFh2UtilsConsoleObjects()
+{
+    mainConsoleObjects->registerConsoleObjects(bindingStorage());
+    if (std::getenv("BF2_DEV_DIAG") != 0) {
+        std::fprintf(stderr, "[DIAG] Fh2UtilsConsole: registered %zu fh2utils.* commands\n",
+                     bindingStorage().size());
+        std::fflush(stderr);
+    }
+}
+
+void unregisterFh2UtilsConsoleObjects()
+{
+    mainConsoleObjects->unregisterConsoleObjects(bindingStorage());
+}
+
+bool fh2UtilsGetColor(const std::string& name, Fh2Color& out)
+{
+    const auto it = config().colors.find(name);
+    if (it == config().colors.end()) return false;
+    out = it->second;
+    return true;
+}
+
+bool fh2UtilsGetDisableMinimapFrame() { return config().disableMinimapFrame; }
+bool fh2UtilsGetRoundMinimapMask() { return config().roundMinimapMask; }
+bool fh2UtilsGetHideTicketsInRoundWonText() { return config().hideTicketsInRoundWonText; }
+float fh2UtilsGetMinimapRotationSpeed() { return config().minimapRotationSpeed; }
+float fh2UtilsGetMinimapInterpolationSpeed() { return config().minimapInterpolationSpeed; }
+float fh2UtilsGetWeaponScrollMenuDelay() { return config().weaponScrollMenuDelay; }
+
+} } }
+#endif // !DEDICATED
