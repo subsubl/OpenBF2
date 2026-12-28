@@ -2589,6 +2589,8 @@ void BF2Engine::renderMenu(int renderTicks, float renderDt, double wallDelta, bo
         static int s_autoMapFrames = 0;
         if (menuLogic && menuLogic->getClassId() == CID_MainMenuLogic && ++s_autoMapFrames == 60)
         {
+            if (const char* autoAi = std::getenv("BF2_AUTO_AI"))
+                settings->boolSet(std::string("UseAI"), std::atoi(autoAi) != 0);
             settings->boolSet(std::string("GSMenu"), false);
             settings->stringSet(std::string("GSGameMode"), std::string("sp1"));
             startMission(std::string(autoMap), std::string("sp1"));
