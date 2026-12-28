@@ -552,6 +552,7 @@ bool BfListBoxData::moveRow(int from, int to)
 int BfListBoxData::getColumnRightEdge(int index)
 {
     const int right = m_node->m_border ? m_node->m_right : 0; // no node guard
+    if (!m_node) return 0;
     const int total = truncateListWidth(std::floor(m_node->m_width)) - right;
     int result = total;
     if (m_activeColumn) {
@@ -578,8 +579,10 @@ int BfListBoxData::getColumnRightEdge(int index)
 }
 int BfListBoxData::getAvailableWidth(int alignment)
 {
+    if (!m_node) return 0;
     const int left = m_node->m_border ? m_node->m_left : 0;
     const int right = m_node->m_border ? m_node->m_right : 0;
+    if (!m_node) return 0;
     const int total = truncateListWidth(std::floor(m_node->m_width)) - right;
     if (!m_activeColumn) return total - left;
 
@@ -593,6 +596,7 @@ int BfListBoxData::getAvailableWidth(int alignment)
 }
 int BfListBoxData::getAvailableWidth(int index, int alignment)
 {
+    if (!m_node) return 0;
     const int left = m_node->m_border ? m_node->m_left : 0;
     const int right = m_node->m_border ? m_node->m_right : 0;
     const int total = truncateListWidth(std::floor(m_node->m_width) - right);
