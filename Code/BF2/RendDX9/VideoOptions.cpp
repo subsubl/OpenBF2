@@ -938,8 +938,19 @@ bool __fastcall videoOptions_setDynamicOption(BF2_VO_ARGS int index, const ::ren
 
     if (changed && index == 1)   // resolution changed -> rebuild the AA list for the new mode
     {
-        Mode40* rec = reinterpret_cast<Mode40*>(vo->modeCache.first) + found;
-        buildAAList(vo, rec);
+        const unsigned int count = vo->modeCache.first
+            ? static_cast<unsigned int>((vo->modeCache.last - vo->modeCache.first) / sizeof(Mode40))
+            : 0u;
+        if (static_cast<unsigned int>(found) < count)
+        {
+            Mode40* rec = reinterpret_cast<Mode40*>(vo->modeCache.first) + found;
+            buildAAList(vo, rec);
+        }
+        else
+        {
+            ::renddx9abi::logf("VideoOptions::setDynamicOption: modeCache out of bounds (found=%d count=%u first=%p)",
+                               found, count, static_cast<const void*>(vo->modeCache.first));
+        }
     }
     return changed;
 }
