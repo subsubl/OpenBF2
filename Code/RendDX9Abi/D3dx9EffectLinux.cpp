@@ -163,8 +163,9 @@ std::string stripLineDirectives(const std::string& src)
     return out;
 }
 
-bool parseCompileExpr(const std::string& rhs, std::string& outProfile, std::string& outEntry)
+bool parseCompileExpr(const std::string& rhs, std::string& outProfile, std::string& outEntry, std::string& outArgs)
 {
+    outArgs.clear();
     size_t p = 0;
     while (p < rhs.size() && std::isspace(static_cast<unsigned char>(rhs[p]))) ++p;
     if (rhs.compare(p, 7, "compile") != 0 || (p + 7 < rhs.size() && isIdentChar(rhs[p + 7])))
@@ -181,6 +182,21 @@ bool parseCompileExpr(const std::string& rhs, std::string& outProfile, std::stri
     while (p < rhs.size() && isIdentChar(rhs[p])) ++p;
     if (p == eStart) return false;
     outEntry = rhs.substr(eStart, p - eStart);
+
+    while (p < rhs.size() && std::isspace(static_cast<unsigned char>(rhs[p]))) ++p;
+    if (p < rhs.size() && rhs[p] == '(')
+    {
+        size_t open = p++;
+        int depth = 1;
+        while (p < rhs.size() && depth > 0)
+        {
+            if (rhs[p] == '(') ++depth;
+            else if (rhs[p] == ')') --depth;
+            ++p;
+        }
+        if (depth == 0)
+            outArgs = trim(rhs.substr(open + 1, p - open - 2));
+    }
     return true;
 }
 
@@ -350,8 +366,10 @@ struct ParsedPass
     std::string name;
     std::string vsProfile;
     std::string vsEntry;
+    std::string vsArgs;
     std::string psProfile;
     std::string psEntry;
+    std::string psArgs;
     IDirect3DVertexShader9* vs = 0;
     IDirect3DPixelShader9* ps = 0;
     std::vector<ConstantBinding> vsConstants;
@@ -681,11 +699,11 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
 
         if (llhs == "vertexshader")
         {
-            parseCompileExpr(rhs, pass.vsProfile, pass.vsEntry);
+            parseCompileExpr(rhs, pass.vsProfile, pass.vsEntry, pass.vsArgs);
         }
         else if (llhs == "pixelshader")
         {
-            parseCompileExpr(rhs, pass.psProfile, pass.psEntry);
+            parseCompileExpr(rhs, pass.psProfile, pass.psEntry, pass.psArgs);
         }
         else if (llhs == "alphablendenable")
         {
@@ -880,6 +898,125 @@ void vkd3dCloseInclude(const struct vkd3d_shader_code* code, void* /*context*/)
     std::free(const_cast<void*>(code->code));
 }
 
+std::vector<std::string> splitTopLevelComma(const std::string& s)
+{
+    std::vector<std::string> out;
+    int depth = 0;
+    size_t start = 0;
+    for (size_t i = 0; i < s.size(); ++i)
+    {
+        if (s[i] == '(' || s[i] == '<' || s[i] == '[') ++depth;
+        else if (s[i] == ')' || s[i] == '>' || s[i] == ']') { if (depth > 0) --depth; }
+        else if (s[i] == ',' && depth == 0)
+        {
+            std::string item = trim(s.substr(start, i - start));
+            if (!item.empty()) out.push_back(item);
+            start = i + 1;
+        }
+    }
+    std::string tail = trim(s.substr(start));
+    if (!tail.empty()) out.push_back(tail);
+    return out;
+}
+
+// Extract the parameter identifier name from a declaration like "in APP2VS indata : SEM" -> "indata".
+std::string extractParamName(const std::string& paramDecl)
+{
+    std::string clean = paramDecl;
+    size_t colon = clean.find(':');
+    if (colon != std::string::npos)
+        clean = clean.substr(0, colon);
+    clean = trim(clean);
+    size_t eq = clean.find('=');
+    if (eq != std::string::npos)
+        clean = trim(clean.substr(0, eq));
+    size_t end = clean.size();
+    while (end > 0 && isIdentChar(clean[end - 1])) --end;
+    return clean.substr(end);
+}
+
+// Specialize `compile profile entry(args)` by emitting a zero-uniform-arg wrapper function
+// so vkd3d-shader sees compile-time constants (e.g. NumBones) for loop unrolling.
+std::string specializeHlslEntry(const std::string& hlsl, const std::string& entry,
+                                const std::string& args, int uniqueId, std::string& outEntry)
+{
+    outEntry = entry;
+    if (args.empty())
+        return hlsl;
+
+    std::vector<std::string> argList = splitTopLevelComma(args);
+    if (argList.empty())
+        return hlsl;
+
+    size_t pos = 0;
+    while ((pos = hlsl.find(entry, pos)) != std::string::npos)
+    {
+        const bool prevOk = (pos > 0) && !isIdentChar(hlsl[pos - 1]);
+        const bool nextOk = (pos + entry.size() < hlsl.size()) && !isIdentChar(hlsl[pos + entry.size()]);
+        if (!prevOk || !nextOk) { pos += entry.size(); continue; }
+
+        size_t p = pos + entry.size();
+        while (p < hlsl.size() && std::isspace(static_cast<unsigned char>(hlsl[p]))) ++p;
+        if (p >= hlsl.size() || hlsl[p] != '(') { pos += entry.size(); continue; }
+
+        size_t openP = p++;
+        int depth = 1;
+        while (p < hlsl.size() && depth > 0)
+        {
+            if (hlsl[p] == '(') ++depth;
+            else if (hlsl[p] == ')') --depth;
+            ++p;
+        }
+        if (depth != 0) { pos += entry.size(); continue; }
+        size_t closeP = p - 1;
+
+        size_t scan = p;
+        while (scan < hlsl.size() && hlsl[scan] != '{' && hlsl[scan] != ';') ++scan;
+        if (scan >= hlsl.size() || hlsl[scan] != '{') { pos += entry.size(); continue; }
+
+        // Found definition! Extract return type right before `entry`.
+        size_t rEnd = pos;
+        while (rEnd > 0 && std::isspace(static_cast<unsigned char>(hlsl[rEnd - 1]))) --rEnd;
+        size_t rStart = rEnd;
+        while (rStart > 0 && (isIdentChar(hlsl[rStart - 1]) || hlsl[rStart - 1] == ':')) --rStart;
+        std::string retType = trim(hlsl.substr(rStart, rEnd - rStart));
+        if (retType.empty()) { pos += entry.size(); continue; }
+
+        std::string paramStr = trim(hlsl.substr(openP + 1, closeP - openP - 1));
+        std::vector<std::string> params = splitTopLevelComma(paramStr);
+        if (params.size() < argList.size()) { pos += entry.size(); continue; }
+
+        const size_t keepCount = params.size() - argList.size();
+        std::string wrapSig;
+        std::string callArgs;
+        for (size_t i = 0; i < keepCount; ++i)
+        {
+            if (!wrapSig.empty()) wrapSig += ", ";
+            wrapSig += params[i];
+            if (!callArgs.empty()) callArgs += ", ";
+            callArgs += extractParamName(params[i]);
+        }
+        for (size_t i = 0; i < argList.size(); ++i)
+        {
+            if (!callArgs.empty()) callArgs += ", ";
+            callArgs += argList[i];
+        }
+
+        std::string sem = trim(hlsl.substr(closeP + 1, scan - (closeP + 1)));
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "__bf2_wrap_%d", uniqueId);
+        outEntry = buf;
+
+        std::string wrapper = "\n" + retType + " " + outEntry + "(" + wrapSig + ")";
+        if (!sem.empty()) wrapper += " " + sem;
+        wrapper += " { ";
+        if (retType != "void") wrapper += "return ";
+        wrapper += entry + "(" + callArgs + "); }\n";
+        return hlsl + wrapper;
+    }
+    return hlsl;
+}
+
 bool compileStageToD3dbc(const std::string& hlsl, const std::string& profile,
                          const std::string& entry, std::vector<unsigned char>& outBytes)
 {
@@ -910,6 +1047,17 @@ bool compileStageToD3dbc(const std::string& hlsl, const std::string& profile,
     vkd3d_shader_code outCode;
     std::memset(&outCode, 0, sizeof(outCode));
     char* messages = 0;
+    if (std::getenv("BF2_SHADER_TRACE"))
+    {
+        std::fprintf(stderr, "  [d3dbc start %s %s len=%zu]\n",
+                     profile.c_str(), entry.c_str(), hlsl.size());
+        std::fflush(stderr);
+        if (FILE* f = std::fopen("/tmp/last_shader.hlsl", "wb"))
+        {
+            std::fwrite(hlsl.data(), 1, hlsl.size(), f);
+            std::fclose(f);
+        }
+    }
     const int ret = vkd3d_shader_compile(&info, &outCode, &messages);
     if (ret != VKD3D_OK && messages && messages[0])
     {
@@ -1629,6 +1777,14 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
         }
     }
 
+    struct CachedStage
+    {
+        bool ok = false;
+        std::vector<unsigned char> bc;
+        std::vector<ConstantBinding> constants;
+    };
+    std::map<std::string, CachedStage> stageCache;
+    int wrapCounter = 0;
     int vsOk = 0, vsFail = 0, psOk = 0, psFail = 0;
     int validTechs = 0;
     size_t ctabTotal = 0;
@@ -1637,13 +1793,24 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
         bool anyPassOk = false;
         for (auto& p : t.passes)
         {
-            std::vector<unsigned char> bc;
             if (!p.vsEntry.empty())
             {
-                if (compileStageToD3dbc(hlsl, p.vsProfile, p.vsEntry, bc) &&
-                    SUCCEEDED(device->CreateVertexShader(reinterpret_cast<const DWORD*>(bc.data()), &p.vs)))
+                const std::string key = p.vsProfile + "|" + p.vsEntry + "|" + p.vsArgs;
+                auto it = stageCache.find(key);
+                if (it == stageCache.end())
                 {
-                    parseD3dbcCtab(bc, p.vsConstants);
+                    CachedStage cs;
+                    std::string specEntry;
+                    const std::string specHlsl = specializeHlslEntry(hlsl, p.vsEntry, p.vsArgs, ++wrapCounter, specEntry);
+                    cs.ok = compileStageToD3dbc(specHlsl, p.vsProfile, specEntry, cs.bc);
+                    if (cs.ok)
+                        parseD3dbcCtab(cs.bc, cs.constants);
+                    it = stageCache.emplace(key, std::move(cs)).first;
+                }
+                if (it->second.ok &&
+                    SUCCEEDED(device->CreateVertexShader(reinterpret_cast<const DWORD*>(it->second.bc.data()), &p.vs)))
+                {
+                    p.vsConstants = it->second.constants;
                     ctabTotal += p.vsConstants.size();
                     ++vsOk;
                     anyPassOk = true;
@@ -1655,11 +1822,22 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
             }
             if (!p.psEntry.empty())
             {
-                bc.clear();
-                if (compileStageToD3dbc(hlsl, p.psProfile, p.psEntry, bc) &&
-                    SUCCEEDED(device->CreatePixelShader(reinterpret_cast<const DWORD*>(bc.data()), &p.ps)))
+                const std::string key = p.psProfile + "|" + p.psEntry + "|" + p.psArgs;
+                auto it = stageCache.find(key);
+                if (it == stageCache.end())
                 {
-                    parseD3dbcCtab(bc, p.psConstants);
+                    CachedStage cs;
+                    std::string specEntry;
+                    const std::string specHlsl = specializeHlslEntry(hlsl, p.psEntry, p.psArgs, ++wrapCounter, specEntry);
+                    cs.ok = compileStageToD3dbc(specHlsl, p.psProfile, specEntry, cs.bc);
+                    if (cs.ok)
+                        parseD3dbcCtab(cs.bc, cs.constants);
+                    it = stageCache.emplace(key, std::move(cs)).first;
+                }
+                if (it->second.ok &&
+                    SUCCEEDED(device->CreatePixelShader(reinterpret_cast<const DWORD*>(it->second.bc.data()), &p.ps)))
+                {
+                    p.psConstants = it->second.constants;
                     ctabTotal += p.psConstants.size();
                     ++psOk;
                     anyPassOk = true;

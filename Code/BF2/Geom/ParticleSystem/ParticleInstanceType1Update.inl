@@ -1,6 +1,6 @@
 // Mesh-particle integration uses 0.01-second steps and reevaluates gravity each step.
 // Collision history rotates unless the clock is strictly below one third; NaN rotates it.
-void psmType1RememberPlane(void* self)
+void psmType1RememberPlane(IParticleSystemInstance* self)
 {
     if (psmRuntimeField<float>(self,0x214)<0.33333001f) return;
     const unsigned char next=psmRuntimeField<unsigned char>(self,0x211);
@@ -19,7 +19,7 @@ void psmType1RememberPlane(void* self)
 
 // PE 10184270, __thiscall (particle, index, step, steps), retn 10h. Returns 0 when the particle
 // expired and was handed back to the pool (the caller then re-reads the same index), else 1.
-int psmType1AdvanceParticle(void* self,float* particle,int index,float step,unsigned int steps)
+int psmType1AdvanceParticle(IParticleSystemInstance* self,float* particle,int index,float step,unsigned int steps)
 {
     // fild + the 2^32 fix-up is the unsigned conversion. Compared, not stored.
     // Dead only for an ordered `age >= lifetime`; a NaN age keeps the particle alive.
@@ -203,7 +203,7 @@ int psmType1AdvanceParticle(void* self,float* particle,int index,float step,unsi
 }
 
 // PE 10185D60 (table +0xA4).
-void psmType1Update(void* self,float dt)
+void psmType1Update(IParticleSystemInstance* self,float dt)
 {
     IParticleSystemInstance* const instance=static_cast<IParticleSystemInstance*>(self);
     float elapsed=static_cast<float>(static_cast<double>(dt)*psmRuntimeField<float>(self,0x128));

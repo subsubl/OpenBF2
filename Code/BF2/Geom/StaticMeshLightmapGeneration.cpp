@@ -146,14 +146,13 @@ void StaticMesh::drawSilhouetteSlow(void* unused, int legacyArm)
         const unsigned int materialCount = static_cast<unsigned int>(getMaterialCount());
         for (unsigned int i = 0; i < materialCount; ++i)
         {
-            unsigned char* const material =
-                *reinterpret_cast<unsigned char**>(m_dword310 + 4) + 516u * i;
-            const ShaderMaterial* const shaderMaterial =
-                *reinterpret_cast<const ShaderMaterial* const*>(material + 0x28);
+            StaticMeshMaterial* const typed =
+                reinterpret_cast<StaticMeshMaterial*>(
+                    reinterpret_cast<vc71::vector_layout*>(m_dword310)->first) + i;
+            unsigned char* const material = reinterpret_cast<unsigned char*>(typed);
+            const ShaderMaterial* const shaderMaterial = typed->m_shaderMaterial;
             if (!materialVisible(material, 0))
                 continue;
-
-            StaticMeshMaterial* const typed = reinterpret_cast<StaticMeshMaterial*>(material);
             const bool alphaTested = typed->m_alphaMode == 2u;
             if (alphaTested)
             {

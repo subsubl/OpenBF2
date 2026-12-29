@@ -1,7 +1,7 @@
 // [CHOSEN, not recovered] private split; full PE1017CBF0/1017DA40/1017E6A0 read.
 // Type4 uses 200-byte particles, water-aligned oriented corners and a distinct descriptor layout.
 
-void psmType4RememberPlane(void* self)
+void psmType4RememberPlane(IParticleSystemInstance* self)
 {
     if (psmRuntimeField<float>(self,0x21C)>=0.33333001f)
     {
@@ -16,7 +16,7 @@ void psmType4RememberPlane(void* self)
     }
 }
 
-int psmType4AdvanceParticle(void* self,float* particle,int index,float step,unsigned int steps)
+int psmType4AdvanceParticle(IParticleSystemInstance* self,float* particle,int index,float step,unsigned int steps)
 {
     ParticleSystemManager* const manager=reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
     const double age=static_cast<double>(steps)*step+particle[29];
@@ -27,7 +27,7 @@ int psmType4AdvanceParticle(void* self,float* particle,int index,float step,unsi
         const unsigned int last=--psmRuntimeField<unsigned int>(self,0x28);
         array[index]=array[last]; array[last]=0;
         psmRuntimeField<void*>(particle,0)=manager->m_type4FreeList;
-        --psmRuntimeField<int>(manager,0x8BA0); manager->m_type4FreeList=particle;
+        --(*reinterpret_cast<int*>(manager->m_opaque8BA0)); manager->m_type4FreeList=particle;
         ++psmRuntimeField<int>(self,0x148);
         return 0;
     }
@@ -144,7 +144,7 @@ int psmType4AdvanceParticle(void* self,float* particle,int index,float step,unsi
     return 1;
 }
 
-void psmType4Update(void* self,float dt)
+void psmType4Update(IParticleSystemInstance* self,float dt)
 {
     IParticleSystemInstance* const instance=static_cast<IParticleSystemInstance*>(self);
     ParticleSystemManager* const manager=reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);

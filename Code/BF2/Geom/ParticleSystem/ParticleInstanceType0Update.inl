@@ -4,7 +4,7 @@
 float psmType0Clamp(float value)
 { if (value>=1) value=1; if (!(value>=0)) return 0; return value; }
 
-void psmType0RememberPlane(void* self)
+void psmType0RememberPlane(IParticleSystemInstance* self)
 {
     if (psmRuntimeField<float>(self,0x21C)>=0.33333001f)
     {
@@ -19,7 +19,7 @@ void psmType0RememberPlane(void* self)
     }
 }
 
-int psmType0AdvanceParticle(void* self,float* particle,int index,float step,unsigned int steps)
+int psmType0AdvanceParticle(IParticleSystemInstance* self,float* particle,int index,float step,unsigned int steps)
 {
     ParticleSystemManager* const manager=reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
     const double age=static_cast<double>(steps)*step+particle[27];
@@ -30,7 +30,7 @@ int psmType0AdvanceParticle(void* self,float* particle,int index,float step,unsi
         const unsigned int last=--psmRuntimeField<unsigned int>(self,0x28);
         array[index]=array[last]; array[last]=0;
         psmRuntimeField<void*>(particle,0)=manager->m_type0FreeList;
-        --psmRuntimeField<int>(manager,0x5F28); manager->m_type0FreeList=particle;
+        --(*reinterpret_cast<int*>(manager->m_pad5F28)); manager->m_type0FreeList=particle;
         ++psmRuntimeField<int>(self,0x148);
         return 0;
     }
@@ -139,7 +139,7 @@ int psmType0AdvanceParticle(void* self,float* particle,int index,float step,unsi
     return 1;
 }
 
-void psmType0Update(void* self,float dt)
+void psmType0Update(IParticleSystemInstance* self,float dt)
 {
     IParticleSystemInstance* const instance=static_cast<IParticleSystemInstance*>(self);
     ParticleSystemManager* const manager=reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);

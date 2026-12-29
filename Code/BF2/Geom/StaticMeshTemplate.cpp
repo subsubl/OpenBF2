@@ -1044,11 +1044,11 @@ void staticMeshReleaseShadersAndStreams(StaticMeshTemplate* self)
             if (!materials.first)
                 continue;
             const unsigned int count =
-                static_cast<unsigned int>(materials.last - materials.first) / 516u;
+                static_cast<unsigned int>(materials.last - materials.first) / sizeof(StaticMeshMaterial);
             for (unsigned int i = 0; i < count; ++i)
             {
                 StaticMeshMaterial* material =
-                    reinterpret_cast<StaticMeshMaterial*>(materials.first + 516u * i);
+                    reinterpret_cast<StaticMeshMaterial*>(materials.first + sizeof(StaticMeshMaterial) * i);
                 if (material->m_shaderMaterial)
                     reinterpret_cast<IBase*>(material->m_shaderMaterial)->release();
             }
@@ -1452,7 +1452,7 @@ int StaticMeshTemplate::getMaterialCount(unsigned int lod)
             vc71::vector_layout& materials = lodVectors[lod];
             if (materials.first)
                 total += static_cast<int>(
-                    static_cast<unsigned int>(materials.last - materials.first) / 516u);
+                    static_cast<unsigned int>(materials.last - materials.first) / sizeof(StaticMeshMaterial));
         }
         ++geom;
     }
@@ -1469,7 +1469,7 @@ int StaticMeshTemplate::getLodPrimitiveCount(unsigned int lod)
     for (;;)
     {
         if (!m_geoms.first ||
-            geom >= static_cast<unsigned int>((m_geoms.last - m_geoms.first) >> 5))
+            geom >= static_cast<unsigned int>(m_geoms.last - m_geoms.first) / sizeof(StaticMeshGeom))
             return total;
 
         StaticMeshGeom* g = reinterpret_cast<StaticMeshGeom*>(m_geoms.first) + geom;
@@ -1485,10 +1485,10 @@ int StaticMeshTemplate::getLodPrimitiveCount(unsigned int lod)
             {
                 if (!materials.first)
                     break;
-                if (index >= static_cast<unsigned int>(materials.last - materials.first) / 516u)
+                if (index >= static_cast<unsigned int>(materials.last - materials.first) / sizeof(StaticMeshMaterial))
                     break;
                 StaticMeshMaterial* material =
-                    reinterpret_cast<StaticMeshMaterial*>(materials.first + 516u * index);
+                    reinterpret_cast<StaticMeshMaterial*>(materials.first + sizeof(StaticMeshMaterial) * index);
                 total += material->getPrimitiveCount();
                 ++index;
             }
@@ -2170,7 +2170,7 @@ void StaticMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* stream
             while (materialCount)
             {
                 StaticMeshMaterial* material =
-                    reinterpret_cast<StaticMeshMaterial*>(lodMaterials.first + 516u * materialIndex);
+                    reinterpret_cast<StaticMeshMaterial*>(lodMaterials.first + sizeof(StaticMeshMaterial) * materialIndex);
 
                 stream->read(&material->m_alphaMode, 4);           // +0x17C
                 if (material->m_alphaMode == 1)
@@ -2434,7 +2434,7 @@ void StaticMeshTemplate::mergeShadowIndexRanges()
                 if (!first)
                     continue;
                 const unsigned int materialCount =
-                    static_cast<unsigned int>(record.last - record.first) / 516u;
+                    static_cast<unsigned int>(record.last - record.first) / sizeof(StaticMeshMaterial);
                 if (!materialCount)
                     continue;
 

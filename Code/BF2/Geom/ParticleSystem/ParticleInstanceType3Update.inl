@@ -1,7 +1,7 @@
 // Emitter-particle transforms, collision history and child-system advancement.
 // Each 176-byte record owns one child pointer and supplies its parent transform.
 
-void psmType3Emit(void* self, float dt);
+void psmType3Emit(IParticleSystemInstance* self, float dt);
 
 // a .data float, 0x3C23D70A, with four readers (all in this class) and no writer - the
 // fixed simulation step. Kept as its own constant rather than the 0.01f literal the siblings use.
@@ -9,7 +9,7 @@ const float psmType3TimeStep = 0.01f;
 
 // PE 101817A0, 74 B: byte-for-byte the ordinary 1017F210 shape with the detached byte at +0x18
 // (type 2's offset) and no water arm. Mat4::mult is the tree's recovered 10077C50.
-void psmType3RefreshTransform(void* self)
+void psmType3RefreshTransform(IParticleSystemInstance* self)
 {
     if (psmRuntimeField<unsigned char>(self,0x18)) return;
     Mat4& output=psmRuntimeField<Mat4>(self,0x74);
@@ -23,7 +23,7 @@ void psmType3RefreshTransform(void* self)
 // PE 10182750, 146 B: every third of a second the current plane (+0x200) is copied into the ten-entry
 // history (+0x160 + 16*i), normalised there, and its distance re-attached.
 // 1018275D `test ah,5; jnp`: only an ordered less-than skips, so a NaN accumulator runs the body.
-void psmType3RememberPlane(void* self)
+void psmType3RememberPlane(IParticleSystemInstance* self)
 {
     if (!(psmRuntimeField<float>(self,0x214)<0.33333001f))
     {
@@ -55,7 +55,7 @@ void psmType3SetBasis(float* matrix, const float* right, const float* up, const 
 
 // PE 10181820, 2277 B (`retn 10h`): advance one emitter particle by `steps` fixed steps of `step`.
 // Returns 0 when the particle expired (the caller keeps the same index), 1 otherwise.
-int psmType3AdvanceParticle(void* self, unsigned char* record, int index, float step, unsigned int steps)
+int psmType3AdvanceParticle(IParticleSystemInstance* self, unsigned char* record, int index, float step, unsigned int steps)
 {
     ParticleSystemManager* const manager=reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
     // `fild` plus the 2^32 correction: steps is unsigned. The float copy (var_4) feeds the rotation.
@@ -187,8 +187,7 @@ int psmType3AdvanceParticle(void* self, unsigned char* record, int index, float 
         }
         // No range guard: (selected + 0x16) << 4 is added to the instance as shipped.
         const float* const plane=selected==current ? &psmRuntimeField<float>(self,0x200)
-            : reinterpret_cast<const float*>(static_cast<unsigned char*>(self)
-                +((static_cast<unsigned int>(selected)+0x16u)<<4));
+            : &psmRuntimeField<float>(self,(static_cast<unsigned int>(selected)+0x16u)<<4);
         double velocityDot=static_cast<double>(psmRuntimeField<float>(record,0x78))*plane[2]
             +static_cast<double>(psmRuntimeField<float>(record,0x74))*plane[1]
             +static_cast<double>(psmRuntimeField<float>(record,0x70))*plane[0];
@@ -354,7 +353,7 @@ int psmType3AdvanceParticle(void* self, unsigned char* record, int index, float 
 }
 
 // PE 10183640, 907 B: the frame update (virtual +0xA4).
-void psmType3Update(void* self, float dt)
+void psmType3Update(IParticleSystemInstance* self, float dt)
 {
     IParticleSystemInstance* const instance=static_cast<IParticleSystemInstance*>(self);
     float elapsed=static_cast<float>(static_cast<double>(dt)*psmRuntimeField<float>(self,0x128));

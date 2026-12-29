@@ -2626,16 +2626,19 @@ void BF2Engine::renderMenu(int renderTicks, float renderDt, double wallDelta, bo
         static bool s_autoJoined = false;
         if (!s_autoJoined)
         {
-            s_autoJoined = true;
-            MenuEvent autoJoin;
-            autoJoin.type = 15;
-            menuLogic->getSwiffHost()->pushEvent(autoJoin);
+            if (ui::ISwiffHost* h = menuLogic->getSwiffHost())
+            {
+                s_autoJoined = true;
+                MenuEvent autoJoin;
+                autoJoin.type = 15;
+                h->pushEvent(autoJoin);
+            }
         }
     }
 
     MenuEvent event;
     ui::ISwiffHost* host = menuLogic->getSwiffHost();       // +0x20
-    if (host->pollEvent(event))                             // +0x28 on that object
+    if (host && host->pollEvent(event))                     // +0x28 on that object
     {
         ui::ISwiffHost* swiffHost = 0;
         switch (event.type)

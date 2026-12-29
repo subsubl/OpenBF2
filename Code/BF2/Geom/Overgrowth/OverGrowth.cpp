@@ -315,17 +315,20 @@ void baseSetViewDistance(OverGrowth* self, float distance)
 // The scalar arm (flags without 2) is not reached by any caller.
 void deletePatchArray(unsigned char* patches)
 {
-    const int count = *reinterpret_cast<int*>(patches - 4);
+    if (!patches)
+        return;
+    const int count = static_cast<int>(*reinterpret_cast<std::uintptr_t*>(patches - kOgPatchCookieBytes));
     for (int i = count - 1; i >= 0; --i)
     {
-        unsigned char* const patch = patches + i * 0x98;
-        if (field<void*>(patch, 0x10))
-            ::renddx9abi::engineFree(field<void*>(patch, 0x10));
-        field<void*>(patch, 0x10) = 0;
-        field<void*>(patch, 0x14) = 0;
-        field<void*>(patch, 0x18) = 0;
+        unsigned char* const patch = patches + i * kOgPatchStride;
+        vc71::vector_layout& instances = field<vc71::vector_layout>(patch, 0x0C);
+        if (instances.first)
+            ::renddx9abi::engineFree(instances.first);
+        instances.first = 0;
+        instances.last  = 0;
+        instances.end   = 0;
     }
-    ::renddx9abi::engineFree(patches - 4);
+    ::renddx9abi::engineFree(patches - kOgPatchCookieBytes);
 }
 }
 

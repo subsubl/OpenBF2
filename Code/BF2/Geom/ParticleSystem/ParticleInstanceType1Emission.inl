@@ -73,7 +73,7 @@ void psmType1EmissionBox(float* output,void* descriptor,void* self,float* partic
 // the two copies are NOT instruction-identical. They add
 // the three rotated-direction terms in a different order (10185BA4..10185BEA vs 10185505..1018554E),
 // which can change the emitted velocity in the last bit. `inlinedCopy` selects the inline copy's order.
-float* psmType1NewParticle(void* self, bool inlinedCopy)
+float* psmType1NewParticle(IParticleSystemInstance* self, bool inlinedCopy)
 {
     ParticleSystemManager* const manager=reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
     float* const particle=static_cast<float*>(manager->m_type1FreeList);
@@ -225,7 +225,7 @@ float* psmType1NewParticle(void* self, bool inlinedCopy)
 // PE 10184F00 (retn 4; the float argument is never read). Visibility timeout, lower-bounded
 // coverage/rate scales, renderer over-budget throttle, and timed emission along the path from the
 // previous to the current emitter position, each new particle catching up to "now".
-void psmType1Emit(void* self,float /*dt*/)
+void psmType1Emit(IParticleSystemInstance* self,float /*dt*/)
 {
     if(!psmRuntimeField<unsigned char>(self,0x144))return;
     const unsigned int frame=dx9rend::rendererFrameOrdinal();

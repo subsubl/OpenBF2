@@ -38,6 +38,16 @@
 
 #include <cmath>
 #include <map>
+
+#if defined(_M_IX86) || defined(__i386__)
+#define SKM_CALLCONV __fastcall
+#define SKM_THUNK_ARGS(self) self, 0
+#define SKM_STDCALL __stdcall
+#else
+#define SKM_CALLCONV
+#define SKM_THUNK_ARGS(self) self
+#define SKM_STDCALL
+#endif
 #include <cstring>
 
 namespace dice {
@@ -136,9 +146,9 @@ const Mat4& skinnedMeshZeroMatrix()
 template <class R>
 R viewSlot(void* view, unsigned int slot)
 {
-    typedef R(__fastcall * Fn)(void*, void*);
+    typedef R(SKM_CALLCONV * Fn)(void*, ...);
     return reinterpret_cast<Fn>(
-        (*reinterpret_cast<void***>(view))[slot / sizeof(void*)])(view, 0);
+        (*reinterpret_cast<void***>(view))[slot / 4])(SKM_THUNK_ARGS(view));
 }
 
 // The Renderer's two gate bytes, read at +0x6A3 and +0x6AB off the console object.
@@ -686,14 +696,14 @@ void skinnedMeshInitShadowState()
 
     if (state.effect)
     {
-        typedef void(__fastcall * RefFn)(void*, void*);
+        typedef void(SKM_CALLCONV * RefFn)(void*, ...);
         reinterpret_cast<RefFn>(
-            (*reinterpret_cast<void***>(state.effect))[0x00 / sizeof(void*)])(state.effect, 0);
+            (*reinterpret_cast<void***>(state.effect))[0x00 / 4])(SKM_THUNK_ARGS(state.effect));
         void* const params[4] =
             { state.lightMat, state.lightTrapezMat, state.texLayer0, state.geomBones };
         for (int i = 0; i < 4; ++i)
             reinterpret_cast<RefFn>(
-                (*reinterpret_cast<void***>(params[i]))[0x04 / sizeof(void*)])(params[i], 0);
+                (*reinterpret_cast<void***>(params[i]))[0x04 / 4])(SKM_THUNK_ARGS(params[i]));
         return;
     }
 
@@ -707,14 +717,14 @@ void skinnedMeshInitShadowState()
 
     {
         void* const lm = g_LightManager;
-        typedef void(__fastcall * RegisterFn)(void*, void*, unsigned int, void*);
+        typedef void(SKM_CALLCONV * RegisterFn)(void*, ...);
         reinterpret_cast<RegisterFn>(
-            (*reinterpret_cast<void***>(lm))[0x2F0 / sizeof(void*)])(
-                lm, 0, kSkinnedMeshTemplateClassId, state.effect);
+            (*reinterpret_cast<void***>(lm))[0x2F0 / 4])(
+                SKM_THUNK_ARGS(lm), kSkinnedMeshTemplateClassId, state.effect);
 
-        typedef unsigned char(__fastcall * PredFn)(void*, void*);
+        typedef unsigned char(SKM_CALLCONV * PredFn)(void*, ...);
         if (reinterpret_cast<PredFn>(
-                (*reinterpret_cast<void***>(lm))[0xF0 / sizeof(void*)])(lm, 0))
+                (*reinterpret_cast<void***>(lm))[0xF0 / 4])(SKM_THUNK_ARGS(lm)))
         {
             const vc71::string technique(
                 ::dice::hfe::dx9rend::deviceCapsIsNvidia() ? "DrawShadowMapNV" : "DrawShadowMap");
@@ -760,18 +770,18 @@ SkinnedMeshShadowState* skinnedMeshShadowState()
 // reaches through its typed dx9rend::ShaderParameter::setValue.
 void shaderParameterSetValue(void* parameter, const void* value, int index)
 {
-    typedef void(__fastcall * Fn)(void*, void*, const void*, int);
+    typedef void(SKM_CALLCONV * Fn)(void*, ...);
     reinterpret_cast<Fn>(
-        (*reinterpret_cast<void***>(parameter))[0x18 / sizeof(void*)])(parameter, 0, value, index);
+        (*reinterpret_cast<void***>(parameter))[0x18 / 4])(SKM_THUNK_ARGS(parameter), value, index);
 }
 
 // ShaderParameter vslot +0x28 - the matrix-array upload, `(Mat4 palette, unsigned count)`. This
 // is the GeomBones set: the skinning palette reaching the shader.
 void shaderParameterSetMatrixArray(void* parameter, Mat4* const* palette, unsigned int count)
 {
-    typedef void(__fastcall * Fn)(void*, void*, Mat4* const*, unsigned int);
+    typedef void(SKM_CALLCONV * Fn)(void*, ...);
     reinterpret_cast<Fn>(
-        (*reinterpret_cast<void***>(parameter))[0x28 / sizeof(void*)])(parameter, 0, palette, count);
+        (*reinterpret_cast<void***>(parameter))[0x28 / 4])(SKM_THUNK_ARGS(parameter), palette, count);
 }
 
 // `mov eax, [effect+8]; call [[eax]+104h]` - ID3DXEffect::CommitChanges on the wrapper's D3DX
@@ -779,8 +789,8 @@ void shaderParameterSetMatrixArray(void* parameter, Mat4* const* palette, unsign
 void skinnedMeshEffectCommitChanges(void* effect)
 {
     void* const d3dx = *reinterpret_cast<void**>(static_cast<unsigned char*>(effect) + 8);
-    typedef void(__stdcall * Fn)(void*);
-    reinterpret_cast<Fn>((*reinterpret_cast<void***>(d3dx))[0x104 / sizeof(void*)])(d3dx);
+    typedef void(SKM_STDCALL * Fn)(void*);
+    reinterpret_cast<Fn>((*reinterpret_cast<void***>(d3dx))[0x104 / 4])(d3dx);
 }
 
 // The renderer's statistics block, its +0x23C word. Every shadow draw adds the material's primitive
@@ -789,9 +799,9 @@ void skinnedMeshEffectCommitChanges(void* effect)
 void skinnedMeshCountShadowPrimitives(unsigned int primitives)
 {
     void* const base = dx9rend::g_rendererBase;
-    typedef void*(__fastcall * Fn)(void*, void*);
+    typedef void*(SKM_CALLCONV * Fn)(void*, ...);
     void* const stats = reinterpret_cast<Fn>(
-        (*reinterpret_cast<void***>(base))[0x6C / sizeof(void*)])(base, 0);
+        (*reinterpret_cast<void***>(base))[0x6C / 4])(SKM_THUNK_ARGS(base));
     *reinterpret_cast<unsigned int*>(static_cast<unsigned char*>(stats) + 0x23C) += primitives;
 }
 
@@ -934,8 +944,8 @@ int SkinnedMesh::release()
         // Dispatched through the vtable (`mov eax,[ecx]; push 1; call [eax+34h]`), not called
         // directly. Slot +0x34 is the scalar deleting destructor, and flag bit 0 tells it to free
         // the block after running ~SkinnedMesh.
-        typedef void*(__fastcall * DeleteFn)(void*, void*, unsigned int);
-        reinterpret_cast<DeleteFn>(m_vptr[0x34 / sizeof(void*)])(this, 0, 1u);
+        typedef void*(SKM_CALLCONV * DeleteFn)(void*, ...);
+        reinterpret_cast<DeleteFn>(m_vptr[0x34 / 4])(SKM_THUNK_ARGS(this), 1u);
     }
     return remaining;
 }
@@ -1181,8 +1191,8 @@ void* SkinnedMesh::setLodIndex(int lod)
     {
         // The shipped retry really is a virtual self-dispatch, and now that the table exists it
         // is written as one. A subclass overriding +0x78 sees the retry, exactly as in retail.
-        typedef void*(__fastcall * SetLodFn)(void*, void*, int);
-        return reinterpret_cast<SetLodFn>(m_vptr[0x78 / sizeof(void*)])(this, 0, -1);
+        typedef void*(SKM_CALLCONV * SetLodFn)(void*, ...);
+        return reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(SKM_THUNK_ARGS(this), -1);
     }
 
     m_lodIndex    = lod;
@@ -1316,9 +1326,9 @@ void SkinnedMesh::updateLodSelection()
     else
     {
         void* const base = dx9rend::g_rendererBase;
-        typedef void*(__fastcall * ViewFn)(void*, void*);
+        typedef void*(SKM_CALLCONV * ViewFn)(void*, ...);
         view = reinterpret_cast<ViewFn>(
-            (*reinterpret_cast<void***>(base))[0xD4 / sizeof(void*)])(base, 0);
+            (*reinterpret_cast<void***>(base))[0xD4 / 4])(SKM_THUNK_ARGS(base));
     }
 
     // The current geom's first lod record supplies the radius the distance is biased by.
@@ -1328,9 +1338,9 @@ void SkinnedMesh::updateLodSelection()
         meshBoundsFinalize(*reinterpret_cast<MeshBounds*>(firstLod));
     const float radius = *reinterpret_cast<const float*>(firstLod + kLodBoundsOffset);
 
-    typedef float(__fastcall * LodScaleFn)(void*, void*);
+    typedef float(SKM_CALLCONV * LodScaleFn)(void*, ...);
     const float viewLodScale = reinterpret_cast<LodScaleFn>(
-        (*reinterpret_cast<void***>(view))[0x2C / sizeof(void*)])(view, 0);
+        (*reinterpret_cast<void***>(view))[0x2C / 4])(SKM_THUNK_ARGS(view));
 
     const float threshold = viewLodScale * m_distanceToCamera - radius;
     const float rendererScale = rendererLodScaleAt(0x84C) * rendererLodScaleAt(0x8B8);
@@ -1579,11 +1589,11 @@ unsigned int SkinnedMesh::buildShaderDefineMask(const unsigned char* material, b
 
     // The quality refinement is gated on the 0x40 bit just set, so it can only ever apply to a
     // caster; and on the Renderer's +0xAC predicate being false.
-    typedef unsigned char(__fastcall * PredFn)(void*, void*);
+    typedef unsigned char(SKM_CALLCONV * PredFn)(void*, ...);
     void* const renderer = dx9rend::g_Renderer;
     if (quality >= 3
         && !reinterpret_cast<PredFn>(
-               (*reinterpret_cast<void***>(renderer))[0xAC / sizeof(void*)])(renderer, 0)
+               (*reinterpret_cast<void***>(renderer))[0xAC / 4])(SKM_THUNK_ARGS(renderer))
         && (mask & 0x40u) != 0)
         mask |= 0x100u;
 
@@ -1897,9 +1907,9 @@ void SkinnedMesh::draw(void*, void*, void*)
 
     // The shader quality, from IRenderer::getVideoOptions()'s +0x04 with 4.
     void* const videoOptions = viewSlot<void*>(base, 0x74);
-    typedef unsigned int(__fastcall * OptionFn)(void*, void*, int);
+    typedef unsigned int(SKM_CALLCONV * OptionFn)(void*, ...);
     const unsigned int quality = reinterpret_cast<OptionFn>(
-        (*reinterpret_cast<void***>(videoOptions))[0x04 / sizeof(void*)])(videoOptions, 0, 4);
+        (*reinterpret_cast<void***>(videoOptions))[0x04 / 4])(SKM_THUNK_ARGS(videoOptions), 4);
 
     // The sky light's direction, carried into object space.
     float skyDirection[3] = { 0.0f, 0.0f, 0.0f };

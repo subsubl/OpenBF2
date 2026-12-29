@@ -80,15 +80,13 @@ public:
     virtual const Vec3& getScale() const = 0;     // +0x14
 };
 
-// IGeometry remains opaque. Its destructor adds one table entry on Itanium.
+// IGeometry instances come from RendDX9, which publishes PE vtable slot order (one dtor slot).
 inline geom::IGeometryTemplate* geometryTemplate(IBase* geometry)
 {
+    enum { GetTemplateIndex = 14 }; // PE +0x38 / 4
 #if defined(_MSC_VER)
-    // The MSVC destructor occupies one slot on both x86 and native x64.
-    enum { GetTemplateIndex = 14 }; // retail PE +0x38 / four-byte slot
     typedef geom::IGeometryTemplate* (__thiscall *GetTemplateFn)(void*);
 #else
-    enum { GetTemplateIndex = 15 }; // retail ELF +0x3C / four-byte slot
     typedef geom::IGeometryTemplate* (*GetTemplateFn)(void*);
 #endif
     void** const vtable = *reinterpret_cast<void***>(geometry);

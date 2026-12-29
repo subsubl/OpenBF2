@@ -80,7 +80,7 @@ void            templateRecomputeUV(void* self);
 // The repetitive property accessors. Every scalar arg arrives as a 4-byte stack slot (float bits read
 // as unsigned store identically); byte setters store the low byte. All match __thiscall callee-cleans
 // (the unused 2nd param is the EDX shadow).
-#define PT_SETF(name, off) void     __fastcall name(BF2_PT_ARGS(s, unsigned v)){ U(s,(off)) = v; }
+#define PT_SETF(name, off) void     __fastcall name(BF2_PT_ARGS(s, float v)){ F(s,(off)) = v; }
 #define PT_GETF(name, off) float    __fastcall name(BF2_PT_THIS(s)){ return F(s,(off)); }
 #define PT_SETD(name, off) void     __fastcall name(BF2_PT_ARGS(s, unsigned v)){ U(s,(off)) = v; }
 #define PT_GETD(name, off) unsigned __fastcall name(BF2_PT_THIS(s)){ return U(s,(off)); }
@@ -263,8 +263,8 @@ void __fastcall pt_s2(BF2_PT_THIS(self))
 }
 
 // slots 23/29 (0x10177460/0x101771E0): set a scalar then recompute.
-void __fastcall pt_s23(BF2_PT_ARGS(self, unsigned v)) { U(self, 0x10)  = v; pt_s2(BF2_PT_CALL(self)); }
-void __fastcall pt_s29(BF2_PT_ARGS(self, unsigned v)) { U(self, 0x1D4) = v; pt_s2(BF2_PT_CALL(self)); }
+void __fastcall pt_s23(BF2_PT_ARGS(self, float v)) { F(self, 0x10)  = v; pt_s2(BF2_PT_CALL(self)); }
+void __fastcall pt_s29(BF2_PT_ARGS(self, float v)) { F(self, 0x1D4) = v; pt_s2(BF2_PT_CALL(self)); }
 
 // slot 37 (0x101769F0): store a Vec3 at +0x20C then normalize it in place (sub_100777A0).
 void __fastcall pt_s37(BF2_PT_ARGS(self, const float* v))

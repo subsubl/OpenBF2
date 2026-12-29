@@ -61,7 +61,7 @@ struct map_layout
     {
         comp = 0;
 #if !defined(_M_IX86) && !defined(__i386__)
-        if (nodeSize < sizeof(map_node))
+        if (nodeSize == 0x30 && nodeSize < sizeof(map_node))
             nodeSize = static_cast<unsigned>(sizeof(map_node));
 #endif
 
@@ -641,6 +641,26 @@ struct map_node_u32
 #if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(map_node_u32) == 0x28, "sub_100FFB50 allocates 0x28");
 #endif
+
+inline void mapConstructU32(map_layout& m)
+{
+    m.comp = 0;
+    map_node_u32* const head = static_cast<map_node_u32*>(
+        ::renddx9abi::engineAlloc(sizeof(map_node_u32)));
+    if (head)
+    {
+        unsigned char* raw = reinterpret_cast<unsigned char*>(head);
+        for (unsigned i = 0; i < sizeof(map_node_u32); ++i)
+            raw[i] = 0;
+        head->left   = head;
+        head->parent = head;
+        head->right  = head;
+        head->color  = 1;
+        head->isNil  = 1;
+    }
+    m.head = reinterpret_cast<map_node*>(head);
+    m.size = 0;
+}
 
 // The lookup half of sub_10102500, and the whole of the `find`-shaped sub_101000E0: returns the
 // node for `key`, or null. The shipped walk descends on `>=` against an unsigned key; the

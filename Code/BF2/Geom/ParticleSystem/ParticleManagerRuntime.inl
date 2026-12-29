@@ -2,8 +2,23 @@
 // PE 100D3FB0/44A0/4500/3F30/4FD0/4820/5150/6310, read in full. Renderer-only helpers;
 // the dedicated ELF exposes the caller interface, not these simulation bodies.
 
+inline unsigned int psmScaledInstanceOffset(unsigned int offset)
+{
+#if defined(_M_IX86) || defined(__i386__)
+    return offset;
+#else
+    return 8u + (offset - 4u) * 2u;
+#endif
+}
+
 template<class T> T& psmRuntimeField(void* object, unsigned int offset)
 { return *reinterpret_cast<T*>(static_cast<unsigned char*>(object) + offset); }
+
+template<class T> T& psmRuntimeField(IParticleSystemInstance* instance, unsigned int offset)
+{ return *reinterpret_cast<T*>(reinterpret_cast<unsigned char*>(instance) + psmScaledInstanceOffset(offset)); }
+
+template<class T> const T& psmRuntimeField(const IParticleSystemInstance* instance, unsigned int offset)
+{ return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(instance) + psmScaledInstanceOffset(offset)); }
 
 vc71::set_layout& psmReclassification(ParticleSystemManager* self)
 { return *reinterpret_cast<vc71::set_layout*>(self->m_pendingReclassificationTree); }
@@ -187,18 +202,20 @@ struct PsmViewContext
 double psmCoverage(IParticleSystemInstance* instance, const PsmViewContext& context,
                    unsigned int lodOffset)
 {
-    const float* const data = reinterpret_cast<const float*>(instance);
+    auto d = [instance](unsigned int idx) -> float {
+        return psmRuntimeField<float>(instance, idx * 4u);
+    };
     const Vec3& p = context.position;
-    if (p.x >= data[63] && p.y >= data[64] && p.z >= data[65]
-        && p.x <= data[66] && p.y <= data[67] && p.z <= data[68])
+    if (p.x >= d(63) && p.y >= d(64) && p.z >= d(65)
+        && p.x <= d(66) && p.y <= d(67) && p.z <= d(68))
         return 1.0;
-    const double height = static_cast<double>(data[67]) - data[64];
-    const float h = static_cast<float>(height), depth = data[68] - data[65];
-    const double radius = data[72] * static_cast<double>(
-        height > static_cast<double>(data[66]) - data[63] && h > depth
+    const double height = static_cast<double>(d(67)) - d(64);
+    const float h = static_cast<float>(height), depth = d(68) - d(65);
+    const double radius = d(72) * static_cast<double>(
+        height > static_cast<double>(d(66)) - d(63) && h > depth
             ? context.scaleY : context.scaleX);
-    const float dx = p.x - data[69];
-    const double dy = static_cast<double>(p.y) - data[70], dz = static_cast<double>(p.z) - data[71];
+    const float dx = p.x - d(69);
+    const double dy = static_cast<double>(p.y) - d(70), dz = static_cast<double>(p.z) - d(71);
     const float distance = static_cast<float>(::sqrt(dz * dz + dy * dy + static_cast<double>(dx) * dx));
     void* const descriptor = psmRuntimeField<void*>(instance, 0x2C);
     const int lod = psmRuntimeField<int>(descriptor, lodOffset);

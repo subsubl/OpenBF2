@@ -624,7 +624,7 @@ void skinnedMeshMaterialConstruct(void* storage, bool hasTangent)
     m->dword19C = 0;
 
     new (&m->name) vc71::string();
-    m->declarations.construct(sizeof(vc71::map_node_u32));
+    vc71::mapConstructU32(m->declarations);
 
     vc71::vector_layout& elements = m->elements;
 
@@ -933,8 +933,13 @@ void* SkinnedMeshTemplate::createInstance()
     instanceSetErase(m_instances, instance);
     if (instance)
     {
+#if defined(_M_IX86) || defined(__i386__)
         typedef void*(__fastcall * DtorFn)(void*, void*, unsigned int);
-        reinterpret_cast<DtorFn>(instance->m_vptr[0x34 / sizeof(void*)])(instance, 0, 1);
+        reinterpret_cast<DtorFn>(instance->m_vptr[0x34 / 4])(instance, 0, 1);
+#else
+        typedef void*(*DtorFn)(void*, unsigned int);
+        reinterpret_cast<DtorFn>(instance->m_vptr[0x34 / 4])(instance, 1);
+#endif
     }
     return 0;
 }
@@ -1275,9 +1280,15 @@ void skinnedMeshAssignTextureSlot(unsigned char* record, unsigned int slot, void
     *held = texture;
     if (texture)
     {
+#if defined(_M_IX86) || defined(__i386__)
         typedef void(__fastcall * AddRefFn)(void*, void*);
         reinterpret_cast<AddRefFn>(
-            (*reinterpret_cast<void***>(texture))[0x08 / sizeof(void*)])(texture, 0);
+            (*reinterpret_cast<void***>(texture))[0x08 / 4])(texture, 0);
+#else
+        typedef void(*AddRefFn)(void*);
+        reinterpret_cast<AddRefFn>(
+            (*reinterpret_cast<void***>(texture))[0x08 / 4])(texture);
+#endif
     }
 }
 

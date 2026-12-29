@@ -65,12 +65,12 @@ void psmType4EmissionBox(float* output, void* descriptor, void* self, float* par
 }
 
 
-float* psmType4NewParticle(void* self)
+float* psmType4NewParticle(IParticleSystemInstance* self)
 {
-    void* const manager=g_ParticleSystemManager;
-    float* const particle=psmRuntimeField<float*>(manager,0x8B98);
-    psmRuntimeField<float*>(manager,0x8B98)=particle?psmRuntimeField<float*>(particle,0):nullptr;
-    psmRuntimeField<unsigned int>(manager,0x8BA0)+=particle!=nullptr;
+    ParticleSystemManager* const manager=reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
+    float* const particle=static_cast<float*>(manager->m_type4FreeList);
+    manager->m_type4FreeList=particle?psmRuntimeField<float*>(particle,0):nullptr;
+    *reinterpret_cast<unsigned int*>(manager->m_opaque8BA0)+=particle!=nullptr;
     if(!particle)return nullptr;
     ++psmRuntimeField<unsigned int>(self,0x144);
     void* descriptor=psmRuntimeField<void*>(self,0x2C);
@@ -173,7 +173,7 @@ float* psmType4NewParticle(void* self)
 }
 
 // PE1017E2F0; dt is intentionally unused.
-void psmType4Emit(void* self,float /*dt*/)
+void psmType4Emit(IParticleSystemInstance* self,float /*dt*/)
 {
     if(!psmRuntimeField<unsigned char>(self,0x14C))return;
     const unsigned int frame=static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getFrameOrdinal();
@@ -187,13 +187,13 @@ void psmType4Emit(void* self,float /*dt*/)
     if(psmRuntimeField<float>(self,0x134)<lower)psmRuntimeField<float>(self,0x134)=lower;
     if(psmRuntimeField<float>(self,0x138)<lower)psmRuntimeField<float>(self,0x138)=lower;
     double frequency=static_cast<double>(psmRuntimeField<float>(descriptor,0x10))*psmRuntimeField<float>(self,0x134)*psmRuntimeField<float>(self,0x138);
-    void* const manager=g_ParticleSystemManager;
+    ParticleSystemManager* const manager=reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
     if(psmRuntimeField<unsigned char>(descriptor,0x74)||psmRuntimeField<float>(self,0xE8)>1.0f)
     {
-        if(psmRuntimeField<unsigned char>(manager,0x8A1C)
-            ||psmRuntimeField<unsigned int>(manager,0x8BA0)>static_cast<unsigned int>(static_cast<int>(
-                static_cast<double>(psmRuntimeField<unsigned int>(manager,0x8B9C))*psmRuntimeField<float>(manager,0x8C08))))
-            frequency*=psmRuntimeField<float>(manager,0x8BFC+4*psmRuntimeField<int>(descriptor,0x68));
+        if(manager->m_nsaParticleSystemRenderer[0x424]
+            ||*reinterpret_cast<unsigned int*>(manager->m_opaque8BA0)>static_cast<unsigned int>(static_cast<int>(
+                static_cast<double>(static_cast<unsigned int>(manager->m_type4PoolCount))*manager->m_value8C08)))
+            frequency*=manager->m_tierThresholds[psmRuntimeField<int>(descriptor,0x68)];
     }
     if(!(frequency>psmRuntimeField<float>(descriptor,0x14)))frequency=psmRuntimeField<float>(descriptor,0x14);
     const float interval=static_cast<float>(1.0/frequency);

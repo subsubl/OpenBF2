@@ -1176,13 +1176,8 @@ float Object::getVisualBoundingRadius() const
         candidate = static_cast<ICollisionMesh*>(self->m_collisionMesh)->getMaxBoundingRadius();
     else if (self->m_geometry)
     {
-#if defined(_MSC_VER)
         const unsigned int getTemplateSlot = 0x38;
         const unsigned int getRadiusSlot = 0x44;
-#else
-        const unsigned int getTemplateSlot = 0x3C;
-        const unsigned int getRadiusSlot = 0x48;
-#endif
         typedef geom::IGeometryTemplate* (BF2_OBJECT_VCALL *GetGeometryTemplateFn)(void*);
         typedef float (BF2_OBJECT_VCALL *GetGeometryRadiusFn)(void*);
         // An unloaded geometry template has no queryable bounds and returns zero here.
@@ -1364,13 +1359,8 @@ void Object::SetActiveLod(ObjectLodType lod)
     void* geometry = m_geometry;
     if (geometry)
     {
-#if defined(_MSC_VER)
         const unsigned int setSlot = 0x6C;
         const unsigned int countSlot = 0x74;
-#else
-        const unsigned int setSlot = 0x70;
-        const unsigned int countSlot = 0x78;
-#endif
         typedef int (BF2_OBJECT_VCALL *GetLodCountFn)(void*);
         typedef void (BF2_OBJECT_VCALL *SetGeometryLodFn)(void*, int);
         const int count = objectRawSlot<GetLodCountFn>(geometry, countSlot)(geometry);
@@ -1399,11 +1389,7 @@ void Object::updateGeometry()
         m_geometry, getVisualAbsoluteTransformation());
     m_flags &= ~0x40000000u;
 
-#if defined(_MSC_VER)
     const unsigned int nextSlot = 0xCC;
-#else
-    const unsigned int nextSlot = 0xD0;
-#endif
     typedef void* (BF2_OBJECT_VCALL *GetNextGeometryFn)(void*);
     for (void* geometry = objectRawSlot<GetNextGeometryFn>(m_geometry, nextSlot)(m_geometry);
          geometry;
@@ -1612,11 +1598,7 @@ void Object::setLightSourceMask(int mask)
 {
     if (!m_geometry)
         return;
-#if defined(_MSC_VER)
     const unsigned int slot = 0xE0;
-#else
-    const unsigned int slot = 0xE4;
-#endif
     typedef void (BF2_OBJECT_VCALL *SetLightSourceMaskFn)(void*, int);
     objectRawSlot<SetLightSourceMaskFn>(m_geometry, slot)(m_geometry, mask);
 }
@@ -1625,11 +1607,7 @@ int Object::getLightSourceMask() const
 {
     if (!m_geometry)
         return 7;
-#if defined(_MSC_VER)
     const unsigned int slot = 0xE4;
-#else
-    const unsigned int slot = 0xE8;
-#endif
     typedef int (BF2_OBJECT_VCALL *GetLightSourceMaskFn)(void*);
     return objectRawSlot<GetLightSourceMaskFn>(m_geometry, slot)(m_geometry);
 }

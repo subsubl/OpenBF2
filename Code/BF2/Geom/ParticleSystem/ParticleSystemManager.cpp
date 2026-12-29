@@ -400,7 +400,11 @@ IParticleSystemInstance* __fastcall psm_createInstance(
             ? psmCreateType3Instance(systemTemplate) : psmCreateType4Instance(systemTemplate);
         if (instance)
         {
+#if defined(_M_IX86) || defined(__i386__)
             reinterpret_cast<unsigned char*>(instance)[5] = 0;
+#else
+            reinterpret_cast<unsigned char*>(instance)[10] = 0;
+#endif
             vc71::vectorRef<IParticleSystemInstance*>(&manager->m_instances).push_back(instance);
         }
         return instance;

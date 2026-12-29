@@ -78,7 +78,7 @@ void psmType3EmissionBox(float* output, void* descriptor, void* self, unsigned c
 // The two compiled copies are identical instruction for instruction except for
 // the association of the direction rotation's three-term sums, which `emissionLoopOrder` selects.
 // [CHOSEN, not recovered] packaging: one body with that flag instead of two near-identical copies.
-void psmType3InitRecord(void* self, unsigned char* record, bool emissionLoopOrder)
+void psmType3InitRecord(IParticleSystemInstance* self, unsigned char* record, bool emissionLoopOrder)
 {
     ++psmRuntimeField<unsigned int>(self,0x13C);
     void* descriptor=psmRuntimeField<void*>(self,0x2C);
@@ -234,7 +234,7 @@ void psmType3InitRecord(void* self, unsigned char* record, bool emissionLoopOrde
 // PE 10183080, 1467 B (virtual +0x94): pop a record and initialise it at the current emitter
 // position. No interpolation, no velocity offset (+0x1C) and no catch-up advance - those belong to
 // the emission loop below.
-void psmType3NewParticle(void* self)
+void psmType3NewParticle(IParticleSystemInstance* self)
 {
     ParticleSystemManager* const manager=reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
     unsigned char* const record=static_cast<unsigned char*>(manager->m_type3FreeList);
@@ -244,7 +244,7 @@ void psmType3NewParticle(void* self)
 }
 
 // PE 101827F0, 2187 B: timed emission. `dt` is unused, as in types 0 and 4.
-void psmType3Emit(void* self, float /*dt*/)
+void psmType3Emit(IParticleSystemInstance* self, float /*dt*/)
 {
     if (!psmRuntimeField<unsigned char>(self,0x144)) return;
     const unsigned int frame=static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getFrameOrdinal();

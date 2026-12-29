@@ -56,11 +56,11 @@ void psmType2EmissionBox(float* output,void* descriptor,void* self,float* partic
 }
 
 // PE1017B0A0 and its virtual thunk1017BC60. The otherwise unused third RNG draw is retained.
-float* psmType2NewParticle(void* self)
+float* psmType2NewParticle(IParticleSystemInstance* self)
 {
-    void* const manager=g_ParticleSystemManager;
-    float* const particle=psmRuntimeField<float*>(manager,0x85E0);
-    psmRuntimeField<float*>(manager,0x85E0)=particle?psmRuntimeField<float*>(particle,0):nullptr;
+    ParticleSystemManager* const manager=reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
+    float* const particle=static_cast<float*>(manager->m_type2FreeList);
+    manager->m_type2FreeList=particle?psmRuntimeField<float*>(particle,0):nullptr;
     if(!particle)return nullptr;
     ++psmRuntimeField<unsigned int>(self,0x138);
     const double dx=static_cast<double>(psmRuntimeField<float>(self,0xA4))-psmRuntimeField<float>(self,0x15C);
@@ -152,7 +152,7 @@ float* psmType2NewParticle(void* self)
 }
 
 // PE1017B8E0: speed threshold, recently visible gate, timed emission and moving-emitter catch-up.
-void psmType2Emit(void* self,float dt)
+void psmType2Emit(IParticleSystemInstance* self,float dt)
 {
     if(!psmRuntimeField<unsigned char>(self,0x140))return;
     if(dt>0.001f)

@@ -4,7 +4,7 @@ void psmType2RefreshTransform(void*);
 void psmType2Emit(void*,float);
 
 // PE1017A9D0: expiry always removes the oldest ring entry; the supplied index is unused.
-int psmType2AdvanceParticle(void* self,float* particle,int /*index*/,float step,unsigned int steps)
+int psmType2AdvanceParticle(IParticleSystemInstance* self,float* particle,int /*index*/,float step,unsigned int steps)
 {
     const double age=static_cast<double>(steps)*step+particle[38];
     particle[38]=static_cast<float>(age);
@@ -89,7 +89,7 @@ int psmType2AdvanceParticle(void* self,float* particle,int /*index*/,float step,
 }
 
 // PE1017BC70: source dt controls refusal; the separately scaled/clamped dt drives simulation.
-void psmType2Update(void* self,float dt)
+void psmType2Update(IParticleSystemInstance* self,float dt)
 {
     float elapsed=dt*psmRuntimeField<float>(self,0x124);
     psmRuntimeField<int>(psmRuntimeField<void*>(self,0x2C),8)=-1;

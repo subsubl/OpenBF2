@@ -2,9 +2,9 @@
 // Children bypass manager updates while attached and advance with their parent particle.
 // Expiration returns them to manager updates so their remaining particles can fade.
 
-void psmType3Update(void* self, float dt);
-void psmType3NewParticle(void* self);
-void psmType3RefreshTransform(void* self);
+void psmType3Update(IParticleSystemInstance* self, float dt);
+void psmType3NewParticle(IParticleSystemInstance* self);
+void psmType3RefreshTransform(IParticleSystemInstance* self);
 
 // ParticleSystemManager's private find-by-name over its +0xC0 template tree, taking the
 // std::string BY value (`retn 1Ch`). Defined in ParticleInstanceType3Registry.inl, which must be
@@ -29,10 +29,15 @@ void psmType3ResolveChildTemplate(void* descriptor)
 
 class ParticleInstanceType3 : public IParticleSystemInstance
 {
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char m_data[0x21C];
-    template<class T> T& at(unsigned int offset) { return psmRuntimeField<T>(this, offset); }
+#else
+    alignas(8) unsigned char m_data[0x21C * 2];
+#endif
+    template<class T> T& at(unsigned int offset)
+    { return psmRuntimeField<T>(static_cast<IParticleSystemInstance*>(this), offset); }
     template<class T> const T& at(unsigned int offset) const
-    { return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(this) + offset); }
+    { return psmRuntimeField<T>(static_cast<const IParticleSystemInstance*>(this), offset); }
 public:
     // PE 10182110, 1019 B. Every store below is in the shipped order; bytes +5/+6/+7 are not written
     // here (the factory tail writes +5, psmAddActive writes +6/+7) and neither are +0xCC, +0xD0,
@@ -186,8 +191,8 @@ public:
     void reserved08() override { at<unsigned char>(0x18)=1; at<void*>(0x10)=0; at<void*>(0x0C)=0; at<void*>(0x30)=0; }
     void reserved09(bool value) override { psmShared13SetVisible(this,value); }        // 101839F0 (t1)
     bool reserved10() const override { return psmShared13IsVisible(this); }            // 10183A00 (t1)
-    void reserved11(int value) override { at<int>(0x10)=value; }                       // 1017A500 (all)
-    int reserved12() const override { return at<int>(0x10); }                          // 1010DE20 (all)
+    void reserved11(std::intptr_t value) override { at<std::intptr_t>(0x10)=value; }                       // 1017A500 (all)
+    std::intptr_t reserved12() const override { return at<std::intptr_t>(0x10); }                          // 1010DE20 (all)
     void reserved13(int value) override { at<int>(0x30)=value; }                       // 1017C200 (all)
     // PE 10181790: `add ecx,34h; jmp Mat4::operator=` - the assignment's own `this` is returned.
     void* reserved14(const void* value) override { at<Mat4>(0x34)=*static_cast<const Mat4*>(value); return &at<Mat4>(0x34); }
@@ -245,7 +250,7 @@ public:
     void setMaterial(int) override {}                                                  // 100E13B0 null body
     int getMaterial() const override { return -1; }
     void setEffectController(world::IEffectController* value) override               // 101BB440 (all)
-    { at<world::IEffectController*>(0xC)=value; reserved11(reinterpret_cast<int>(value ? value->getObject() : 0)); }
+    { at<world::IEffectController*>(0xC)=value; reserved11(reinterpret_cast<std::intptr_t>(value ? value->getObject() : 0)); }
     world::IEffectController* getEffectController() const override { return at<world::IEffectController*>(0xC); }
     bool getWaterSide() const override { return false; }                               // 10083AF0 (t4)
 };

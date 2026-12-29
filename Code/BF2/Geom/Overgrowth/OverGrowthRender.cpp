@@ -71,7 +71,7 @@ template<class T> const T& field(const OverGrowthCell* object, unsigned int offs
 
 
 const unsigned int kDrawTypeSize     = ogScaledOffset(0xA0);
-const unsigned int kPatchSize        = 0x98;
+const unsigned int kPatchSize        = kOgPatchStride;
 const int          kInstanceSize     = 0x60;   // 100CA6E0 / 100CAA05 (magic 0x2AAAAAAB, sar 4)
 const unsigned int kShadowRecordSize = 0x498;  // 100CB5E8, 101617A2 (LightManager +0x79C records)
 
@@ -650,7 +650,7 @@ void OverGrowth::render(IRenderView* view, float time)
             unsigned char* const patch =
                 field<unsigned char*>(this, 0xE0) + kPatchSize * (x + z * patchesX);
             const float reach = (field<float>(this, 0xCC) + 1.0f) * field<float>(this, 0xC4);
-            if (!field<LocalBoundingBox>(patch, 0x5C).intersectSphere(field<Vec3>(this, 0x04), reach))
+            if (!field<LocalBoundingBox>(patch, kOgPatchBoundsOffset).intersectSphere(field<Vec3>(this, 0x04), reach))
                 continue;
 
             for (unsigned int index = 0; ; ++index)
@@ -777,7 +777,7 @@ void OverGrowth::collectShadowGeometry(OverGrowthShadowVolumes* records, OverGro
                 continue;
             unsigned char* const patch =
                 field<unsigned char*>(this, 0xE0) + kPatchSize * (x + z * patchesX);
-            if (!terrainFrustumIntersectsBox(lightFrustum, &field<float>(patch, 0x5C)))
+            if (!terrainFrustumIntersectsBox(lightFrustum, &field<float>(patch, kOgPatchBoundsOffset)))
                 continue;
 
             for (unsigned int index = 0; ; ++index)

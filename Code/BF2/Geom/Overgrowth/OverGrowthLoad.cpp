@@ -404,28 +404,23 @@ void patchConstruct(unsigned char* patch)
     field<float>(patch, 0x00) = 0.0f;
     field<float>(patch, 0x04) = 0.0f;
     field<float>(patch, 0x08) = 0.0f;
-    field<void*>(patch, 0x10) = 0;
-    field<void*>(patch, 0x14) = 0;
-    field<void*>(patch, 0x18) = 0;
-    for (unsigned int offset = 0x5C; offset <= 0x78; offset += 4)
-        field<unsigned int>(patch, offset) = 0;
-    field<unsigned char>(patch, 0x7C) = 1;
-    for (unsigned int offset = 0x80; offset <= 0x94; offset += 4)
-        field<unsigned int>(patch, offset) = 0;
+    vc71::vector_layout& instances = field<vc71::vector_layout>(patch, 0x0C);
+    std::memset(&instances, 0, sizeof(instances));
+    std::memset(patch + kOgPatchBoundsOffset, 0, 0x3Cu);
+    field<unsigned char>(patch, kOgPatchBoundsOffset + 0x20u) = 1;
 }
 
-// The allocation operator new[] (1005F340) of count * 0x98 + 4, the count
-// stored first, then the non-EH vector constructor iterator sub_10001000 (42 B, read: `count - 1;
-// js` skips a count <= 0, else count forward constructions). A failed allocation leaves a null.
+// The allocation operator new[] (1005F340) of count * kOgPatchStride + kOgPatchCookieBytes
 unsigned char* newPatchArray(int count)
 {
-    void* const memory = ::renddx9abi::engineAlloc(static_cast<unsigned int>(count) * 0x98u + 4u);
+    void* const memory = ::renddx9abi::engineAlloc(
+        static_cast<unsigned int>(count) * kOgPatchStride + kOgPatchCookieBytes);
     if (!memory)
         return 0;
-    *static_cast<int*>(memory) = count;
-    unsigned char* const patches = static_cast<unsigned char*>(memory) + 4;
+    *static_cast<std::uintptr_t*>(memory) = static_cast<std::uintptr_t>(count);
+    unsigned char* const patches = static_cast<unsigned char*>(memory) + kOgPatchCookieBytes;
     for (int i = 0; i < count; ++i)
-        patchConstruct(patches + i * 0x98);
+        patchConstruct(patches + i * kOgPatchStride);
     return patches;
 }
 
@@ -514,7 +509,7 @@ void computePatchDensity(OverGrowth* self, unsigned char* patch)
         static_cast<unsigned int>((gridZ1 - gridZ0 + 1) * (gridX1 - gridX0 + 1));
     const float total = static_cast<float>(texels);
     for (unsigned int l = 0; l < 16; ++l)
-        field<float>(patch, 0x1C + 4 * l) = static_cast<float>(histogram[l]) / total;
+        field<float>(patch, kOgPatchDensitiesOffset + 4 * l) = static_cast<float>(histogram[l]) / total;
 }
 
 // sub_100CA450 (296 B, read in full): zero the sixteen per-material maxima (+0x114..+0x150, the
@@ -529,11 +524,11 @@ void computePatchDensities(OverGrowth* self)
         for (int x = 0; x < field<int>(self, 0xD8); ++x)
         {
             unsigned char* const patch = field<unsigned char*>(self, 0xE0) +
-                                         (field<int>(self, 0xD8) * z + x) * 0x98;
+                                         (field<int>(self, 0xD8) * z + x) * kOgPatchStride;
             computePatchDensity(self, patch);
             for (unsigned int l = 0; l < 16; ++l)
-                if (field<float>(patch, 0x1C + 4 * l) > field<float>(self, 0x114 + 4 * l))
-                    field<float>(self, 0x114 + 4 * l) = field<float>(patch, 0x1C + 4 * l);
+                if (field<float>(patch, kOgPatchDensitiesOffset + 4 * l) > field<float>(self, 0x114 + 4 * l))
+                    field<float>(self, 0x114 + 4 * l) = field<float>(patch, kOgPatchDensitiesOffset + 4 * l);
         }
     }
 }
@@ -565,7 +560,7 @@ void addStaticObjects(OverGrowth* self)
             (object->getAbsoluteTransformation().m[14] - field<float>(self, 0x74)) /
             field<float>(self, 0x14));                                                   // +0x80
         unsigned char* const patch = field<unsigned char*>(self, 0xE0) +
-                                     (patchZ * field<int>(self, 0xD8) + patchX) * 0x98;
+                                     (patchZ * field<int>(self, 0xD8) + patchX) * kOgPatchStride;
 
         const vc71::string name(geometryGetTemplate(geometry)->getName());       // +0x38, then +0x18
         IGeometryTemplate* lodTemplate = 0;
@@ -598,7 +593,7 @@ void addStaticObjects(OverGrowth* self)
         pushBackInstance(patch, instance);
 
         const BoxCorners box(*geometryLocalBounds(geometry), field<Mat4>(instance.bytes(), 0x04));
-        meshBoundsExpandByBox(field<MeshBounds>(patch, 0x5C), box);
+        meshBoundsExpandByBox(field<MeshBounds>(patch, kOgPatchBoundsOffset), box);
         object->setComponent(IID_IGeometry, 0);                                    // +0x54
     }
 }
@@ -854,7 +849,7 @@ void OverGrowth::preLoadResources()
         for (int x = 0; x < field<int>(this, 0xD8); ++x)
         {
             unsigned char* const patch = field<unsigned char*>(this, 0xE0) +
-                                         (field<int>(this, 0xD8) * z + x) * 0x98;
+                                         (field<int>(this, 0xD8) * z + x) * kOgPatchStride;
             const float offsetZ = rowZ * field<float>(this, 0x14);
             field<float>(patch, 0x00) = static_cast<float>(x) * field<float>(this, 0x14) +
                                         field<float>(this, 0x6C);
@@ -869,7 +864,7 @@ void OverGrowth::preLoadResources()
             const float centreHalf = field<float>(this, 0x14) * 0.5f;
             const float centreX = centreHalf + field<float>(patch, 0x00);
             const float centreZ = centreHalf + field<float>(patch, 0x08);
-            MeshBounds& bounds = field<MeshBounds>(patch, 0x5C);
+            MeshBounds& bounds = field<MeshBounds>(patch, kOgPatchBoundsOffset);
             bounds.min.x = centreX;
             bounds.min.y = height;
             bounds.min.z = centreZ;
@@ -917,8 +912,8 @@ void OverGrowth::postLoadResources()
                     unsigned int tiled = 0;
                     if (find(lowered, "tile_", 5) != kNpos)
                         tiled = 1;
-                    field<unsigned int>(record, ogScaledOffset(0x20) + tiled * 4) += material->m_vegetationVertexCount;
-                    field<unsigned int>(record, ogScaledOffset(0x28) + tiled * 4) += material->m_vegetationIndexCount;
+                    field<unsigned int>(record, ogScaledOffset(0x20 + tiled * 4)) += material->m_vegetationVertexCount;
+                    field<unsigned int>(record, ogScaledOffset(0x28 + tiled * 4)) += material->m_vegetationIndexCount;
                 }                                                   // `lowered` dies here (100CD13F)
                 MeshBounds* const bounds = geometryLocalBounds(field<void*>(record, ogScaledOffset(0x1C)));   // +0x40
                 if (bounds->dirty)
@@ -957,10 +952,10 @@ void OverGrowth::postLoadResources()
                     reinterpret_cast<unsigned char*>(field<vc71::vector_layout>(this, 0x4C).first) +
                     type->geometryIndex * ogScaledOffset(0xA0);
                 layerVertices[layer->id * 2 + j] +=
-                    field<unsigned int>(pair, ogScaledOffset(0x20) + j * 4) * perCell;
+                    field<unsigned int>(pair, ogScaledOffset(0x20 + j * 4)) * perCell;
                 densitySum += type->density;
                 layerIndices[layer->id * 2 + j] +=
-                    field<unsigned int>(pair, ogScaledOffset(0x28) + j * 4) * perCell;
+                    field<unsigned int>(pair, ogScaledOffset(0x28 + j * 4)) * perCell;
             }
             for (unsigned int k = 0; k < vc71::vectorSizeIn(types, sizeof(OverGrowthType)); ++k)
             {
@@ -980,7 +975,7 @@ void OverGrowth::postLoadResources()
         for (int x = 0; x < field<int>(this, 0xD8); ++x)
         {
             unsigned char* const patch = field<unsigned char*>(this, 0xE0) +
-                                         (field<int>(this, 0xD8) * z + x) * 0x98;
+                                         (field<int>(this, 0xD8) * z + x) * kOgPatchStride;
             for (unsigned int j = 0; j < 2; ++j)
             {
                 unsigned int vertices = 0;
@@ -988,9 +983,9 @@ void OverGrowth::postLoadResources()
                 for (unsigned int l = 0; l < 16; ++l)
                 {
                     vertices += static_cast<int>(static_cast<float>(layerVertices[l * 2 + j]) *
-                                                 field<float>(patch, 0x1C + 4 * l));
+                                                 field<float>(patch, kOgPatchDensitiesOffset + 4 * l));
                     indices += static_cast<int>(static_cast<float>(layerIndices[l * 2 + j]) *
-                                                field<float>(patch, 0x1C + 4 * l));
+                                                field<float>(patch, kOgPatchDensitiesOffset + 4 * l));
                 }
                 const vc71::vector_layout& instances = field<vc71::vector_layout>(patch, 0x0C);
                 for (unsigned int k = 0; k < vc71::vectorSizeIn(instances, 0x60); ++k)
@@ -1001,9 +996,9 @@ void OverGrowth::postLoadResources()
                         continue;
                     const unsigned char* const pair =
                         reinterpret_cast<unsigned char*>(field<vc71::vector_layout>(this, 0x4C).first) +
-                        field<int>(instance, 0x00) * 0xA0;
-                    vertices += field<unsigned int>(pair, 0x20 + j * 4);
-                    indices += field<unsigned int>(pair, 0x28 + j * 4);
+                        field<int>(instance, 0x00) * ogScaledOffset(0xA0);
+                    vertices += field<unsigned int>(pair, ogScaledOffset(0x20 + j * 4));
+                    indices += field<unsigned int>(pair, ogScaledOffset(0x28 + j * 4));
                 }
                 if (vertices > field<unsigned int>(this, 0x104 + j * 4))
                     field<unsigned int>(this, 0x104 + j * 4) = vertices;

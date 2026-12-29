@@ -2,10 +2,10 @@
 // Full BF2 RendDX9 PE constructor1017D430, table1021FD48 (51 entries), lifecycleC840/CA10/D810.
 // Corresponding renderer implementations are absent from the dedicated ELF.
 
-void psmType4Update(void* self,float dt);
-float* psmType4NewParticle(void* self);
-void psmType4Emit(void* self,float dt);
-int psmType4AdvanceParticle(void* self,float* particle,int index,float step,unsigned int steps);
+void psmType4Update(IParticleSystemInstance* self,float dt);
+float* psmType4NewParticle(IParticleSystemInstance* self);
+void psmType4Emit(IParticleSystemInstance* self,float dt);
+int psmType4AdvanceParticle(IParticleSystemInstance* self,float* particle,int index,float step,unsigned int steps);
 
 // PE100D3150 returns shared matrix scratch; the owner immediately copies it. Preserve the
 // unusual forward-cross-up order and the parallel-axis identity result, including NaN routing.
@@ -32,7 +32,7 @@ const Mat4& psmType4WaterMatrix(const Vec3& position,const Vec3& up,const Vec3& 
 }
 
 // PE1017CB20 matches the ordinary visual-owner composition, then aligns water effects.
-void psmType4RefreshTransform(void* self)
+void psmType4RefreshTransform(IParticleSystemInstance* self)
 {
     if (psmRuntimeField<unsigned char>(self,0x14)) return;
     Mat4& output=psmRuntimeField<Mat4>(self,0x74);
@@ -47,10 +47,15 @@ void psmType4RefreshTransform(void* self)
 
 class ParticleInstanceType4 : public IParticleSystemInstance
 {
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char m_data[0x224];
-    template<class T> T& at(unsigned int offset) { return psmRuntimeField<T>(this, offset); }
+#else
+    alignas(8) unsigned char m_data[0x224 * 2];
+#endif
+    template<class T> T& at(unsigned int offset)
+    { return psmRuntimeField<T>(static_cast<IParticleSystemInstance*>(this), offset); }
     template<class T> const T& at(unsigned int offset) const
-    { return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(this) + offset); }
+    { return psmRuntimeField<T>(static_cast<const IParticleSystemInstance*>(this), offset); }
 public:
     explicit ParticleInstanceType4(IParticleSystemTemplate* descriptor)
     {
@@ -92,7 +97,7 @@ public:
         for (unsigned int i=0;particles[i];++i)
         {
             psmRuntimeField<void*>(particles[i],0)=manager->m_type4FreeList;
-            --psmRuntimeField<int>(manager,0x8BA0);
+            --(*reinterpret_cast<int*>(manager->m_opaque8BA0));
             manager->m_type4FreeList=particles[i];
         }
         ::renddx9abi::engineFree(particles);
@@ -109,7 +114,7 @@ public:
             float** array=self->at<float**>(0x24); float* particle=array[0];
             array[0]=array[--self->at<unsigned int>(0x28)]; array[self->at<unsigned int>(0x28)]=0;
             psmRuntimeField<void*>(particle,0)=manager->m_type4FreeList;
-            manager->m_type4FreeList=particle; --psmRuntimeField<int>(manager,0x8BA0);
+            manager->m_type4FreeList=particle; --(*reinterpret_cast<int*>(manager->m_opaque8BA0));
         }
         self->at<float>(0x21C)=0; self->at<unsigned char>(0x218)=0; self->at<unsigned char>(0x219)=0;
         self->at<unsigned int>(0x140)=0; self->at<unsigned int>(0x28)=0; self->at<float>(0x120)=0;
@@ -156,8 +161,8 @@ public:
     void reserved08() override { at<unsigned char>(0x14)=1; at<void*>(0x10)=0; at<void*>(0xC)=0; at<void*>(0x30)=0; }
     void reserved09(bool value) override { at<unsigned char>(0x128)=value; }
     bool reserved10() const override { return at<unsigned char>(0x128)!=0; }
-    void reserved11(int value) override { at<int>(0x10)=value; }
-    int reserved12() const override { return at<int>(0x10); }
+    void reserved11(std::intptr_t value) override { at<std::intptr_t>(0x10)=value; }
+    std::intptr_t reserved12() const override { return at<std::intptr_t>(0x10); }
     void reserved13(int value) override { at<int>(0x30)=value; }
     void* reserved14(const void* value) override { at<Mat4>(0x34)=*static_cast<const Mat4*>(value); return &at<Mat4>(0x34); }
     const void* reserved15() const override { return &at<Mat4>(0x34); }
@@ -211,7 +216,7 @@ public:
     void setMaterial(int) override {}
     int getMaterial() const override { return -1; }
     void setEffectController(world::IEffectController* value) override
-    { at<world::IEffectController*>(0xC)=value; reserved11(reinterpret_cast<int>(value ? value->getObject() : 0)); }
+    { at<world::IEffectController*>(0xC)=value; reserved11(reinterpret_cast<std::intptr_t>(value ? value->getObject() : 0)); }
     world::IEffectController* getEffectController() const override { return at<world::IEffectController*>(0xC); }
     bool getWaterSide() const override { return false; }
 };

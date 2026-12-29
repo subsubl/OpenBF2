@@ -10,22 +10,22 @@ template<class T> const T& psmConstField(const void* object, unsigned int offset
 bool psmShared13IsEmitting(const void* self) { return psmConstField<unsigned char>(self, 0x144) != 0; }
 
 // PE 101839E0: `mov al, [ebp+8]; mov [ecx+21Dh], al; retn 4`.
-void psmShared13SetPaused(void* self, bool paused) { psmRuntimeField<unsigned char>(self, 0x21D) = paused; }
+void psmShared13SetPaused(IParticleSystemInstance* self, bool paused) { psmRuntimeField<unsigned char>(self, 0x21D) = paused; }
 
 // PE 10177570: `mov al, [ecx+21Dh]; retn`.
 bool psmShared13IsPaused(const void* self) { return psmConstField<unsigned char>(self, 0x21D) != 0; }
 
 // the recently-visible byte. Start, the 60-frame emission gate and clear
 // all write it too; nothing in the renderer refreshes it for type 3 (see the type-3 readme).
-void psmShared13SetVisible(void* self, bool value) { psmRuntimeField<unsigned char>(self, 0x21E) = value; }
+void psmShared13SetVisible(IParticleSystemInstance* self, bool value) { psmRuntimeField<unsigned char>(self, 0x21E) = value; }
 bool psmShared13IsVisible(const void* self) { return psmConstField<unsigned char>(self, 0x21E) != 0; }
 
 // plain dword store / x87 load.
-void psmShared13SetSpeedScale(void* self, float value) { psmRuntimeField<float>(self, 0x138) = value; }
+void psmShared13SetSpeedScale(IParticleSystemInstance* self, float value) { psmRuntimeField<float>(self, 0x138) = value; }
 float psmShared13SpeedScale(const void* self) { return psmConstField<float>(self, 0x138); }
 
 // loads z, y, x (x as a dword, y/z through fld), then stores y, x, z.
-void psmShared13SetDirectionScale(void* self, const Vec3& value)
+void psmShared13SetDirectionScale(IParticleSystemInstance* self, const Vec3& value)
 {
     const float z = value.z, y = value.y, x = value.x;
     psmRuntimeField<float>(self, 0x14C) = y;
@@ -36,7 +36,7 @@ void psmShared13SetDirectionScale(void* self, const Vec3& value)
 const Vec3& psmShared13DirectionScale(const void* self) { return psmConstField<Vec3>(self, 0x148); }
 
 // same load/store order as 10183A30, at +0x1C.
-void psmShared13SetVelocityOffset(void* self, const Vec3& value)
+void psmShared13SetVelocityOffset(IParticleSystemInstance* self, const Vec3& value)
 {
     const float z = value.z, y = value.y, x = value.x;
     psmRuntimeField<float>(self, 0x20) = y;

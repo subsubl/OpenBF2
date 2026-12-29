@@ -77,8 +77,13 @@ template<class T> const T& field(const OverGrowthCell* object, unsigned int offs
 // table, the ObjectDrawer's hand-built table) - the house `dispatch` from BundledMesh.cpp.
 template<class R, class... A> R dispatch(void* self, unsigned int offset, A... args)
 {
+#if defined(_M_IX86) || defined(__i386__)
     typedef R(__fastcall* Fn)(void*, void*, A...);
     return reinterpret_cast<Fn>((*static_cast<void***>(self))[offset / 4])(self, 0, args...);
+#else
+    typedef R(*Fn)(void*, A...);
+    return reinterpret_cast<Fn>((*static_cast<void***>(self))[offset / 4])(self, args...);
+#endif
 }
 
 // [TEMP] [CHOSEN, not recovered] Known-signature boundaries always report, flush and stop
@@ -96,7 +101,7 @@ __declspec(noreturn) void unresolvedAt(const char* qualified)
 
 const unsigned int kCellBytes         = sizeof(OverGrowthCell);
 const unsigned int kCellMeshBytes     = sizeof(OverGrowthCellMesh);
-const unsigned int kPatchBytes        = 0x98;
+const unsigned int kPatchBytes        = kOgPatchStride;
 const unsigned int kInstanceBytes     = 0x60;   // `imul 2AAAAAABh; sar edx, 4` = /0x60
 const unsigned int kGeometryTypeBytes = ogScaledOffset(0xA0);
 const unsigned int kMaterialBytes     = 0x30;   // `imul 2AAAAAABh; sar edx, 3` = /0x30
@@ -688,11 +693,12 @@ bool objectDrawerOccludes(MeshBounds& bounds)
 // dword_10258F38 - the global, not `this`). An unchanged pointer is left alone; the old one is released
 // owner-side (`if (!--ref) { sub_10014E20; free }`, the slot is not cleared first) and the new one is
 // addRef'd through its shared table's +0x08.
-void assignAtlasTexture(unsigned char* stream)
+void assignAtlasTexture(OverGrowthCellMesh* stream)
 {
     dx9rend::EngineTexture* const atlas = field<dx9rend::EngineTexture*>(
         static_cast<OverGrowth*>(dx9rend::g_OverGrowth), 0x100);
-    dx9rend::EngineTexture* const old = field<dx9rend::EngineTexture*>(stream, 0xC8);
+    void*& slot = dx9rend::Ra::raMaterialDiffuseMap(stream->m_materialParameters);
+    dx9rend::EngineTexture* const old = static_cast<dx9rend::EngineTexture*>(slot);
     if (old == atlas)
         return;
     if (old && --old->refCount == 0)
@@ -700,7 +706,7 @@ void assignAtlasTexture(unsigned char* stream)
         dx9rend::textureDtor(old);
         ::renddx9abi::engineFree(old);
     }
-    field<dx9rend::EngineTexture*>(stream, 0xC8) = atlas;
+    slot = atlas;
     if (atlas)
         dispatch<void>(static_cast<void*>(atlas), 0x08);             // the shared table's addRef
 }
@@ -715,7 +721,7 @@ OverGrowthCellMesh::OverGrowthCellMesh(unsigned int vertexCapacity, unsigned int
     : RaStreamDataEditable(vertexCapacity, indexCapacity, 16u, elements, dx9rend::Ra::raRendererDevice())
 {
     dx9rend::Ra::raObjectParametersConstruct(m_objectParameters);    // sub_100458E0(this + 0x1A4)
-    field<float>(this, 0x354) = 1.0f;
+    reinterpret_cast<dx9rend::Ra::RaObjectParameters*>(m_objectParameters)->transparency.value = 1.0f;
 }
 
 // 100D0C60 (retn 4) - the block (sub_1004D900), then RaStreamDataEditable's members (sub_10048F00), then
@@ -1067,16 +1073,18 @@ void OverGrowth::rebuildCells()
                 const vc71::string name("LeafOG");
                 dx9rend::Ra::RaShader* const shader = dx9rend::Ra::getShader(
                     static_cast<dx9rend::Ra::RaShaderTable*>(dx9rend::g_renderQueues), name, false);
-                field<dx9rend::Ra::RaShader*>(field<unsigned char*>(cell, 0x2A4), 0x158) = shader;
+                dx9rend::Ra::raMaterialWaterShader(
+                    field<OverGrowthCellMesh*>(cell, 0x2A4)->m_materialParameters) = shader;
             }
             {
                 const vc71::string name("TrunkOG");
                 dx9rend::Ra::RaShader* const shader = dx9rend::Ra::getShader(
                     static_cast<dx9rend::Ra::RaShaderTable*>(dx9rend::g_renderQueues), name, false);
-                field<dx9rend::Ra::RaShader*>(field<unsigned char*>(cell, 0x2A8), 0x158) = shader;
+                dx9rend::Ra::raMaterialWaterShader(
+                    field<OverGrowthCellMesh*>(cell, 0x2A8)->m_materialParameters) = shader;
             }
-            assignAtlasTexture(field<unsigned char*>(cell, 0x2A4));
-            assignAtlasTexture(field<unsigned char*>(cell, 0x2A8));
+            assignAtlasTexture(field<OverGrowthCellMesh*>(cell, 0x2A4));
+            assignAtlasTexture(field<OverGrowthCellMesh*>(cell, 0x2A8));
         }
     }
     if (field<unsigned char>(this, 0xF0))
@@ -1203,7 +1211,7 @@ void OverGrowth::collectCell(OverGrowthCell* cell, OverGrowthInstanceVector* ins
     }
     unsigned char* const patch = patchAt(this, px, pz);
     vectorAssign(instances, field<vc71::vector_layout>(patch, 0x0C), kInstanceBytes);
-    meshBoundsCopy(field<MeshBounds>(cell, 0x20), field<MeshBounds>(patch, 0x5C));
+    meshBoundsCopy(field<MeshBounds>(cell, 0x20), field<MeshBounds>(patch, kOgPatchBoundsOffset));
     field<float>(cell, 0x08) = field<float>(patch, 0x00);
     field<float>(cell, 0x0C) = field<float>(patch, 0x04);
     field<float>(cell, 0x10) = field<float>(patch, 0x08);
@@ -1280,7 +1288,7 @@ void OverGrowth::updateCell(OverGrowthCell* cell, OverGrowthInstanceVector* inst
     const unsigned char* const patch = field<unsigned char*>(this, 0xE0)
         + ((field<int>(this, 0xDC) / 2 + field<int>(cell, 0x60)) * patchCountX
            + patchCountX / 2 + field<int>(cell, 0x5C)) * kPatchBytes;
-    meshBoundsCopy(field<MeshBounds>(cell, 0x20), field<MeshBounds>(patch, 0x5C));
+    meshBoundsCopy(field<MeshBounds>(cell, 0x20), field<MeshBounds>(patch, kOgPatchBoundsOffset));
     cell->lock();                                                                 // cell vslot +0x08
     for (unsigned int k = 0; k < vectorSize(farList, sizeof(void*)); ++k)
     {
@@ -1354,7 +1362,7 @@ void OverGrowth::populatePatch(OverGrowthPatch* patchRecord)
             expected = expected + field<float>(vectorElement(types, j, kMaterialTypeBytes), 0x3C)
                                   * field<float>(this, 0x14) * field<float>(this, 0x14) * 0.001f;
         const int value = field<int>(material, 0x1C);
-        const int count = static_cast<int>(expected * field<float>(patch, 0x1C + value * 4));   // __ftol2
+        const int count = static_cast<int>(expected * field<float>(patch, kOgPatchDensitiesOffset + value * 4));   // __ftol2
         total += count;
         targets[value] = count;
     }
@@ -1466,7 +1474,7 @@ void OverGrowth::populatePatch(OverGrowthPatch* patchRecord)
             OverGrowthBoxCorners corners;
             constructBoxCorners(corners, *geometryLocalBounds(fullGeometry),
                                 *reinterpret_cast<const Mat4*>(instance + 0x04));
-            boundsExpandByCorners(field<MeshBounds>(patch, 0x5C), corners);
+            boundsExpandByCorners(field<MeshBounds>(patch, kOgPatchBoundsOffset), corners);
             if (std::memcmp(targets, nothingLeft, sizeof(targets)) == 0)         // repe cmpsd, 0x100CCCF3
                 keepGoing = false;
             break;

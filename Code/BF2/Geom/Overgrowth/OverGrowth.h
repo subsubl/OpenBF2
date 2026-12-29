@@ -8,6 +8,7 @@
 #include "../../Math/Vec3.h"
 #include "../../../RendDX9Abi/Vc71String.h"     // the records' 28-byte strings
 #include "../../../RendDX9Abi/Vc71Vector.h"     // engineAlloc/engineFree, <new>
+#include <cstdint>
 
 namespace dice { namespace hfe {
 namespace dx9rend { class IRenderView; }
@@ -361,6 +362,18 @@ inline unsigned int ogScaledOffset(unsigned int offset)
     return offset * 2u;
 #endif
 }
+
+#if defined(_M_IX86) || defined(__i386__)
+static const unsigned int kOgPatchStride          = 0x98u;
+static const unsigned int kOgPatchCookieBytes     = 4u;
+static const unsigned int kOgPatchDensitiesOffset = 0x1Cu;
+static const unsigned int kOgPatchBoundsOffset    = 0x5Cu;
+#else
+static const unsigned int kOgPatchStride          = 0xA8u;
+static const unsigned int kOgPatchCookieBytes     = sizeof(std::uintptr_t);
+static const unsigned int kOgPatchDensitiesOffset = 0x2Cu;
+static const unsigned int kOgPatchBoundsOffset    = 0x6Cu;
+#endif
 
 OverGrowth* createOverGrowth();
 } } }

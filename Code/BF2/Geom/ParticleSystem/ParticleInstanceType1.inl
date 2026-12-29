@@ -6,10 +6,10 @@
 // Instances borrow descriptors and external parent transforms. The manager writes LOD coverage;
 // the mesh renderer marks recent visibility. Pool free links are reused by the draw sorter.
 
-void psmType1Update(void* self,float dt);
-float* psmType1NewParticle(void* self, bool inlinedCopy=false);
-void psmType1Emit(void* self,float dt);
-int psmType1AdvanceParticle(void* self,float* particle,int index,float step,unsigned int steps);
+void psmType1Update(IParticleSystemInstance* self,float dt);
+float* psmType1NewParticle(IParticleSystemInstance* self, bool inlinedCopy=false);
+void psmType1Emit(IParticleSystemInstance* self,float dt);
+int psmType1AdvanceParticle(IParticleSystemInstance* self,float* particle,int index,float step,unsigned int steps);
 
 // PE .data 1023A4E8 and 1023A4C8. The mesh code reads both as memory operands (fmul / mov) and no
 // instruction in the image writes them; they stay writable statics rather than folded literals.
@@ -18,7 +18,7 @@ static float psmType1DegreesToRadians=0.01745329238474369f;
 
 // Refreshes the instance transform unless detached: owner's visual transform, borrowed
 // parent transform, or the local transform when neither is available.
-void psmType1RefreshTransform(void* self)
+void psmType1RefreshTransform(IParticleSystemInstance* self)
 {
     if (psmRuntimeField<unsigned char>(self,0x18)) return;
     Mat4& output=psmRuntimeField<Mat4>(self,0x74);
@@ -32,10 +32,15 @@ void psmType1RefreshTransform(void* self)
 
 class ParticleInstanceType1 : public IParticleSystemInstance
 {
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char m_data[0x220];
-    template<class T> T& at(unsigned int offset) { return psmRuntimeField<T>(this,offset); }
+#else
+    alignas(8) unsigned char m_data[0x220 * 2];
+#endif
+    template<class T> T& at(unsigned int offset)
+    { return psmRuntimeField<T>(static_cast<IParticleSystemInstance*>(this), offset); }
     template<class T> const T& at(unsigned int offset) const
-    { return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(this)+offset); }
+    { return psmRuntimeField<T>(static_cast<const IParticleSystemInstance*>(this), offset); }
 public:
     // Cells it never writes (+0x06/+0x07, +0xCC/+0xD0, +0xE8..+0xF8, +0x13C/+0x140,
     // +0x220, the history planes' distances before the second pass) stay untouched here too.
@@ -191,8 +196,8 @@ public:
     void reserved08() override { at<unsigned char>(0x18)=1; at<void*>(0x10)=0; at<void*>(0xC)=0; at<void*>(0x30)=0; }
     void reserved09(bool value) override { psmShared13SetVisible(this,value); }          // 101839F0 shared
     bool reserved10() const override { return psmShared13IsVisible(this); }             // 10183A00 shared
-    void reserved11(int value) override { at<int>(0x10)=value; }                         // 1017A500 (all five)
-    int reserved12() const override { return at<int>(0x10); }                          // 1010DE20 (all five)
+    void reserved11(std::intptr_t value) override { at<std::intptr_t>(0x10)=value; }                         // 1017A500 (all five)
+    std::intptr_t reserved12() const override { return at<std::intptr_t>(0x10); }                          // 1010DE20 (all five)
     void reserved13(int value) override { at<int>(0x30)=value; }                         // 1017C200 (all five)
     void* reserved14(const void* value) override
     { at<Mat4>(0x34)=*static_cast<const Mat4*>(value); return &at<Mat4>(0x34); }
@@ -251,7 +256,7 @@ public:
     int getMaterial() const override { return -1; }
     // PE 101BB440 / 101BB480, shared by all five tables.
     void setEffectController(world::IEffectController* value) override
-    { at<world::IEffectController*>(0xC)=value; reserved11(reinterpret_cast<int>(value ? value->getObject() : 0)); }
+    { at<world::IEffectController*>(0xC)=value; reserved11(reinterpret_cast<std::intptr_t>(value ? value->getObject() : 0)); }
     world::IEffectController* getEffectController() const override { return at<world::IEffectController*>(0xC); }
     bool getWaterSide() const override { return at<unsigned char>(0x220)!=0; }
 };
