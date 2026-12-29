@@ -905,21 +905,29 @@ IBase* __fastcall createFontRenderer(unsigned int iid, IBase* outer)
 // Font object exposed through an opaque handle.
 // [CHOSEN, not recovered] Internal storage layout; the public virtual interface remains fixed.
 
+#ifdef _WIN32
+#define BF2_FONT_THIS void* self, void*
+#define BF2_FONT_ARGS void* self, void*,
+#else
+#define BF2_FONT_THIS void* self
+#define BF2_FONT_ARGS void* self,
+#endif
+
 class SwiffFontObject
 {
 public:
     SwiffFontObject(DifFont* font, const wchar_t* initialText);
 
-    // The slots SwiffRender forwards to (all __fastcall(self, edx, ...) to match __thiscall dispatch).
-    static void  __fastcall vRelease(void* self, void*);                                    // +8
-    static int   __fastcall vSetText(void* self, void*, const wchar_t* text, int flag);     // +16
-    static void  __fastcall vDraw(void* self, void*, const float* m, unsigned int color);   // +20
-    static char  __fastcall vGetExtent(void* self, void*, int arg, float* outW, float* outH);// +28
-    static char  __fastcall vForward32(void* self, void*, int arg, float x, float y);       // +32
-    static char  __fastcall vForward40(void* self, void*, int a, int b);                     // +40
-    static char  __fastcall vForward44(void* self, void*, float x1, float y1,
+    // The slots SwiffRender forwards to (__fastcall(self, edx, ...) on Win32 x86 to match __thiscall).
+    static void  __fastcall vRelease(BF2_FONT_THIS);                                        // +8
+    static int   __fastcall vSetText(BF2_FONT_ARGS const wchar_t* text, int flag);          // +16
+    static void  __fastcall vDraw(BF2_FONT_ARGS const float* m, unsigned int color);        // +20
+    static char  __fastcall vGetExtent(BF2_FONT_ARGS int arg, float* outW, float* outH);    // +28
+    static char  __fastcall vForward32(BF2_FONT_ARGS int arg, float x, float y);            // +32
+    static char  __fastcall vForward40(BF2_FONT_ARGS int a, int b);                         // +40
+    static char  __fastcall vForward44(BF2_FONT_ARGS float x1, float y1,
                                        float x2, float y2);                                  // +44
-    static int   __fastcall vForward48(void* self, void*);                                   // +48
+    static int   __fastcall vForward48(BF2_FONT_THIS);                                      // +48
 
     DifFont* font() const { return m_font; }
 
@@ -1007,10 +1015,11 @@ SwiffFontObject::SwiffFontObject(DifFont* font, const wchar_t* initialText)
 
 void SwiffFontObject::assignText(const wchar_t* text)
 {
+    const unsigned short* u16 = reinterpret_cast<const unsigned short*>(text);
     unsigned int n = 0;
-    while (text && text[n] && n + 1 < kTextCap)
+    while (u16 && u16[n] && n + 1 < kTextCap)
     {
-        m_textBuf[n] = text[n];
+        m_textBuf[n] = u16[n];
         ++n;
     }
     m_textBuf[n] = 0;
@@ -1024,7 +1033,9 @@ void SwiffFontObject::setText(const wchar_t* text, int /*flag*/)
     if (swiffFontTraceOn())
     {
         char narrow[64]; int n = 0;
-        for (const wchar_t* p = text; p && *p && n < 63; ++p) narrow[n++] = (*p < 128) ? (char) *p : '?';
+        for (const unsigned short* p = reinterpret_cast<const unsigned short*>(text);
+             p && *p && n < 63; ++p)
+            narrow[n++] = (*p < 128) ? (char) *p : '?';
         narrow[n] = 0;
         ::renddx9abi::logf("[font] text %p '%s'", this, narrow);
     }
@@ -1305,26 +1316,26 @@ void SwiffFontObject::draw(const float* m, unsigned int color)
 
 // [CHOSEN, not recovered] Decrements the wrapper reference without freeing it while list ownership is unfinished.
 // [RETIRE-WHEN: RW-80 font-list ops] The owning font list must release wrappers during removal.
-void __fastcall SwiffFontObject::vRelease(void* self, void*)
+void __fastcall SwiffFontObject::vRelease(BF2_FONT_THIS)
 {
     SwiffFontObject* o = static_cast<SwiffFontObject*>(self);
     if (o->m_refCount > 0)
         --o->m_refCount;
     // No free - the font list owns the wrapper; its (withheld) erase performs the teardown.
 }
-int __fastcall SwiffFontObject::vSetText(void* self, void*, const wchar_t* text, int flag)
+int __fastcall SwiffFontObject::vSetText(BF2_FONT_ARGS const wchar_t* text, int flag)
 {
     static_cast<SwiffFontObject*>(self)->setText(text, flag);
     return 0;
 }
-void __fastcall SwiffFontObject::vDraw(void* self, void*, const float* m, unsigned int color)
+void __fastcall SwiffFontObject::vDraw(BF2_FONT_ARGS const float* m, unsigned int color)
 {
     static_cast<SwiffFontObject*>(self)->draw(m, color);
 }
 // sub_100A5160 - the extent up to character `arg` (SwiffPlayer asks with the caret for the caret's x
 // and with the line length for word wrap), plus the window's scroll offset. No font: 0 with the
 // outs untouched; no text: 0 with both zeroed (sub_100A4810's own first stores).
-char __fastcall SwiffFontObject::vGetExtent(void* self, void*, int arg, float* outW, float* outH)
+char __fastcall SwiffFontObject::vGetExtent(BF2_FONT_ARGS int arg, float* outW, float* outH)
 {
     SwiffFontObject* o = static_cast<SwiffFontObject*>(self);
     if (!o->m_font)
@@ -1334,10 +1345,10 @@ char __fastcall SwiffFontObject::vGetExtent(void* self, void*, int arg, float* o
     *outW = o->m_scrollOffset + *outW;
     return 1;
 }
-char __fastcall SwiffFontObject::vForward32(void*, void*, int, float, float) { fontForwardNote(); return 0; }
-char __fastcall SwiffFontObject::vForward40(void*, void*, int, int)          { fontForwardNote(); return 0; }
-char __fastcall SwiffFontObject::vForward44(void*, void*, float, float, float, float) { fontForwardNote(); return 0; }
-int  __fastcall SwiffFontObject::vForward48(void*, void*)                    { fontForwardNote(); return 0; }
+char __fastcall SwiffFontObject::vForward32(BF2_FONT_ARGS int, float, float) { (void)self; fontForwardNote(); return 0; }
+char __fastcall SwiffFontObject::vForward40(BF2_FONT_ARGS int, int)          { (void)self; fontForwardNote(); return 0; }
+char __fastcall SwiffFontObject::vForward44(BF2_FONT_ARGS float, float, float, float) { (void)self; fontForwardNote(); return 0; }
+int  __fastcall SwiffFontObject::vForward48(BF2_FONT_THIS)                 { (void)self; fontForwardNote(); return 0; }
 
 
 // Caches fonts by name and size, and reloads them when the display width changes.

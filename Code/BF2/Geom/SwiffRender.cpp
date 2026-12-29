@@ -1787,14 +1787,14 @@ void __fastcall sr_releaseFontHandle(BF2_SR_ARGS void* font)
                 "(RW-80)");
 }
 
-int __fastcall sr_fontForward16(BF2_SR_ARGS void* font, int arg)
+int __fastcall sr_fontForward16(BF2_SR_ARGS void* font, intptr_t arg)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
-    SST("[swiff]   font.setText font=%p arg=%08X", font, (unsigned)arg);   // [TEMP] tracer
+    SST("[swiff]   font.setText font=%p arg=%p", font, (const void*)arg);   // [TEMP] tracer
     if (!font || s->fontsDisabled)
         return (int)(uintptr_t)font;
     void** vtbl = *reinterpret_cast<void***>(font);
-    typedef int (__thiscall* Fn)(void*, int, int);
+    typedef int (__thiscall* Fn)(void*, intptr_t, int);
     return reinterpret_cast<Fn>(vtbl[16 / 4])(font, arg, 0);
 }
 
