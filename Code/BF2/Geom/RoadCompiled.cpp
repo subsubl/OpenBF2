@@ -88,7 +88,8 @@ bool rendererDrawRoads()
 
 RoadCompiled* fromGeometry(void* subobject)
 {
-    return reinterpret_cast<RoadCompiled*>(static_cast<unsigned char*>(subobject) - 4);
+    return reinterpret_cast<RoadCompiled*>(
+        static_cast<unsigned char*>(subobject) - offsetof(RoadCompiled, m_geometry));
 }
 
 
@@ -411,7 +412,7 @@ int RoadCompiled::release()
     if (!remaining)
     {
         typedef void* (__fastcall* DestroyFn)(void*, void*, unsigned int);
-        reinterpret_cast<DestroyFn>(m_geometry.m_vptr[0x34 / sizeof(void*)])(&m_geometry, 0, 1);
+        reinterpret_cast<DestroyFn>(m_geometry.m_vptr[0x34 / 4])(&m_geometry, 0, 1);
     }
     return remaining;
 }

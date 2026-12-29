@@ -82,12 +82,15 @@ namespace {
 #ifdef _MSC_VER
 typedef int  (__thiscall *GeometryGetIntFn)(void*);
 typedef void (__thiscall *GeometrySetIntFn)(void*, int);
+#else
+typedef int  (*GeometryGetIntFn)(void*);
+typedef void (*GeometrySetIntFn)(void*, int);
+#endif
+#if defined(_MSC_VER) || !defined(BF2_DEDICATED_SERVER)
 const unsigned int kGeometrySetGeomIndexSlot = 0x6C;
 const unsigned int kGeometryGetGeomIndexSlot = 0x70;
 const unsigned int kGeometryGetGeomCountSlot = 0x74;
 #else
-typedef int  (*GeometryGetIntFn)(void*);
-typedef void (*GeometrySetIntFn)(void*, int);
 const unsigned int kGeometrySetGeomIndexSlot = 0x70;
 const unsigned int kGeometryGetGeomIndexSlot = 0x74;
 const unsigned int kGeometryGetGeomCountSlot = 0x78;
@@ -114,7 +117,7 @@ int geometryGetPartCount(void* geometry)
 const unsigned int kGeometryShowDamageSlot = 0xC0;
 typedef void (__thiscall *GeometryShowDamageFn)(void*, int, int);
 #else
-const unsigned int kGeometryShowDamageSlot = 0xC4;
+const unsigned int kGeometryShowDamageSlot = 0xC0;
 typedef void (*GeometryShowDamageFn)(void*, int, int);
 #endif
 

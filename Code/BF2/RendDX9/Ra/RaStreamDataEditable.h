@@ -42,7 +42,11 @@ public:
 
     IDirect3DVertexBuffer9*  m_vertexBuffer;         // +0x004
     IDirect3DIndexBuffer9*   m_indexBuffer;          // +0x008
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char            m_materialParameters[0x150];   // +0x00C  raMaterialParametersConstruct (sub_10044270) - unused by the water, which queues the Terrain's block
+#else
+    alignas(8) unsigned char m_materialParameters[0x150 * 2];
+#endif
     vc71::vector_layout      m_elements;             // +0x15C  vector<const RaVertexElementDesc*> (first at +0x160)
     int                      m_unresolved16C;        // +0x16C  0
     IDirect3DDevice9*        m_device;               // +0x170

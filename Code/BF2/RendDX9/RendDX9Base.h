@@ -555,11 +555,16 @@ bool          effectSetTechniqueByName(void* effect, const vc71::string& name);
 // constructors own these wrappers exactly like Effect's annotation-driven declarations do.
 void*         vertexDeclarationCreate(const void* elements);
 void          vertexDeclarationRelease(void* wrapper);
+IDirect3DVertexDeclaration9* vertexDeclarationD3d(const void* wrapper);
+IDirect3DVertexBuffer9*      vertexBufferD3d(const void* wrapper);
+unsigned int                 vertexBufferStride(const void* wrapper);
+IDirect3DIndexBuffer9*       indexBufferD3d(const void* wrapper);
 // These three calls form the shadow
 // submission bracket: begin the selected technique, begin one pass, and end
 // the effect (which also closes the active pass in the shipped wrapper).
 unsigned int  effectBegin(void* effect);
 void          effectBeginPass(void* effect, unsigned int index);
+void*         effectD3dxHandle(void* effect);
 void          effectEnd(void* effect);
 // Effect.cpp - sub_1001DC20: a cached technique record with a live D3DX handle exists for `name`.
 bool          effectHasTechnique(void* effect, const vc71::string& name);

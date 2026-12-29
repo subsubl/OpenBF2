@@ -66,6 +66,10 @@ template<class T> T& field(void* object, unsigned int offset)
 { return *reinterpret_cast<T*>(static_cast<unsigned char*>(object) + offset); }
 template<class T> const T& field(const void* object, unsigned int offset)
 { return *reinterpret_cast<const T*>(static_cast<const unsigned char*>(object) + offset); }
+template<class T> T& field(OverGrowth* object, unsigned int offset)
+{ return *reinterpret_cast<T*>(reinterpret_cast<unsigned char*>(object) + ogScaledOffset(offset)); }
+template<class T> const T& field(const OverGrowth* object, unsigned int offset)
+{ return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(object) + ogScaledOffset(offset)); }
 
 
 // VC7.1 std::string operations the bodies use, over the tree's 28-byte vc71::string.
@@ -250,7 +254,7 @@ private:
 
 inline void* geometrySlot(void* geometry, unsigned int offset)
 {
-    return (*reinterpret_cast<void***>(geometry))[offset / sizeof(void*)];
+    return (*reinterpret_cast<void***>(geometry))[offset / 4];
 }
 IGeometryTemplate* geometryGetTemplate(void* geometry)                         // +0x38
 {
@@ -611,9 +615,9 @@ void collectTextureNames(OverGrowth* self, TextureNameSet& out)
 {
     std::set<IGeometryTemplate*> templates;
     const vc71::vector_layout& geometries = field<vc71::vector_layout>(self, 0x4C);
-    for (unsigned int i = 0; i < vc71::vectorSizeIn(geometries, 0xA0); ++i)
+    for (unsigned int i = 0; i < vc71::vectorSizeIn(geometries, ogScaledOffset(0xA0)); ++i)
         templates.insert(geometryGetTemplate(field<void*>(
-            reinterpret_cast<unsigned char*>(geometries.first) + i * 0xA0, 0x1C)));
+            reinterpret_cast<unsigned char*>(geometries.first) + i * ogScaledOffset(0xA0), ogScaledOffset(0x1C))));
 
     if (field<unsigned char>(self, 0xF0))
     {
@@ -640,7 +644,7 @@ void collectTextureNames(OverGrowth* self, TextureNameSet& out)
     {
         IGeometryTemplate* const geometryTemplate = *it;
         geometryTemplate->load();                                                          // +0x2C
-        const unsigned int count = vc71::vectorSizeIn(firstLodMaterials(geometryTemplate), 0x204);
+        const unsigned int count = vc71::vectorSizeIn(firstLodMaterials(geometryTemplate), sizeof(StaticMeshMaterial));
         for (unsigned int k = 0; k < count; ++k)
         {
             const StaticMeshMaterial* const material =
@@ -726,8 +730,8 @@ void saveCollision(OverGrowth* self)
                     continue;
                 const unsigned char* const pair =
                     reinterpret_cast<unsigned char*>(field<vc71::vector_layout>(self, 0x4C).first) +
-                    field<int>(instance, 0x00) * 0xA0;
-                out << "Object.create " << field<vc71::string>(pair, 0x50) << std::endl;
+                    field<int>(instance, 0x00) * ogScaledOffset(0xA0);
+                out << "Object.create " << field<vc71::string>(pair, ogScaledOffset(0x50)) << std::endl;
                 writeMatrix(out << "Object.absoluteTransformation ",
                             field<Mat4>(instance, 0x04)) << std::endl;
                 out << "Object.isOvergrowth 1" << std::endl;
@@ -820,14 +824,14 @@ void OverGrowth::initialize()
     setViewDistance(field<float>(this, 0x24));                                        // vtable +0x0C
 
     const vc71::vector_layout& layers = field<vc71::vector_layout>(this, 0x3C);
-    for (unsigned int i = 0; i < vc71::vectorSizeIn(layers, 0x30); ++i)
+    for (unsigned int i = 0; i < vc71::vectorSizeIn(layers, sizeof(OverGrowthMaterial)); ++i)
     {
-        unsigned char* const layer = reinterpret_cast<unsigned char*>(layers.first) + i * 0x30;
-        const vc71::vector_layout& types = field<vc71::vector_layout>(layer, 0x20);
-        for (unsigned int j = 0; j < vc71::vectorSizeIn(types, 0x5C); ++j)
+        OverGrowthMaterial* const layer = reinterpret_cast<OverGrowthMaterial*>(layers.first) + i;
+        const vc71::vector_layout& types = *reinterpret_cast<const vc71::vector_layout*>(&layer->types);
+        for (unsigned int j = 0; j < vc71::vectorSizeIn(types, sizeof(OverGrowthType)); ++j)
         {
-            unsigned char* const type = reinterpret_cast<unsigned char*>(types.first) + j * 0x5C;
-            field<int>(type, 0x58) = findOrAddGeometry(field<vc71::string>(type, 0x1C));
+            OverGrowthType* const type = reinterpret_cast<OverGrowthType*>(types.first) + j;
+            type->geometryIndex = findOrAddGeometry(type->geometry);
         }
     }
     field<unsigned char>(this, 0x1E) = 1;
@@ -894,18 +898,18 @@ void OverGrowth::postLoadResources()
     if (!field<unsigned char>(this, 0xB0))
     {
         for (unsigned int i = 0;
-             i < vc71::vectorSizeIn(field<vc71::vector_layout>(this, 0x4C), 0xA0); ++i)
+             i < vc71::vectorSizeIn(field<vc71::vector_layout>(this, 0x4C), ogScaledOffset(0xA0)); ++i)
         {
-            static const unsigned int kRecords[2] = { 0x50, 0x00 };   // the named record, then "_lod"
+            static const unsigned int kRecords[2] = { ogScaledOffset(0x50), 0x00 };   // the named record, then "_lod"
             for (unsigned int r = 0; r < 2; ++r)
             {
                 unsigned char* const record =
                     reinterpret_cast<unsigned char*>(field<vc71::vector_layout>(this, 0x4C).first) +
-                    i * 0xA0 + kRecords[r];
+                    i * ogScaledOffset(0xA0) + kRecords[r];
                 IGeometryTemplate* const geometryTemplate =
-                    geometryGetTemplate(field<void*>(record, 0x1C));                  // +0x38
+                    geometryGetTemplate(field<void*>(record, ogScaledOffset(0x1C)));                  // +0x38
                 for (unsigned int k = 0;
-                     k < vc71::vectorSizeIn(firstLodMaterials(geometryTemplate), 0x204); ++k)
+                     k < vc71::vectorSizeIn(firstLodMaterials(geometryTemplate), sizeof(StaticMeshMaterial)); ++k)
                 {
                     const StaticMeshMaterial* const material = reinterpret_cast<const StaticMeshMaterial*>(
                         firstLodMaterials(geometryTemplate).first) + k;
@@ -913,14 +917,14 @@ void OverGrowth::postLoadResources()
                     unsigned int tiled = 0;
                     if (find(lowered, "tile_", 5) != kNpos)
                         tiled = 1;
-                    field<unsigned int>(record, 0x20 + tiled * 4) += material->m_vegetationVertexCount;
-                    field<unsigned int>(record, 0x28 + tiled * 4) += material->m_vegetationIndexCount;
+                    field<unsigned int>(record, ogScaledOffset(0x20) + tiled * 4) += material->m_vegetationVertexCount;
+                    field<unsigned int>(record, ogScaledOffset(0x28) + tiled * 4) += material->m_vegetationIndexCount;
                 }                                                   // `lowered` dies here (100CD13F)
-                MeshBounds* const bounds = geometryLocalBounds(field<void*>(record, 0x1C));   // +0x40
+                MeshBounds* const bounds = geometryLocalBounds(field<void*>(record, ogScaledOffset(0x1C)));   // +0x40
                 if (bounds->dirty)
                     meshBoundsFinalize(*bounds);
                 const float scaled = bounds->radius * 0.2f;                             // ds:101DDF30
-                field<float>(record, 0x4C) = clampFloat(scaled * scaled, 0.3f, 1.0f);
+                field<float>(record, ogScaledOffset(0x4C)) = clampFloat(scaled * scaled, 0.3f, 1.0f);
             }
         }
     }
@@ -933,35 +937,35 @@ void OverGrowth::postLoadResources()
     std::memset(layerVertices, 0, sizeof(layerVertices));
     std::memset(layerIndices, 0, sizeof(layerIndices));
     for (unsigned int i = 0;
-         i < vc71::vectorSizeIn(field<vc71::vector_layout>(this, 0x3C), 0x30); ++i)
+         i < vc71::vectorSizeIn(field<vc71::vector_layout>(this, 0x3C), sizeof(OverGrowthMaterial)); ++i)
     {
-        unsigned char* const layer =
-            reinterpret_cast<unsigned char*>(field<vc71::vector_layout>(this, 0x3C).first) + i * 0x30;
+        OverGrowthMaterial* const layer =
+            reinterpret_cast<OverGrowthMaterial*>(field<vc71::vector_layout>(this, 0x3C).first) + i;
         for (unsigned int j = 0; j < 2; ++j)
         {
             float densitySum = 0.0f;                                                    // ds:101DDE64
-            const unsigned int slot = field<unsigned int>(layer, 0x1C) * 2 + j;
+            const unsigned int slot = layer->id * 2 + j;
             layerVertices[slot] = 0;
             layerIndices[slot] = 0;
-            const vc71::vector_layout& types = field<vc71::vector_layout>(layer, 0x20);
-            for (unsigned int k = 0; k < vc71::vectorSizeIn(types, 0x5C); ++k)
+            const vc71::vector_layout& types = *reinterpret_cast<const vc71::vector_layout*>(&layer->types);
+            for (unsigned int k = 0; k < vc71::vectorSizeIn(types, sizeof(OverGrowthType)); ++k)
             {
-                unsigned char* const type = reinterpret_cast<unsigned char*>(types.first) + k * 0x5C;
+                OverGrowthType* const type = reinterpret_cast<OverGrowthType*>(types.first) + k;
                 const int perCell = static_cast<int>(field<float>(this, 0x14) * field<float>(this, 0x14) *
-                                                     field<float>(type, 0x3C) * 0.001f);   // ds:101DDE54
+                                                     type->density * 0.001f);   // ds:101DDE54
                 const unsigned char* const pair =
                     reinterpret_cast<unsigned char*>(field<vc71::vector_layout>(this, 0x4C).first) +
-                    field<int>(type, 0x58) * 0xA0;
-                layerVertices[field<unsigned int>(layer, 0x1C) * 2 + j] +=
-                    field<unsigned int>(pair, 0x20 + j * 4) * perCell;
-                densitySum += field<float>(type, 0x3C);
-                layerIndices[field<unsigned int>(layer, 0x1C) * 2 + j] +=
-                    field<unsigned int>(pair, 0x28 + j * 4) * perCell;
+                    type->geometryIndex * ogScaledOffset(0xA0);
+                layerVertices[layer->id * 2 + j] +=
+                    field<unsigned int>(pair, ogScaledOffset(0x20) + j * 4) * perCell;
+                densitySum += type->density;
+                layerIndices[layer->id * 2 + j] +=
+                    field<unsigned int>(pair, ogScaledOffset(0x28) + j * 4) * perCell;
             }
-            for (unsigned int k = 0; k < vc71::vectorSizeIn(types, 0x5C); ++k)
+            for (unsigned int k = 0; k < vc71::vectorSizeIn(types, sizeof(OverGrowthType)); ++k)
             {
-                unsigned char* const type = reinterpret_cast<unsigned char*>(types.first) + k * 0x5C;
-                field<float>(type, 0x38) = field<float>(type, 0x3C) / densitySum;
+                OverGrowthType* const type = reinterpret_cast<OverGrowthType*>(types.first) + k;
+                type->probability = type->density / densitySum;
             }
         }
     }
@@ -1012,7 +1016,7 @@ void OverGrowth::postLoadResources()
     // the N x N cells
     const int gridSize = field<int>(this, 0x10);
     field<OverGrowthCell**>(this, 0xE4) = static_cast<OverGrowthCell**>(
-        ::renddx9abi::engineAlloc(static_cast<unsigned int>(gridSize * gridSize * 4)));
+        ::renddx9abi::engineAlloc(static_cast<unsigned int>(gridSize * gridSize * sizeof(OverGrowthCell*))));
     for (int z = 0; z < field<int>(this, 0x10); ++z)
     {
         for (int x = 0; x < field<int>(this, 0x10); ++x)
@@ -1046,15 +1050,15 @@ void OverGrowth::preLoad()
 {
     OverGrowth* const self = this;
     const vc71::vector_layout& layers = field<vc71::vector_layout>(self, 0x3C);
-    for (unsigned int i = 0; i < vc71::vectorSizeIn(layers, 0x30); ++i)
+    for (unsigned int i = 0; i < vc71::vectorSizeIn(layers, sizeof(OverGrowthMaterial)); ++i)
     {
-        unsigned char* const layer = reinterpret_cast<unsigned char*>(layers.first) + i * 0x30;
-        const vc71::vector_layout& types = field<vc71::vector_layout>(layer, 0x20);
-        for (unsigned int j = 0; j < vc71::vectorSizeIn(types, 0x5C); ++j)
+        OverGrowthMaterial* const layer = reinterpret_cast<OverGrowthMaterial*>(layers.first) + i;
+        const vc71::vector_layout& types = *reinterpret_cast<const vc71::vector_layout*>(&layer->types);
+        for (unsigned int j = 0; j < vc71::vectorSizeIn(types, sizeof(OverGrowthType)); ++j)
         {
-            unsigned char* const type = reinterpret_cast<unsigned char*>(types.first) + j * 0x5C;
-            if (field<int>(type, 0x58) < 0)
-                field<int>(type, 0x58) = self->findOrAddGeometry(field<vc71::string>(type, 0x1C));
+            OverGrowthType* const type = reinterpret_cast<OverGrowthType*>(types.first) + j;
+            if (type->geometryIndex < 0)
+                type->geometryIndex = self->findOrAddGeometry(type->geometry);
         }
     }
 
@@ -1116,24 +1120,24 @@ void OverGrowth::save()
     out << "Overgrowth.closeDistPercentage " << field<float>(self, 0xC8) << std::endl;
     out << std::endl;
     const vc71::vector_layout& layers = field<vc71::vector_layout>(self, 0x3C);
-    for (unsigned char* layer = reinterpret_cast<unsigned char*>(layers.first);
-         layer != reinterpret_cast<unsigned char*>(layers.last); layer += 0x30)
+    for (OverGrowthMaterial* layer = reinterpret_cast<OverGrowthMaterial*>(layers.first);
+         layer != reinterpret_cast<OverGrowthMaterial*>(layers.last); ++layer)
     {
-        out << "Overgrowth.addMaterial " << field<vc71::string>(layer, 0x00) << " "
-            << field<unsigned int>(layer, 0x1C) << std::endl;
-        out << "Overgrowth.setActiveMaterial " << field<vc71::string>(layer, 0x00) << std::endl;
-        const vc71::vector_layout& types = field<vc71::vector_layout>(layer, 0x20);
-        for (unsigned char* type = reinterpret_cast<unsigned char*>(types.first);
-             type != reinterpret_cast<unsigned char*>(types.last); type += 0x5C)
+        out << "Overgrowth.addMaterial " << layer->name << " "
+            << layer->id << std::endl;
+        out << "Overgrowth.setActiveMaterial " << layer->name << std::endl;
+        const vc71::vector_layout& types = *reinterpret_cast<const vc71::vector_layout*>(&layer->types);
+        for (OverGrowthType* type = reinterpret_cast<OverGrowthType*>(types.first);
+             type != reinterpret_cast<OverGrowthType*>(types.last); ++type)
         {
-            out << "Overgrowth.addType " << field<vc71::string>(type, 0x00) << std::endl;
-            out << "Overgrowth.setActiveType " << field<vc71::string>(type, 0x00) << std::endl;
-            out << "OvergrowthType.geometry " << field<vc71::string>(type, 0x1C) << std::endl;
-            out << "OvergrowthType.density " << field<float>(type, 0x3C) << std::endl;
-            out << "OvergrowthType.normalScale " << field<float>(type, 0x54) << std::endl;
-            out << "OvergrowthType.rotationScale " << field<float>(type, 0x40) << std::endl;
-            out << "OvergrowthType.minRadiusToSame " << field<float>(type, 0x4C) << std::endl;
-            out << "OvergrowthType.minRadiusToOthers " << field<float>(type, 0x50) << std::endl;
+            out << "Overgrowth.addType " << type->name << std::endl;
+            out << "Overgrowth.setActiveType " << type->name << std::endl;
+            out << "OvergrowthType.geometry " << type->geometry << std::endl;
+            out << "OvergrowthType.density " << type->density << std::endl;
+            out << "OvergrowthType.normalScale " << type->normalScale << std::endl;
+            out << "OvergrowthType.rotationScale " << type->rotationScale << std::endl;
+            out << "OvergrowthType.minRadiusToSame " << type->minRadiusToSame << std::endl;
+            out << "OvergrowthType.minRadiusToOthers " << type->minRadiusToOthers << std::endl;
         }
         out << std::endl;
     }

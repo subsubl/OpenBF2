@@ -112,19 +112,19 @@ void staticMeshStateManagerRemoveFromCache(StaticMeshStateManager* self, const v
     char* cursor = self->m_cache.first;
     if (cursor == self->m_cache.last)
         return;
-    char* next = cursor + 4;
+    const size_t elemBytes = sizeof(ShaderMaterial*);
+    char* next = cursor + elemBytes;
     do
     {
         if (*reinterpret_cast<const void* const*>(cursor) == value)
         {
-            ::memmove(cursor, next,
-                      4u * static_cast<unsigned int>((self->m_cache.last - next) >> 2));
-            self->m_cache.last -= 4;
+            ::memmove(cursor, next, static_cast<size_t>(self->m_cache.last - next));
+            self->m_cache.last -= elemBytes;
         }
         else
         {
-            cursor += 4;
-            next   += 4;
+            cursor += elemBytes;
+            next   += elemBytes;
         }
     }
     while (cursor != self->m_cache.last);
@@ -240,11 +240,12 @@ void StaticMeshStateManager::destroyMembers()
     m_vptr = const_cast<void**>(shaderMaterialVtable());
     if (!wasEmpty)
     {
+        const size_t elemBytes = sizeof(ShaderMaterial*);
         do
         {
-            ::memmove(first, first + 4,
-                      4u * static_cast<unsigned int>((m_cache.last - (first + 4)) >> 2));
-            m_cache.last -= 4;
+            ::memmove(first, first + elemBytes,
+                      static_cast<size_t>(m_cache.last - (first + elemBytes)));
+            m_cache.last -= elemBytes;
         }
         while (first != m_cache.last);
     }
@@ -387,7 +388,7 @@ ShaderMaterial* staticMeshFindCachedMaterial(StaticMeshStateManager* self,
 {
     const unsigned int count =
         self->m_cache.first
-            ? static_cast<unsigned int>((self->m_cache.last - self->m_cache.first) >> 2)
+            ? static_cast<unsigned int>((self->m_cache.last - self->m_cache.first) / sizeof(ShaderMaterial*))
             : 0u;
     for (unsigned int i = 0; i < count; ++i)
     {
@@ -415,10 +416,11 @@ ShaderMaterial* staticMeshFindCachedMaterial(StaticMeshStateManager* self,
 
 void staticMeshCachePush(vc71::vector_layout& cache, ShaderMaterial* value)
 {
+    const size_t elemBytes = sizeof(ShaderMaterial*);
     const unsigned int size =
-        cache.first ? static_cast<unsigned int>((cache.last - cache.first) >> 2) : 0u;
+        cache.first ? static_cast<unsigned int>((cache.last - cache.first) / elemBytes) : 0u;
     const unsigned int capacity =
-        cache.first ? static_cast<unsigned int>((cache.end - cache.first) >> 2) : 0u;
+        cache.first ? static_cast<unsigned int>((cache.end - cache.first) / elemBytes) : 0u;
 
     if (!cache.first || size >= capacity)
     {
@@ -426,18 +428,18 @@ void staticMeshCachePush(vc71::vector_layout& cache, ShaderMaterial* value)
         if (grown < size + 1u)
             grown = size + 1u;
 
-        char* const buffer = static_cast<char*>(::renddx9abi::engineAlloc(grown * 4u));
+        char* const buffer = static_cast<char*>(::renddx9abi::engineAlloc(grown * elemBytes));
         if (size)
-            ::memcpy(buffer, cache.first, size * 4u);
+            ::memcpy(buffer, cache.first, size * elemBytes);
         if (cache.first)
             ::renddx9abi::engineFree(cache.first);
         cache.first = buffer;
-        cache.last  = buffer + size * 4u;
-        cache.end   = buffer + grown * 4u;
+        cache.last  = buffer + size * elemBytes;
+        cache.end   = buffer + grown * elemBytes;
     }
 
     *reinterpret_cast<ShaderMaterial**>(cache.last) = value;
-    cache.last += 4;
+    cache.last += elemBytes;
 }
 
 // The stack-resident ShaderMaterial createMaterial builds. Raw storage, so the record is destroyed

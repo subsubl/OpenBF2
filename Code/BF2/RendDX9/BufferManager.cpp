@@ -229,7 +229,7 @@ void retainInPointerSet(BufferManager* manager, unsigned int listIndex, void* ob
     // PE sub_10013600 performs std::set::insert and the factory then takes the manager reference.
     // The shared shim preserves the exact node/header ABI and ordering; only red-black balancing
     // remains the repository-wide chosen policy. [CHOSEN, not recovered] [RETIRE-WHEN: RW-74]
-    if (!pointerSet(manager, listIndex).insert(reinterpret_cast<unsigned int>(object)))
+    if (!pointerSet(manager, listIndex).insert(reinterpret_cast<std::uintptr_t>(object)))
     {
         ::renddx9abi::logf("BufferManager tracking-set insertion failed for 0x%08X",
                            ::renddx9abi::addr(object));
@@ -750,6 +750,26 @@ void* vertexDeclarationCreate(const void* elements)
 }
 
 // sub_100147C0 - one instruction of dispatch: StateManager dice slot +0x5C with the D3D object.
+IDirect3DVertexDeclaration9* vertexDeclarationD3d(const void* wrapper)
+{
+    return wrapper ? static_cast<const VertexDeclaration*>(wrapper)->decl : 0;
+}
+
+IDirect3DVertexBuffer9* vertexBufferD3d(const void* wrapper)
+{
+    return wrapper ? static_cast<const VertexBuffer*>(wrapper)->buffer : 0;
+}
+
+unsigned int vertexBufferStride(const void* wrapper)
+{
+    return wrapper ? static_cast<const VertexBuffer*>(wrapper)->stride : 0u;
+}
+
+IDirect3DIndexBuffer9* indexBufferD3d(const void* wrapper)
+{
+    return wrapper ? static_cast<const IndexBuffer*>(wrapper)->buffer : 0;
+}
+
 void vertexDeclarationBind(void* wrapper)
 {
     VertexDeclaration* self = static_cast<VertexDeclaration*>(wrapper);
@@ -878,7 +898,7 @@ void bufferManagerCollectUnused()
                 for (unsigned int candidate = 0; candidate < 2; ++candidate)
                 {
                     vc71::set_layout& owned = pointerSet(manager, firstList - candidate);
-                    vc71::set_node* found = owned.find(reinterpret_cast<unsigned int>(buffer));
+                    vc71::set_node* found = owned.find(reinterpret_cast<std::uintptr_t>(buffer));
                     if (found == owned.end())
                         continue;
                     if (i < 2)
@@ -914,7 +934,7 @@ namespace {
 // each node's key for equality (not the tree's lower_bound find). Custom ltcg convention in the
 // image (ECX = &result, EDX = &value, stack first/last). Same answer as set::find for unique keys;
 // written as the operation the image performs.
-vc71::set_node* findLinear(vc71::set_layout& set, unsigned int value)
+vc71::set_node* findLinear(vc71::set_layout& set, std::uintptr_t value)
 {
     vc71::set_node* node = set.begin();
     while (node != set.end() && node->key != value)
@@ -929,7 +949,7 @@ vc71::set_node* findLinear(vc71::set_layout& set, unsigned int value)
 void bufferManagerRemoveVertexBuffer(void* wrapper)
 {
     BufferManager* const manager = static_cast<BufferManager*>(g_bufferManager);
-    const unsigned int value = reinterpret_cast<unsigned int>(wrapper);
+    const std::uintptr_t value = reinterpret_cast<std::uintptr_t>(wrapper);
 
     vc71::set_layout& defaultPool = pointerSet(manager, 1);      // +0x18, D3DPOOL_DEFAULT buffers
     vc71::set_node* node = findLinear(defaultPool, value);
@@ -954,7 +974,7 @@ void bufferManagerRemoveVertexBuffer(void* wrapper)
 void bufferManagerRemoveIndexBuffer(void* wrapper)
 {
     BufferManager* const manager = static_cast<BufferManager*>(g_bufferManager);
-    const unsigned int value = reinterpret_cast<unsigned int>(wrapper);
+    const std::uintptr_t value = reinterpret_cast<std::uintptr_t>(wrapper);
 
     vc71::set_layout& defaultPool = pointerSet(manager, 3);      // +0x30, D3DPOOL_DEFAULT index buffers
     vc71::set_node* node = findLinear(defaultPool, value);

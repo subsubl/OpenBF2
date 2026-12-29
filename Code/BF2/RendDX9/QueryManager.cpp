@@ -256,7 +256,7 @@ Query* QueryManager::createQuery(int type)
     if (query && m_supportedTypes.find(static_cast<unsigned int>(type)) != m_supportedTypes.end())
         query->create(type, m_occlusionOk != 0);
 
-    m_liveQueries.insert(reinterpret_cast<unsigned int>(query));
+    m_liveQueries.insert(reinterpret_cast<std::uintptr_t>(query));
     return query;
 }
 
@@ -368,7 +368,7 @@ void queryWaitDone(void* query)
 // node or empty, and removing that one node is the whole effect.
 void QueryManager::removeQuery(Query* query)
 {
-    vc71::set_node* const node = m_liveQueries.find(reinterpret_cast<unsigned int>(query));
+    vc71::set_node* const node = m_liveQueries.find(reinterpret_cast<std::uintptr_t>(query));
     if (node != m_liveQueries.end())
         m_liveQueries.erase(node);
 }

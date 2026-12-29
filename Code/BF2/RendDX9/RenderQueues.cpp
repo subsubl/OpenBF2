@@ -1331,8 +1331,14 @@ void raShaderConstantsSetUvLevel(float addX, float mulX, float addY, float mulY)
 // volume into it.
 EngineTexture* raShaderConstantsGetEngineTexture(unsigned int holderOffset)
 {
+#if defined(_M_IX86) || defined(__i386__)
     return *reinterpret_cast<EngineTexture**>(
         static_cast<unsigned char*>(g_raShaderConstants) + holderOffset + 4);
+#else
+    RaShaderConstants* const constants = static_cast<RaShaderConstants*>(g_raShaderConstants);
+    return *reinterpret_cast<EngineTexture**>(
+        constants->x64TexBuf + holderOffset * 2u + sizeof(void*));
+#endif
 }
 
 // sub_1003AD10 -> sub_100388E0.  RendDX9_shutdownD3DSubsystems calls this at 0x1000AE5D,

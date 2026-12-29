@@ -899,9 +899,9 @@ inline vc71::set_layout& lmActiveLights(void* self)
     return lmField<vc71::set_layout>(self, 0x1C4);
 }
 
-inline unsigned int lmLightKey(world::LightSource* light)
+inline std::uintptr_t lmLightKey(world::LightSource* light)
 {
-    return reinterpret_cast<unsigned int>(light);
+    return reinterpret_cast<std::uintptr_t>(light);
 }
 
 // Calls into BF2.exe use the recovered source interfaces themselves.  HostString is VC7.1's
@@ -2893,7 +2893,7 @@ bool fitProjectionToCandidate(ShadowProjectionLayout& projection,
 void attachShadowCandidate(XpTemporaryRecord& record, world::IObject* candidate)
 {
     (void)fitProjectionToCandidate(record.projection, candidate);
-    record.record.embeddedTree.insert(reinterpret_cast<unsigned int>(candidate));
+    record.record.embeddedTree.insert(reinterpret_cast<std::uintptr_t>(candidate));
 }
 
 struct ShadowBuildContext
@@ -4958,16 +4958,38 @@ void buildLightDebugGeometry(void* self)
     RendD3dxMesh* sphereSource = 0;
     RendD3dxMesh* sphere = 0;
     D3DXCreateSphere(device, 1.0f, 20, 20, &sphereSource, 0);
+#ifndef _WIN32
+    if (!sphereSource)
+        return;
+#endif
     sphereSource->CloneMeshFVF(0x660u, D3DFVF_XYZ, device, &sphere);
 
     RendD3dxMesh* cylinderSource = 0;
     RendD3dxMesh* cylinder = 0;
     D3DXCreateCylinder(device, 0.0f, 1.0f, 1.0f, 20, 20, &cylinderSource, 0);
+#ifndef _WIN32
+    if (!cylinderSource)
+    {
+        if (sphere) sphere->Release();
+        sphereSource->Release();
+        return;
+    }
+#endif
     cylinderSource->CloneMeshFVF(0x660u, D3DFVF_XYZ, device, &cylinder);
 
     RendD3dxMesh* boxSource = 0;
     RendD3dxMesh* box = 0;
     D3DXCreateBox(device, 1.0f, 1.0f, 1.0f, &boxSource, 0);
+#ifndef _WIN32
+    if (!boxSource)
+    {
+        if (cylinder) cylinder->Release();
+        cylinderSource->Release();
+        if (sphere) sphere->Release();
+        sphereSource->Release();
+        return;
+    }
+#endif
     boxSource->CloneMeshFVF(0x660u, D3DFVF_XYZ, device, &box);
 
     if (lmField<IDirect3DVertexBuffer9*>(self, 0x8F8))

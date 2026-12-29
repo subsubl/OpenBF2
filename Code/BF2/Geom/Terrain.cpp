@@ -135,7 +135,7 @@ inline float bits(unsigned int u)
 void holderSetTexture(void* holder, dx9rend::EngineTexture* texture)
 {
     dx9rend::EngineTexture** const field = reinterpret_cast<dx9rend::EngineTexture**>(
-        static_cast<unsigned char*>(holder) + 4);
+        static_cast<unsigned char*>(holder) + sizeof(void*));
     dx9rend::EngineTexture* const old = *field;
     if (old != texture)
     {
@@ -520,6 +520,8 @@ Terrain::Terrain()
         void* const storage = ::renddx9abi::engineAlloc(0x150);
 #else
         void* const storage = ::renddx9abi::engineAlloc(0x150 * 2);
+        if (storage)
+            ::memset(storage, 0, 0x150 * 2);
 #endif
         float* block = 0;
         if (storage)
@@ -528,8 +530,9 @@ Terrain::Terrain()
             block = static_cast<float*>(storage);
         }
         m_materialParameters = block;
-        block[28] = 1.0f; block[29] = 1.0f; block[30] = 1.0f; block[31] = 1.0f;
-        *reinterpret_cast<float*>(static_cast<unsigned char*>(m_materialParameters) + 132) = 64.0f;
+        float* const spec = dx9rend::Ra::raMaterialSpecularColor(m_materialParameters);
+        spec[0] = 1.0f; spec[1] = 1.0f; spec[2] = 1.0f; spec[3] = 1.0f;
+        *dx9rend::Ra::raMaterialSpecularPower(m_materialParameters) = 64.0f;
     }
     m_waterTechniqueMargin = 40.0f;
     m_waterTechnique            = raShaderNamed("Water2D");
@@ -911,11 +914,11 @@ void Terrain::load(const vc71::string& path)
         // The pre-0x1A arm: one 400-byte LOD record whose three 64-byte rows are seeded from the
         // LOD range starts (+0x104) and index counts (+0x110) and built by sub_100D87B0. 1.50
         // content never comes here.
-        void* const storage = ::renddx9abi::engineAlloc(0x190);
+        void* const storage = ::renddx9abi::engineAlloc(kTerrainLodRecordBytes);
         unsigned char* table = 0;
         if (storage)
         {
-            ::memset(storage, 0, 0x190u);
+            ::memset(storage, 0, kTerrainLodRecordBytes);
             table = static_cast<unsigned char*>(storage);
         }
         m_lodTables = table;
@@ -1103,22 +1106,25 @@ void Terrain::loadLodTablesAndBaseGrid(TerrainRawReader& reader)
 {
     if (m_rawHasVersion && m_rawVersion >= 0x1Au)
     {
-        // 85 records of 400 bytes. The first 21 link to four children each (records 1+4i..4+4i)
+        // 85 records of kTerrainLodRecordBytes. The first 21 link to four children each (records 1+4i..4+4i)
         // and read their three 64-byte rows as u32 pairs in the shipped interleaving; records 21..84
         // are read as plain (row, row+192) pairs.
-        m_lodTables = static_cast<unsigned char*>(::renddx9abi::engineAlloc(34000));
+        const unsigned int totalLodBytes = 85u * kTerrainLodRecordBytes;
+        m_lodTables = static_cast<unsigned char*>(::renddx9abi::engineAlloc(totalLodBytes));
         int record = 0;
-        int offset = 0;
-        for (int child = 400; child < 34000; child += 1600)
+        unsigned int offset = 0;
+        for (unsigned int child = kTerrainLodRecordBytes; child < totalLodBytes; child += 4u * kTerrainLodRecordBytes)
         {
-            unsigned int* const table = reinterpret_cast<unsigned int*>(m_lodTables + offset);
-            ::memset(table, 0, 0x190u);
+            unsigned char* const raw = m_lodTables + offset;
+            unsigned int* const table = reinterpret_cast<unsigned int*>(raw);
+            ::memset(raw, 0, kTerrainLodRecordBytes);
             if (record < 21)
             {
-                table[96] = reinterpret_cast<unsigned int>(m_lodTables + child);
-                table[97] = reinterpret_cast<unsigned int>(m_lodTables + child + 400);
-                table[98] = reinterpret_cast<unsigned int>(m_lodTables + child + 800);
-                table[99] = reinterpret_cast<unsigned int>(m_lodTables + child + 1200);
+                unsigned char** const children = reinterpret_cast<unsigned char**>(raw + 384);
+                children[0] = m_lodTables + child;
+                children[1] = m_lodTables + child + kTerrainLodRecordBytes;
+                children[2] = m_lodTables + child + 2u * kTerrainLodRecordBytes;
+                children[3] = m_lodTables + child + 3u * kTerrainLodRecordBytes;
             }
             unsigned int* row = table + 1;
             for (int r = 0; r < 3; ++r)
@@ -1139,14 +1145,14 @@ void Terrain::loadLodTablesAndBaseGrid(TerrainRawReader& reader)
                 row += 16;
             }
             ++record;
-            offset += 400;
+            offset += kTerrainLodRecordBytes;
         }
         if (record < 85)
         {
-            for (int o = 400 * record; o < 34000; o += 400)
+            for (unsigned int o = kTerrainLodRecordBytes * static_cast<unsigned int>(record); o < totalLodBytes; o += kTerrainLodRecordBytes)
             {
                 unsigned char* const table = m_lodTables + o;
-                ::memset(table, 0, 0x190u);
+                ::memset(table, 0, kTerrainLodRecordBytes);
                 unsigned char* row = table;
                 for (int r = 0; r < 3; ++r)
                 {
@@ -1455,7 +1461,7 @@ void Terrain::optimizeLodIndices(vc71::vector_layout& indices)
 void Terrain::loadPatches(TerrainRawReader& reader)
 {
     m_patches = static_cast<QuadPatch**>(
-        ::renddx9abi::engineAlloc(static_cast<unsigned int>(4 * m_patchCount * m_patchCount)));
+        ::renddx9abi::engineAlloc(static_cast<unsigned int>(sizeof(QuadPatch*) * m_patchCount * m_patchCount)));
     for (int i = 0; i < m_patchCount * m_patchCount; ++i)
     {
         void* const storage = ::renddx9abi::engineAlloc(sizeof(QuadPatch));
@@ -1699,8 +1705,8 @@ void Terrain::setupWater()
     dx9rend::raShaderConstantsSetUvLevel(
         -lowX, static_cast<float>(1.0 / (highX - lowX)), lowZ, static_cast<float>(1.0 / (highZ - lowZ)));
 
-    // The material block's +0x24 vec4 to (1, 0, 0, 1).
-    float* const materialVec = reinterpret_cast<float*>(static_cast<unsigned char*>(m_materialParameters) + 36);
+    // The material block's diffuse color vec4 to (1, 0, 0, 1).
+    float* const materialVec = dx9rend::Ra::raMaterialDiffuseColor(m_materialParameters);
     materialVec[0] = 1.0f; materialVec[1] = 0.0f; materialVec[2] = 0.0f; materialVec[3] = 1.0f;
 
     if (m_water3D)
@@ -1738,7 +1744,7 @@ void Terrain::setupWater()
     // "Water" on the expansion pack (Renderer +0xAC), else "WaterBase", into the material's +0x14C.
     {
         vc71::string shaderName(dx9rend::rendererIsExpansionPack() ? "Water" : "WaterBase");
-        *reinterpret_cast<dx9rend::Ra::RaShader**>(static_cast<unsigned char*>(m_materialParameters) + 332) =
+        dx9rend::Ra::raMaterialWaterShader(m_materialParameters) =
             dx9rend::Ra::getShader(raShaderTable(), shaderName, false);
     }
 
@@ -1792,12 +1798,12 @@ void Terrain::setupWater()
         dx9rend::EngineTexture* const cube = m_waterEnvMap
             ? static_cast<dx9rend::EngineTexture*>(m_waterEnvMap->texture)
             : *reinterpret_cast<dx9rend::EngineTexture**>(reinterpret_cast<unsigned char*>(g_LightManager) + 0x248);
-        holderSetTexture(static_cast<unsigned char*>(m_materialParameters) + 0x11C, cube);   // CubeMap
+        holderSetTexture(dx9rend::Ra::raMaterialCubeMapHolder(m_materialParameters), cube);   // CubeMap
         if (g_terrainWaterUsesRendererTexture)
         {
             // Dead in the shipped image (nothing writes dword_102592A0): Renderer +0x7B4 into the
             // material's DiffuseMap holder. [UNRESOLVED] both the global and the renderer field.
-            holderSetTexture(static_cast<unsigned char*>(m_materialParameters) + 0xB8,
+            holderSetTexture(dx9rend::Ra::raMaterialDiffuseMapHolder(m_materialParameters),
                              *reinterpret_cast<dx9rend::EngineTexture**>(
                                  static_cast<unsigned char*>(dx9rend::g_rendererBase) + 0x7B4));
         }

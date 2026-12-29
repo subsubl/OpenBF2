@@ -71,10 +71,10 @@ const unsigned int kGeometrySetBoneTransformsSlot = 0x54;
 typedef int  (*GeometryGetIntFn)(void*);
 typedef void (*GeometrySetIntFn)(void*, int);
 typedef void (*GeometrySetBoneTransformsFn)(void*, const Mat4*, unsigned int);
-const unsigned int kGeometrySetGeomIndexSlot     = 0x70;
-const unsigned int kGeometryGetGeomIndexSlot     = 0x74;
-const unsigned int kGeometryGetGeomCountSlot     = 0x78;
-const unsigned int kGeometrySetBoneTransformsSlot = 0x58;
+const unsigned int kGeometrySetGeomIndexSlot     = 0x6C;
+const unsigned int kGeometryGetGeomIndexSlot     = 0x70;
+const unsigned int kGeometryGetGeomCountSlot     = 0x74;
+const unsigned int kGeometrySetBoneTransformsSlot = 0x54;
 #endif
 
 int geometryGetGeomCount(void* geometry)

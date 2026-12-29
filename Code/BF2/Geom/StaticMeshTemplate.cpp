@@ -420,7 +420,7 @@ void setClear(vc71::set_layout& s)
 // unchanged.
 bool setInsert(vc71::set_layout& s, void* value)
 {
-    return s.insert(reinterpret_cast<unsigned int>(value));
+    return s.insert(reinterpret_cast<std::uintptr_t>(value));
 }
 
 
@@ -1553,14 +1553,14 @@ void StaticMeshTemplate::releaseDeviceResources()
     // No null test, exactly as shipped - see resourcePreload's note.
     resourcePreload(m_indexBuffer);
 
-    if (m_materials.first && ((m_materials.last - m_materials.first) >> 4) != 0)
+    if (m_materials.first && static_cast<unsigned int>((m_materials.last - m_materials.first) / sizeof(vc71::vector_layout)) != 0)
     {
         vc71::vector_layout* lodVectors =
             reinterpret_cast<vc71::vector_layout*>(
                 reinterpret_cast<vc71::vector_layout*>(m_materials.first)[0].first);
         char* first = lodVectors[0].first;
         char* last  = lodVectors[0].last;
-        for (char* p = first; p != last; p += 516)
+        for (char* p = first; p != last; p += sizeof(StaticMeshMaterial))
         {
             StaticMeshMaterial* material = reinterpret_cast<StaticMeshMaterial*>(p);
             void** textures = material->m_shaderMaterial->textures;      // +0x28, eight slots
@@ -1571,7 +1571,7 @@ void StaticMeshTemplate::releaseDeviceResources()
                     continue;
 
                 bool seen = false;
-                for (char* q = g_preloadTextures.first; q != g_preloadTextures.last; q += 4)
+                for (char* q = g_preloadTextures.first; q != g_preloadTextures.last; q += sizeof(void*))
                     if (*reinterpret_cast<void**>(q) == texture)
                     {
                         seen = true;
@@ -2084,7 +2084,7 @@ void StaticMeshTemplate::readLods(::renddx9abi::HostNonlinearStream* stream)
 
             bool haveStored = false;
             if (m_lodDistances.first &&
-                static_cast<unsigned int>((m_lodDistances.last - m_lodDistances.first) >> 4) > geom)
+                static_cast<unsigned int>((m_lodDistances.last - m_lodDistances.first) / sizeof(vc71::vector_layout)) > geom)
             {
                 vc71::vector_layout* inner =
                     reinterpret_cast<vc71::vector_layout*>(m_lodDistances.first) + geom;
@@ -2288,12 +2288,12 @@ void StaticMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* stream
 
             if (remainingSkips > 0)
             {
-                materialByteOffset -= 16;
+                materialByteOffset -= static_cast<int>(sizeof(vc71::vector_layout));
                 --remainingSkips;
                 --lodIndex;
                 lodByteOffset -= static_cast<int>(sizeof(StaticMeshLod));
             }
-            materialByteOffset += 16;
+            materialByteOffset += static_cast<int>(sizeof(vc71::vector_layout));
             lodByteOffset += static_cast<int>(sizeof(StaticMeshLod));
             if (++lodIndex >= lodCount)
                 break;

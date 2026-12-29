@@ -84,8 +84,11 @@ struct QuadPatchDetailLayer
     Vec3           fileVec24;        // +0x24  file [UNRESOLVED]
     int            fileInt30;        // +0x30  file [UNRESOLVED]
     Terrain*       terrain;          // +0x34
-    unsigned char* lodTables;        // +0x38  file (version >= 0x18): N x 400-byte LOD records
+    unsigned char* lodTables;        // +0x38  file (version >= 0x18): N x kTerrainLodRecordBytes LOD records
 };
+
+// 384 bytes of row/index-count arrays + 4 child pointers (400 on x86, 416 on x64).
+static const unsigned int kTerrainLodRecordBytes = 384u + 4u * sizeof(void*);
 
 
 // QuadPatch - 0x120 bytes, vtable off_1022062C (one slot). sub_1018A0E0 / sub_1018A5B0.

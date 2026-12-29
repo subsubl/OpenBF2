@@ -87,15 +87,47 @@ extern IBase*        g_StaticMeshRenderer; // StaticMeshRenderer.cpp, dword_1024
 namespace {
 
 
+#if defined(_M_IX86) || defined(__i386__)
+#define SM_CALLCONV __fastcall
+#define SM_THUNK_ARGS , void*
+template<class R, class... A>
+inline R smCall(void* const* vtbl, unsigned int slotOffset, void* self, A... args)
+{
+    typedef R (__fastcall* Fn)(void*, void*, A...);
+    return reinterpret_cast<Fn>(vtbl[slotOffset / 4])(self, 0, args...);
+}
+template<class R, class... A>
+inline R smCallConst(void* const* vtbl, unsigned int slotOffset, const void* self, A... args)
+{
+    typedef R (__fastcall* Fn)(const void*, void*, A...);
+    return reinterpret_cast<Fn>(vtbl[slotOffset / 4])(self, 0, args...);
+}
+#else
+#define SM_CALLCONV
+#define SM_THUNK_ARGS
+template<class R, class... A>
+inline R smCall(void* const* vtbl, unsigned int slotOffset, void* self, A... args)
+{
+    typedef R (*Fn)(void*, A...);
+    return reinterpret_cast<Fn>(vtbl[slotOffset / 4])(self, args...);
+}
+template<class R, class... A>
+inline R smCallConst(void* const* vtbl, unsigned int slotOffset, const void* self, A... args)
+{
+    typedef R (*Fn)(const void*, A...);
+    return reinterpret_cast<Fn>(vtbl[slotOffset / 4])(self, args...);
+}
+#endif
+
 // The primary table has 63 slots; ILightSampleable has seven.
 // Explicit tables preserve the ABI while remaining interface signatures are unknown.
-void __fastcall sm_drawSilhouette(void* self, void*, void* unused, int legacyArm)
+void SM_CALLCONV sm_drawSilhouette(void* self SM_THUNK_ARGS, void* unused, int legacyArm)
 {
     static_cast<StaticMesh*>(self)->drawSilhouette(unused, legacyArm);
 }
 
 // +0x20, the shadow-map draw.  `retn 18h`.
-void __fastcall sm_drawShadowMap(void* self, void*, void* caster, unsigned int a2,
+void SM_CALLCONV sm_drawShadowMap(void* self SM_THUNK_ARGS, void* caster, unsigned int a2,
                                  unsigned int a3, unsigned int a4, unsigned int a5,
                                  unsigned int a6)
 {
@@ -115,7 +147,7 @@ void staticMeshDrawExpansionStop(void* self)
 
 // +0x34, the scalar deleting destructor. Bit 0 of the flag means "and
 // free the storage", which is the MSVC convention release() relies on.
-void* __fastcall sm_deletingDestructor(void* self, void*, int flags)
+void* SM_CALLCONV sm_deletingDestructor(void* self SM_THUNK_ARGS, int flags)
 {
     static_cast<StaticMesh*>(self)->~StaticMesh();
     if ((flags & 1) != 0)
@@ -123,89 +155,89 @@ void* __fastcall sm_deletingDestructor(void* self, void*, int flags)
     return self;
 }
 
-int __fastcall sm_addRef(void* self, void*)
+int SM_CALLCONV sm_addRef(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->addRef();
 }
 
-int __fastcall sm_getRef(void* self, void*)
+int SM_CALLCONV sm_getRef(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getRef();
 }
 
-int __fastcall sm_release(void* self, void*)
+int SM_CALLCONV sm_release(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->release();
 }
 
-void* __fastcall sm_queryInterface(void* self, void*, unsigned int iid)
+void* SM_CALLCONV sm_queryInterface(void* self SM_THUNK_ARGS, unsigned int iid)
 {
     return static_cast<StaticMesh*>(self)->queryInterface(iid);
 }
 
 // +0x18, the draw.  `retn 0Ch`: renderView, occluder, flag.
-void __fastcall sm_draw(void* self, void*, void* renderView, void* occluder, int flag)
+void SM_CALLCONV sm_draw(void* self SM_THUNK_ARGS, void* renderView, void* occluder, int flag)
 {
     static_cast<StaticMesh*>(self)->draw(renderView, occluder, flag);
 }
 
 // +0x14, 0x10082D10 - `fld -1.0; retn`.  Shared with the base family (fifteen constructors
 // install the base table this slot comes from).
-float __fastcall sm_slot14(void* self, void*)
+float SM_CALLCONV sm_slot14(void* self SM_THUNK_ARGS)
 {
     return static_cast<const StaticMesh*>(self)->slot14ReturnsMinusOne();
 }
 
 // +0x30, 0x1005DA00 - `xor al,al; retn 4`.
-bool __fastcall sm_slot30(void* self, void*, int argument)
+bool SM_CALLCONV sm_slot30(void* self SM_THUNK_ARGS, int argument)
 {
     return static_cast<const StaticMesh*>(self)->slot30ReturnsFalse(argument);
 }
 
 // +0x3C and +0xC8, 0x10088060 - `xor eax,eax; retn 4`.  One body, two slots, one arity.
-int __fastcall sm_slot3C(void* self, void*, int argument)
+int SM_CALLCONV sm_slot3C(void* self SM_THUNK_ARGS, int argument)
 {
     return static_cast<const StaticMesh*>(self)->slot3CReturnsZero(argument);
 }
 
 // +0x44, the bounding radius.
-float __fastcall sm_getBoundingRadius(void* self, void*)
+float SM_CALLCONV sm_getBoundingRadius(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getBoundingRadius();
 }
 
 // +0x48, the transform, or the shared identity.
-const Mat4* __fastcall sm_getGeometryTransformation(void* self, void*)
+const Mat4* SM_CALLCONV sm_getGeometryTransformation(void* self SM_THUNK_ARGS)
 {
     return static_cast<const StaticMesh*>(self)->getGeometryTransformation();
 }
 
 // +0x4C, 0x100FB320 - `retn 8`.
-void __fastcall sm_setDynamicPartTransformation(void* self, void*, unsigned int part,
+void SM_CALLCONV sm_setDynamicPartTransformation(void* self SM_THUNK_ARGS, unsigned int part,
                                                 const Mat4* transform)
 {
     static_cast<StaticMesh*>(self)->setDynamicPartTransformation(part, transform);
 }
 
-void __fastcall sm_setGeometryTransformation(void* self, void*, const Mat4* transform)
+void SM_CALLCONV sm_setGeometryTransformation(void* self SM_THUNK_ARGS, const Mat4* transform)
 {
     static_cast<StaticMesh*>(self)->setGeometryTransformation(transform);
 }
 
 // +0x54, +0x60, +0x94, +0x98 - 0x100E1480, `retn 8`: an empty virtual taking two dwords.  The
 // one body sits in four slots; its arity is its own, so the four adapters are one function.
-void __fastcall sm_emptyTwoArgs(void*, void*, unsigned int, unsigned int)
+void SM_CALLCONV sm_emptyTwoArgs(void* SM_THUNK_ARGS, unsigned int, unsigned int)
 {
 }
 
 // +0x58, +0x64, +0xB4, +0xD4, +0xDC - 0x100E13B0, `retn 4`: an empty virtual taking one dword.
-void __fastcall sm_emptyOneArg(void*, void*, unsigned int)
+void SM_CALLCONV sm_emptyOneArg(void* SM_THUNK_ARGS, unsigned int)
 {
 }
 
 // +0x5C, +0xA0, +0xCC - 0x100ED3B0, `xor eax,eax; retn`: zero, no arguments.  +0xCC is the
 // "next geometry in the chain" slot the object walkers follow; see getNextGeometry.
-int __fastcall sm_returnsZero(void*, void*)
+int SM_CALLCONV sm_returnsZero(void* SM_THUNK_ARGS)
 {
     return 0;
 }
@@ -214,168 +246,168 @@ int __fastcall sm_returnsZero(void*, void*)
 // name at +0x04 assigned from the argument.  The argument is a VC7.1 std::string in the
 // shipped image; whether the host ever calls this slot (with its own string layout) is not known -
 // no recovered host body does - so it is typed as the image types it.
-void __fastcall sm_setName(void* self, void*, const vc71::string* value)
+void SM_CALLCONV sm_setName(void* self SM_THUNK_ARGS, const vc71::string* value)
 {
     static_cast<StaticMesh*>(self)->setName(*value);
 }
 
 // +0x84, 0x100FC010 - `retn 4`.
-void __fastcall sm_setMaterialOverride(void* self, void*, int index)
+void SM_CALLCONV sm_setMaterialOverride(void* self SM_THUNK_ARGS, int index)
 {
     static_cast<StaticMesh*>(self)->setMaterialOverride(index);
 }
 
 // +0x8C
-int __fastcall sm_getMaterialCount(void* self, void*)
+int SM_CALLCONV sm_getMaterialCount(void* self SM_THUNK_ARGS)
 {
     return static_cast<const StaticMesh*>(self)->getMaterialCount();
 }
 
 // +0x90, 0x10083AB0 - `retn 0Ch`: an empty virtual taking three dwords.
-void __fastcall sm_emptyThreeArgs(void*, void*, unsigned int, unsigned int, unsigned int)
+void SM_CALLCONV sm_emptyThreeArgs(void* SM_THUNK_ARGS, unsigned int, unsigned int, unsigned int)
 {
 }
 
 // +0xA8, +0xD0, +0xD8 - 0x10083AF0, `xor al,al; retn`: false, no arguments.
-bool __fastcall sm_returnsFalse(void*, void*)
+bool SM_CALLCONV sm_returnsFalse(void* SM_THUNK_ARGS)
 {
     return false;
 }
 
 // +0xE8
-int __fastcall sm_getOccluderRecordCount(void* self, void*)
+int SM_CALLCONV sm_getOccluderRecordCount(void* self SM_THUNK_ARGS)
 {
     return static_cast<const StaticMesh*>(self)->getOccluderRecordCount();
 }
 
 // +0xEC, 0x100FC120 - `retn 4`.
-const void* __fastcall sm_getOccluderRecord(void* self, void*, unsigned int index)
+const void* SM_CALLCONV sm_getOccluderRecord(void* self SM_THUNK_ARGS, unsigned int index)
 {
     return static_cast<const StaticMesh*>(self)->getOccluderRecord(index);
 }
 
-int __fastcall sm_getNextGeometry(void* self, void*)
+int SM_CALLCONV sm_getNextGeometry(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getNextGeometry();
 }
 
-void __fastcall sm_setDword28C(void* self, void*, void* value)
+void SM_CALLCONV sm_setDword28C(void* self SM_THUNK_ARGS, void* value)
 {
     static_cast<StaticMesh*>(self)->setDword28C(value);
 }
 
-void* __fastcall sm_getDword28C(void* self, void*)
+void* SM_CALLCONV sm_getDword28C(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getDword28C();
 }
 
-void __fastcall sm_setGeom(void* self, void*, int geom)
+void SM_CALLCONV sm_setGeom(void* self SM_THUNK_ARGS, int geom)
 {
     static_cast<StaticMesh*>(self)->setGeom(geom);
 }
 
-void __fastcall sm_setLod(void* self, void*, int lod)
+void SM_CALLCONV sm_setLod(void* self SM_THUNK_ARGS, int lod)
 {
     static_cast<StaticMesh*>(self)->setLod(lod);
 }
 
-int __fastcall sm_getGeomCount(void* self, void*)
+int SM_CALLCONV sm_getGeomCount(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getGeomCount();
 }
 
-int __fastcall sm_getLodCount(void* self, void*)
+int SM_CALLCONV sm_getLodCount(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getLodCount();
 }
 
-int __fastcall sm_getGeomIndex(void* self, void*)
+int SM_CALLCONV sm_getGeomIndex(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getGeomIndex();
 }
 
-int __fastcall sm_getLodIndex(void* self, void*)
+int SM_CALLCONV sm_getLodIndex(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getLodIndex();
 }
 
-int __fastcall sm_getDword31C(void* self, void*)
+int SM_CALLCONV sm_getDword31C(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getDword31C();
 }
 
-void __fastcall sm_updateFlags(void* self, void*, unsigned int set, unsigned int clear)
+void SM_CALLCONV sm_updateFlags(void* self SM_THUNK_ARGS, unsigned int set, unsigned int clear)
 {
     static_cast<StaticMesh*>(self)->updateFlags(set, clear);
 }
 
-unsigned int __fastcall sm_getFlags(void* self, void*)
+unsigned int SM_CALLCONV sm_getFlags(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getFlags();
 }
 
-void __fastcall sm_stampFrameOrdinal(void* self, void*)
+void SM_CALLCONV sm_stampFrameOrdinal(void* self SM_THUNK_ARGS)
 {
     static_cast<StaticMesh*>(self)->stampFrameOrdinal();
 }
 
-void __fastcall sm_setDword350(void* self, void*, void* value)
+void SM_CALLCONV sm_setDword350(void* self SM_THUNK_ARGS, void* value)
 {
     static_cast<StaticMesh*>(self)->setDword350(value);
 }
 
-void* __fastcall sm_getDword350(void* self, void*)
+void* SM_CALLCONV sm_getDword350(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getDword350();
 }
 
-void __fastcall sm_setOwnerObject(void* self, void*, void* object)
+void SM_CALLCONV sm_setOwnerObject(void* self SM_THUNK_ARGS, void* object)
 {
     static_cast<StaticMesh*>(self)->setOwnerObject(object);
 }
 
-void* __fastcall sm_refreshRootObject(void* self, void*)
+void* SM_CALLCONV sm_refreshRootObject(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->refreshRootObject();
 }
 
-void __fastcall sm_setFade(void* self, void*, float value)
+void SM_CALLCONV sm_setFade(void* self SM_THUNK_ARGS, float value)
 {
     static_cast<StaticMesh*>(self)->setFade(value);
 }
 
 // the nine accessors
-void* __fastcall sm_getTemplate(void* self, void*)
+void* SM_CALLCONV sm_getTemplate(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getTemplate();
 }
 
-const void* __fastcall sm_getLocalBounds(void* self, void*)
+const void* SM_CALLCONV sm_getLocalBounds(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getLocalBounds();
 }
 
-void* __fastcall sm_getRootObject(void* self, void*)
+void* SM_CALLCONV sm_getRootObject(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getRootObject();
 }
 
-void __fastcall sm_setFloat308(void* self, void*, float value)
+void SM_CALLCONV sm_setFloat308(void* self SM_THUNK_ARGS, float value)
 {
     static_cast<StaticMesh*>(self)->setFloat308(value);
 }
 
-void __fastcall sm_setDword34C(void* self, void*, unsigned int value)
+void SM_CALLCONV sm_setDword34C(void* self SM_THUNK_ARGS, unsigned int value)
 {
     static_cast<StaticMesh*>(self)->setDword34C(value);
 }
 
-unsigned int __fastcall sm_getDword34C(void* self, void*)
+unsigned int SM_CALLCONV sm_getDword34C(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getDword34C();
 }
 
-int __fastcall sm_getGeometryType(void* self, void*)
+int SM_CALLCONV sm_getGeometryType(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getGeometryType();
 }
@@ -383,12 +415,12 @@ int __fastcall sm_getGeometryType(void* self, void*)
 // THE truncation IS THE point. The shipped body compares the low byte of the argument
 // slot, so 0x100 is false to it and would be true to an `int != 0` test. Taking the raw dword
 // here and narrowing it is what keeps that.
-void __fastcall sm_setFlagBit1(void* self, void*, int raw)
+void SM_CALLCONV sm_setFlagBit1(void* self SM_THUNK_ARGS, int raw)
 {
     static_cast<StaticMesh*>(self)->setFlagBit1(static_cast<unsigned char>(raw));
 }
 
-bool __fastcall sm_getFlagBit1(void* self, void*)
+bool SM_CALLCONV sm_getFlagBit1(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getFlagBit1();
 }
@@ -468,27 +500,27 @@ inline StaticMesh* fromLightSampleable(void* subobject)
     return reinterpret_cast<StaticMesh*>(static_cast<unsigned char*>(subobject) - 0x30);
 }
 
-int __fastcall sm_ls_addRef(void* self, void*)
+int SM_CALLCONV sm_ls_addRef(void* self SM_THUNK_ARGS)
 {
     return fromLightSampleable(self)->addRef();
 }
 
-int __fastcall sm_ls_getRef(void* self, void*)
+int SM_CALLCONV sm_ls_getRef(void* self SM_THUNK_ARGS)
 {
     return fromLightSampleable(self)->getRef();
 }
 
-int __fastcall sm_ls_release(void* self, void*)
+int SM_CALLCONV sm_ls_release(void* self SM_THUNK_ARGS)
 {
     return fromLightSampleable(self)->release();
 }
 
-void* __fastcall sm_ls_queryInterface(void* self, void*, unsigned int iid)
+void* SM_CALLCONV sm_ls_queryInterface(void* self SM_THUNK_ARGS, unsigned int iid)
 {
     return fromLightSampleable(self)->queryInterface(iid);
 }
 
-bool __fastcall sm_ls_slot10(void* self, void*)
+bool SM_CALLCONV sm_ls_slot10(void* self SM_THUNK_ARGS)
 {
     return fromLightSampleable(self)->lightSampleableSlot10ReturnsTrue();
 }
@@ -504,15 +536,15 @@ void staticMeshLightmapName(const StaticMesh* self, vc71::string& out);
 // when the file cannot be opened. The allocation is used unchecked, as shipped.
 // [INFERRED] placement: retail keeps this body with the rest of its run in
 // StaticMeshLightmapGeneration.cpp; this tree keeps the run's other members here.
-ILightSampling* __fastcall sm_ls_createLightSampler(void* self, void*, float resolutionModifier)
+ILightSampling* SM_CALLCONV sm_ls_createLightSampler(void* self SM_THUNK_ARGS, float resolutionModifier)
 {
     StaticMesh* const mesh = fromLightSampleable(self);
     void* const storage = ::renddx9abi::engineAlloc(sizeof(MeshLightSampler));
     MeshLightSampler* const sampler = storage ? new (storage) MeshLightSampler() : 0;
 
     typedef int (__fastcall* IndexFn)(const void*, void*);
-    const int lod  = reinterpret_cast<IndexFn>(mesh->m_vptr[0x7C / sizeof(void*)])(mesh, 0);
-    const int geom = reinterpret_cast<IndexFn>(mesh->m_vptr[0x70 / sizeof(void*)])(mesh, 0);
+    const int lod  = reinterpret_cast<IndexFn>(mesh->m_vptr[0x7C / 4])(mesh, 0);
+    const int geom = reinterpret_cast<IndexFn>(mesh->m_vptr[0x70 / 4])(mesh, 0);
     char suffix[12];
     if ((geom | lod) != 0)
         std::sprintf(suffix, ".samp_%d%d", geom, lod);
@@ -541,13 +573,13 @@ ILightSampling* __fastcall sm_ls_createLightSampler(void* self, void*, float res
     }
 
     const int geomTimesFive =
-        5 * reinterpret_cast<IndexFn>(mesh->m_vptr[0x70 / sizeof(void*)])(mesh, 0);
+        5 * reinterpret_cast<IndexFn>(mesh->m_vptr[0x70 / 4])(mesh, 0);
     const unsigned int key = static_cast<unsigned int>(
-        reinterpret_cast<IndexFn>(mesh->m_vptr[0x7C / sizeof(void*)])(mesh, 0) + 2 * geomTimesFive);
+        reinterpret_cast<IndexFn>(mesh->m_vptr[0x7C / 4])(mesh, 0) + 2 * geomTimesFive);
     vc71::map_node_u32* const node = vc71::mapInsertU32(mesh->m_map260, key);
     dx9rend::EngineTexture*& slot = *reinterpret_cast<dx9rend::EngineTexture**>(node->value);
     dx9rend::EngineTexture* const cached = slot;
-    mesh->m_dword26C = reinterpret_cast<unsigned int>(cached);
+    mesh->m_dword26C = reinterpret_cast<std::uintptr_t>(cached);
     if (cached)
     {
         if (--cached->refCount == 0)
@@ -564,7 +596,7 @@ ILightSampling* __fastcall sm_ls_createLightSampler(void* self, void*, float res
 // ILightSampleable +0x18: destroys and frees the sampler when one is passed (its destructor
 // writes the lightmap file), then re-fetches this instance's lightmap texture from its (geom, lod)
 // map entry, lowers the "no lightmap" flag and runs the lightmap loader again. Always true.
-bool __fastcall sm_ls_destroyLightSampler(void* self, void*, ILightSampling* sampler)
+bool SM_CALLCONV sm_ls_destroyLightSampler(void* self SM_THUNK_ARGS, ILightSampling* sampler)
 {
     StaticMesh* const mesh = fromLightSampleable(self);
     if (sampler)
@@ -577,7 +609,8 @@ bool __fastcall sm_ls_destroyLightSampler(void* self, void*, ILightSampling* sam
     const unsigned int key = static_cast<unsigned int>(mesh->getLodIndex())
                            + 2u * (5u * static_cast<unsigned int>(mesh->getGeomIndex()));
     vc71::map_node_u32* const node = vc71::mapInsertU32(mesh->m_map260, key);
-    mesh->m_dword26C = node ? *reinterpret_cast<unsigned int*>(node->value) : 0u;
+    mesh->m_dword26C = node ? reinterpret_cast<std::uintptr_t>(
+        *reinterpret_cast<dx9rend::EngineTexture* const*>(node->value)) : 0u;
     mesh->m_byte35A  = 0;
     mesh->loadLightmap();
     return true;
@@ -629,10 +662,10 @@ bool staticMeshTemplateUsesLightmaps(const void* objectTemplate)
     if (!objectTemplate)
         return false;
 
-    const unsigned char* const t = static_cast<const unsigned char*>(objectTemplate);
-    if (!t[0x185])
+    const StaticMeshTemplate* const t = static_cast<const StaticMeshTemplate*>(objectTemplate);
+    if (!t->m_finished)
         return false;
-    if (t[0x2A4])
+    if (t->m_isWater)
         return true;
 
     dx9rend::IRenderer* const base =
@@ -674,8 +707,8 @@ void staticMeshRefreshSelection(StaticMesh* self)
     if (self->m_byte35A || self->m_map260.size == 0)
         return;
 
-    const unsigned char* const objectTemplate =
-        static_cast<const unsigned char*>(self->m_template);
+    const StaticMeshTemplate* const objectTemplate =
+        static_cast<const StaticMeshTemplate*>(self->m_template);
     if (!objectTemplate)
         return;
 
@@ -683,7 +716,7 @@ void staticMeshRefreshSelection(StaticMesh* self)
     const unsigned int lod  = static_cast<unsigned int>(self->getLodIndex());
 
     const unsigned int* const perGeom =
-        *reinterpret_cast<const unsigned int* const*>(objectTemplate + 0x74);
+        reinterpret_cast<const unsigned int*>(objectTemplate->m_geomInts.first);
     if (!perGeom)
         return;
 
@@ -694,11 +727,12 @@ void staticMeshRefreshSelection(StaticMesh* self)
         return;
 
     const unsigned char* const value = node->value;
-    self->m_dword26C = *reinterpret_cast<const unsigned int*>(value + 0);
-    self->m_float270 = *reinterpret_cast<const float*>(value + 4);
-    self->m_float274 = *reinterpret_cast<const float*>(value + 8);
-    self->m_dword278 = *reinterpret_cast<const unsigned int*>(value + 12);
-    self->m_dword27C = *reinterpret_cast<const unsigned int*>(value + 16);
+    self->m_dword26C = reinterpret_cast<std::uintptr_t>(
+        *reinterpret_cast<dx9rend::EngineTexture* const*>(value));
+    self->m_float270 = *reinterpret_cast<const float*>(value + sizeof(void*));
+    self->m_float274 = *reinterpret_cast<const float*>(value + sizeof(void*) + 4);
+    self->m_dword278 = *reinterpret_cast<const unsigned int*>(value + sizeof(void*) + 8);
+    self->m_dword27C = *reinterpret_cast<const unsigned int*>(value + sizeof(void*) + 12);
 }
 
 // Release every cached lightmap texture in the +0x260 map. Recurse right, iterate left -
@@ -1205,9 +1239,8 @@ StaticMesh::~StaticMesh()
     //    template.
     if (m_template)
     {
-        vc71::set_layout* const instances = reinterpret_cast<vc71::set_layout*>(
-            static_cast<unsigned char*>(m_template) + 0xEC);
-        vc71::setEraseValue(*instances, this);
+        vc71::set_layout& instances = static_cast<StaticMeshTemplate*>(m_template)->m_instances;
+        vc71::setEraseValue(instances, this);
     }
 
     // 3. The refcounted vertex-buffer wrapper at +0x300.
@@ -1218,18 +1251,19 @@ StaticMesh::~StaticMesh()
     }
 
     // The template flag controls release of each selected material's +0x14C texture.
-    if (m_template && *(static_cast<const unsigned char*>(m_template) + 0x2A4) && m_dword310)
+    if (m_template && static_cast<const StaticMeshTemplate*>(m_template)->m_isWater && m_dword310)
     {
-        unsigned char* const first = *reinterpret_cast<unsigned char**>(m_dword310 + 4);
-        if (first)
+        const vc71::vector_layout* const mats = reinterpret_cast<const vc71::vector_layout*>(m_dword310);
+        if (mats->first)
         {
-            unsigned char* const last = *reinterpret_cast<unsigned char**>(m_dword310 + 8);
-            const unsigned int count = static_cast<unsigned int>(last - first) / 516u;
+            const unsigned int count =
+                static_cast<unsigned int>(mats->last - mats->first) / sizeof(StaticMeshMaterial);
             for (unsigned int i = 0; i < count; ++i)
             {
-                unsigned char* const material = first + 516u * i;
-                dx9rend::EngineTexture*& slot =
-                    *reinterpret_cast<dx9rend::EngineTexture**>(material + 332);
+                StaticMeshMaterial* const material =
+                    reinterpret_cast<StaticMeshMaterial*>(mats->first) + i;
+                dx9rend::EngineTexture*& slot = *reinterpret_cast<dx9rend::EngineTexture**>(
+                    &dx9rend::Ra::raMaterialWaterShader(material->m_parameters));
                 if (slot)
                     dx9rend::textureReleaseRef(slot);   // nulls the slot itself
             }
@@ -1301,13 +1335,12 @@ int StaticMesh::getRef() const
 // convention, where 1 means "and free the storage".
 int StaticMesh::release()
 {
-    --m_refCount;
-    if (m_refCount == 0)
+    const int ref = --m_refCount;
+    if (ref == 0)
     {
-        typedef void (__fastcall* DeletingDtorFn)(void*, void*, int);
-        reinterpret_cast<DeletingDtorFn>(m_vptr[0x34 / sizeof(void*)])(this, 0, 1);
+        smCall<void*>(m_vptr, 0x34, this, 1);
     }
-    return m_refCount;
+    return ref;
 }
 
 // All four ids are already named in Core/Ids.h; see the header's identity note.
@@ -1337,13 +1370,8 @@ void StaticMesh::setGeometryTransformation(const Mat4* transform)
     if (transform && m_byte348)
     {
         // +0xF0 is the template's part count, +0xF4 fetches one part record by index.
-        typedef int (__fastcall* PartCountFn)(void*, void*);
-        typedef unsigned char* (__fastcall* GetPartFn)(void*, void*, int);
-
-        void* const objectTemplate = m_template;
-        void** const tvtbl = *reinterpret_cast<void***>(objectTemplate);
-        const int partCount = reinterpret_cast<PartCountFn>(
-            tvtbl[0xF0 / sizeof(void*)])(objectTemplate, 0);
+        StaticMeshTemplate* const objectTemplate = static_cast<StaticMeshTemplate*>(m_template);
+        const int partCount = objectTemplate->getOccluderGroupCount();
 
         // reached AS sixteen RAW floats, exactly as the shipped body reaches it - every
         // access below is one of its documented byte offsets, not a named Mat4 member.
@@ -1353,8 +1381,8 @@ void StaticMesh::setGeometryTransformation(const Mat4* transform)
         {
             m_byte348 = 0;
 
-            unsigned char* const source = reinterpret_cast<GetPartFn>(
-                tvtbl[0xF4 / sizeof(void*)])(objectTemplate, 0, part);
+            unsigned char* const source = static_cast<unsigned char*>(
+                objectTemplate->getOccluderGroup(static_cast<unsigned int>(part)));
 
             // The 36-byte element, built on the stack exactly as the shipped body builds it.
             // The shipped code leaves both allocator words unwritten (that is how this
@@ -1439,7 +1467,7 @@ void StaticMesh::setOwnerObject(void* object)
     m_dword330 = object;
 
     typedef void* (__fastcall* RefreshFn)(void*, void*);
-    reinterpret_cast<RefreshFn>(m_vptr[0xF8 / sizeof(void*)])(this, 0);
+    reinterpret_cast<RefreshFn>(m_vptr[0xF8 / 4])(this, 0);
 }
 
 // +0xF8, memoise the owner's root parent at +0x334, AND return IT.
@@ -1494,7 +1522,7 @@ void StaticMesh::stampFrameOrdinal()
 
     typedef unsigned int (__fastcall* FrameOrdinalFn)(void*, void*);
     m_dword24 = reinterpret_cast<FrameOrdinalFn>(
-        (*reinterpret_cast<void***>(base))[0x54 / sizeof(void*)])(base, 0);
+        (*reinterpret_cast<void***>(base))[0x54 / 4])(base, 0);
 }
 
 // the nine accessors
@@ -1538,14 +1566,10 @@ int StaticMesh::getGeometryType() const
 // Updates flag bit 1 through the virtual updateFlags slot, honoring overrides.
 void StaticMesh::setFlagBit1(unsigned char enable)
 {
-    typedef void (__fastcall* UpdateFlagsFn)(void*, void*, unsigned int, unsigned int);
-    const UpdateFlagsFn update =
-        reinterpret_cast<UpdateFlagsFn>(m_vptr[0xC0 / sizeof(void*)]);
-
     if (enable)
-        update(this, 0, 2u, 0u);
+        smCall<void>(m_vptr, 0xC0, this, 2u, 0u);
     else
-        update(this, 0, 0u, 2u);
+        smCall<void>(m_vptr, 0xC0, this, 0u, 2u);
 }
 
 // 0x10103B70 - `call [eax+0C4h]; shr eax, 1; and al, 1`. The 8-bit AND is the bool return
@@ -1554,7 +1578,7 @@ bool StaticMesh::getFlagBit1() const
 {
     typedef unsigned int (__fastcall* GetFlagsFn)(const void*, void*);
     const unsigned int flags = reinterpret_cast<GetFlagsFn>(
-        m_vptr[0xC4 / sizeof(void*)])(this, 0);
+        m_vptr[0xC4 / 4])(this, 0);
     return ((flags >> 1) & 1u) != 0u;
 }
 
@@ -1577,21 +1601,20 @@ void StaticMesh::setGeom(int geom)
 {
     m_dword314 = static_cast<unsigned int>(geom);
 
-    unsigned char* const objectTemplate = static_cast<unsigned char*>(m_template);
-    if (!objectTemplate)
+    StaticMeshTemplate* const tmpl = static_cast<StaticMeshTemplate*>(m_template);
+    if (!tmpl)
         return;
 
-    unsigned char* const table16 =
-        *reinterpret_cast<unsigned char**>(objectTemplate + 0xD0);
-    unsigned char* const entry =
-        *reinterpret_cast<unsigned char**>(table16 + 16 * geom + 4);
+    vc71::vector_layout* const table16 =
+        reinterpret_cast<vc71::vector_layout*>(tmpl->m_materials.first);
+    vc71::vector_layout* const entry =
+        reinterpret_cast<vc71::vector_layout*>(table16[geom].first);
 
     unsigned int count = 0;
     if (entry)
     {
-        unsigned char* const end =
-            *reinterpret_cast<unsigned char**>(table16 + 16 * geom + 8);
-        count = static_cast<unsigned int>(end - entry) >> 4;
+        count = static_cast<unsigned int>(
+            table16[geom].last - table16[geom].first) / sizeof(vc71::vector_layout);
     }
 
     unsigned int lod = count - 1u;              // see the unsigned note above
@@ -1599,10 +1622,11 @@ void StaticMesh::setGeom(int geom)
         lod = m_dword318;
     m_dword318 = lod;
 
-    unsigned char* const table32 =
-        *reinterpret_cast<unsigned char**>(objectTemplate + 0xE0);
-    m_dword30C = *reinterpret_cast<unsigned char**>(table32 + 32 * geom + 4) + 104 * lod;
-    m_dword310 = *reinterpret_cast<unsigned char**>(table16 + 16 * geom + 4) + 16 * lod;
+    StaticMeshGeom* const table32 =
+        reinterpret_cast<StaticMeshGeom*>(tmpl->m_geoms.first);
+    m_dword30C = reinterpret_cast<unsigned char*>(
+        reinterpret_cast<StaticMeshLod*>(table32[geom].lods.first) + lod);
+    m_dword310 = reinterpret_cast<unsigned char*>(entry + lod);
 
     staticMeshRefreshSelection(this);
 }
@@ -1616,35 +1640,35 @@ void StaticMesh::setGeom(int geom)
 
 void StaticMesh::setLod(int lod)
 {
-    unsigned char* const objectTemplate = static_cast<unsigned char*>(m_template);
-    if (!objectTemplate)
+    StaticMeshTemplate* const tmpl = static_cast<StaticMeshTemplate*>(m_template);
+    if (!tmpl)
         return;
 
     const unsigned int geom = m_dword314;
 
-    unsigned char* const table32 =
-        *reinterpret_cast<unsigned char**>(objectTemplate + 0xE0);
-    unsigned char* const table16 =
-        *reinterpret_cast<unsigned char**>(objectTemplate + 0xD0);
+    StaticMeshGeom* const table32 =
+        reinterpret_cast<StaticMeshGeom*>(tmpl->m_geoms.first);
+    vc71::vector_layout* const table16 =
+        reinterpret_cast<vc71::vector_layout*>(tmpl->m_materials.first);
 
-    unsigned char* const lodBase =
-        *reinterpret_cast<unsigned char**>(table32 + 32 * geom + 4);
-    unsigned char* const recBase =
-        *reinterpret_cast<unsigned char**>(table16 + 16 * geom + 4);
+    StaticMeshLod* const lodBase =
+        reinterpret_cast<StaticMeshLod*>(table32[geom].lods.first);
+    vc71::vector_layout* const recBase =
+        reinterpret_cast<vc71::vector_layout*>(table16[geom].first);
 
     if (lod == -1)
     {
         m_dword318 = 0;
         m_byte357  = 0;
-        m_dword30C = lodBase;
-        m_dword310 = recBase;
+        m_dword30C = reinterpret_cast<unsigned char*>(lodBase);
+        m_dword310 = reinterpret_cast<unsigned char*>(recBase);
     }
     else
     {
         m_dword318 = static_cast<unsigned int>(lod);
         m_byte357  = 1;
-        m_dword30C = lodBase + 104 * lod;
-        m_dword310 = recBase + 16 * lod;
+        m_dword30C = reinterpret_cast<unsigned char*>(lodBase + lod);
+        m_dword310 = reinterpret_cast<unsigned char*>(recBase + lod);
     }
 
     staticMeshRefreshSelection(this);
@@ -1660,12 +1684,14 @@ void StaticMesh::postLoad()
         return;
     m_byte359 = 1;
 
-    unsigned char* const objectTemplate = static_cast<unsigned char*>(m_template);
-    if (!objectTemplate)
+    StaticMeshTemplate* const tmpl = static_cast<StaticMeshTemplate*>(m_template);
+    if (!tmpl)
         return;
 
-    unsigned char* const table32 = *reinterpret_cast<unsigned char**>(objectTemplate + 0xE0);
-    unsigned char* const table16 = *reinterpret_cast<unsigned char**>(objectTemplate + 0xD0);
+    StaticMeshGeom* const table32 =
+        reinterpret_cast<StaticMeshGeom*>(tmpl->m_geoms.first);
+    vc71::vector_layout* const table16 =
+        reinterpret_cast<vc71::vector_layout*>(tmpl->m_materials.first);
     if (!table32 || !table16)
         return;
 
@@ -1673,53 +1699,47 @@ void StaticMesh::postLoad()
     {
         const unsigned int geom = m_dword314;
         const unsigned int lod  = m_dword318;
-        m_dword30C = *reinterpret_cast<unsigned char**>(table32 + 32 * geom + 4) + 104 * lod;
-        m_dword310 = *reinterpret_cast<unsigned char**>(table16 + 16 * geom + 4) + 16 * lod;
+        m_dword30C = reinterpret_cast<unsigned char*>(
+            reinterpret_cast<StaticMeshLod*>(table32[geom].lods.first) + lod);
+        m_dword310 = reinterpret_cast<unsigned char*>(
+            reinterpret_cast<vc71::vector_layout*>(table16[geom].first) + lod);
 
-        MeshBounds* const bounds = reinterpret_cast<MeshBounds*>(m_dword30C + 4);
+        MeshBounds* const bounds = &reinterpret_cast<StaticMeshLod*>(m_dword30C)->bounds;
         if (bounds->dirty)
             meshBoundsFinalize(*bounds);
         m_dword304 = *reinterpret_cast<const unsigned int*>(&bounds->radius);
     }
 
-    if (!staticMeshTemplateUsesLightmaps(objectTemplate))
+    if (!staticMeshTemplateUsesLightmaps(tmpl))
         m_byte35A = 1;
 
-    // The geom count, from the template's +0xE0 vector.
-    unsigned char* const geomsFirst = *reinterpret_cast<unsigned char**>(objectTemplate + 0xE0);
-    unsigned char* const geomsLast  = *reinterpret_cast<unsigned char**>(objectTemplate + 0xE4);
+    // The geom count, from the template's m_geoms vector.
     const unsigned int geomCount =
-        geomsFirst ? static_cast<unsigned int>(geomsLast - geomsFirst) >> 5 : 0;
+        tmpl->m_geoms.first
+            ? static_cast<unsigned int>(tmpl->m_geoms.last - tmpl->m_geoms.first) / sizeof(StaticMeshGeom)
+            : 0u;
 
     // Keep the material-count walk even though its result is unused.
     {
         unsigned int unusedMaxMaterials = 0;
         for (unsigned int g = 0; g < geomCount; ++g)
         {
-            unsigned char* const lodFirst =
-                *reinterpret_cast<unsigned char**>(table32 + 32 * g + 4);
-            if (!lodFirst)
+            const vc71::vector_layout& lodVec = table32[g].lods;
+            if (!lodVec.first)
                 continue;
-            unsigned char* const lodLast =
-                *reinterpret_cast<unsigned char**>(table32 + 32 * g + 8);
             const unsigned int lodCount =
-                static_cast<unsigned int>(lodLast - lodFirst) / 104u;
+                static_cast<unsigned int>(lodVec.last - lodVec.first) / sizeof(StaticMeshLod);
             if (!lodCount)
                 continue;
 
-            unsigned char* const recBase =
-                *reinterpret_cast<unsigned char**>(table16 + 16 * g + 4);
+            vc71::vector_layout* const recBase =
+                reinterpret_cast<vc71::vector_layout*>(table16[g].first);
             for (unsigned int l = 0; l < lodCount; ++l)
             {
-                unsigned char* const rec = recBase + 16 * l;
-                unsigned char* const matFirst = *reinterpret_cast<unsigned char**>(rec + 4);
+                const vc71::vector_layout& rec = recBase[l];
                 unsigned int materials = 0;
-                if (matFirst)
-                {
-                    unsigned char* const matLast =
-                        *reinterpret_cast<unsigned char**>(rec + 8);
-                    materials = static_cast<unsigned int>(matLast - matFirst) / 516u;
-                }
+                if (rec.first)
+                    materials = static_cast<unsigned int>(rec.last - rec.first) / sizeof(StaticMeshMaterial);
                 if (materials >= unusedMaxMaterials)
                     unusedMaxMaterials = materials;
             }
@@ -1737,8 +1757,8 @@ void StaticMesh::postLoad()
     {
         m_dword314 = g;
 
-        unsigned char* const lodBase = *reinterpret_cast<unsigned char**>(table32 + 32 * g + 4);
-        MeshBounds* const bounds = reinterpret_cast<MeshBounds*>(lodBase + 4);
+        StaticMeshLod* const lodBase = reinterpret_cast<StaticMeshLod*>(table32[g].lods.first);
+        MeshBounds* const bounds = &lodBase->bounds;
         if (bounds->dirty)
             meshBoundsFinalize(*bounds);
 
@@ -1749,30 +1769,24 @@ void StaticMesh::postLoad()
         }
 
         // Count this geometry's LOD switch distances.
-        unsigned char* const distancesFirst =
-            *reinterpret_cast<unsigned char**>(table32 + 32 * g + 20);
-        unsigned int distanceCount = 0;
-        if (distancesFirst)
-        {
-            unsigned char* const distancesLast =
-                *reinterpret_cast<unsigned char**>(table32 + 32 * g + 24);
-            distanceCount = static_cast<unsigned int>(distancesLast - distancesFirst) >> 2;
-        }
+        const vc71::vector_layout& distVec = table32[g].lodDistances;
+        const unsigned int distanceCount =
+            distVec.first ? static_cast<unsigned int>(distVec.last - distVec.first) >> 2 : 0u;
         if (m_geomLodDistanceCounts.first)
             reinterpret_cast<unsigned int*>(m_geomLodDistanceCounts.first)[g] = distanceCount;
 
-        if (m_byte35A || !staticMeshTemplateUsesLightmaps(objectTemplate))
+        if (m_byte35A || !staticMeshTemplateUsesLightmaps(tmpl))
             continue;
 
         // Pre-populate this geom's lightmap entries with the default (1,1) UV scale - which is
         // exactly what the constructor seeds +0x270/+0x274 with.
-        unsigned char* const lodFirst = lodBase;
-        unsigned char* const lodLast  = *reinterpret_cast<unsigned char**>(table32 + 32 * g + 8);
         const unsigned int lodCount =
-            lodFirst ? static_cast<unsigned int>(lodLast - lodFirst) / 104u : 0;
+            table32[g].lods.first
+                ? static_cast<unsigned int>(table32[g].lods.last - table32[g].lods.first) / sizeof(StaticMeshLod)
+                : 0u;
 
         const unsigned int* const perGeom =
-            *reinterpret_cast<const unsigned int* const*>(objectTemplate + 0x74);
+            reinterpret_cast<const unsigned int*>(tmpl->m_geomInts.first);
 
         for (unsigned int l = 0; l < lodCount; ++l)
         {
@@ -1801,11 +1815,11 @@ void StaticMesh::postLoad()
             vc71::map_node_u32* const entry = vc71::mapInsertU32(m_map260, key);
             if (entry)
             {
-                *reinterpret_cast<unsigned int*>(entry->value + 0)  = 0;
-                *reinterpret_cast<float*>(entry->value + 4)         = 1.0f;
-                *reinterpret_cast<float*>(entry->value + 8)         = 1.0f;
-                *reinterpret_cast<unsigned int*>(entry->value + 12) = 0;
-                *reinterpret_cast<unsigned int*>(entry->value + 16) = 0;
+                *reinterpret_cast<dx9rend::EngineTexture**>(entry->value) = 0;
+                *reinterpret_cast<float*>(entry->value + sizeof(void*))     = 1.0f;
+                *reinterpret_cast<float*>(entry->value + sizeof(void*) + 4) = 1.0f;
+                *reinterpret_cast<unsigned int*>(entry->value + sizeof(void*) + 8)  = 0;
+                *reinterpret_cast<unsigned int*>(entry->value + sizeof(void*) + 12) = 0;
             }
 
             if (m_transform)
@@ -1818,7 +1832,7 @@ void StaticMesh::postLoad()
     setLod(savedLod);
     setLod(-1);
 
-    if (staticMeshTemplateUsesLightmaps(objectTemplate))
+    if (staticMeshTemplateUsesLightmaps(tmpl))
     {
         if (m_transform && !m_dword26C && !m_byte35A)
             loadLightmap();
@@ -1850,17 +1864,11 @@ void* StaticMesh::getDword28C() const
 
 int StaticMesh::getGeomCount() const
 {
-    const unsigned char* const objectTemplate =
-        static_cast<const unsigned char*>(m_template);
-
-    const unsigned char* const first =
-        *reinterpret_cast<const unsigned char* const*>(objectTemplate + 0xE0);
-    if (!first)
+    const StaticMeshTemplate* const tmpl = static_cast<const StaticMeshTemplate*>(m_template);
+    if (!tmpl->m_geoms.first)
         return 0;
-
-    const unsigned char* const last =
-        *reinterpret_cast<const unsigned char* const*>(objectTemplate + 0xE4);
-    return static_cast<int>(static_cast<unsigned int>(last - first) >> 5);
+    return static_cast<int>(
+        static_cast<unsigned int>(tmpl->m_geoms.last - tmpl->m_geoms.first) / sizeof(StaticMeshGeom));
 }
 
 
@@ -1868,21 +1876,13 @@ int StaticMesh::getGeomCount() const
 
 int StaticMesh::getLodCount() const
 {
-    const unsigned char* const objectTemplate =
-        static_cast<const unsigned char*>(m_template);
-
-    const unsigned char* const geomRecord =
-        *reinterpret_cast<const unsigned char* const*>(objectTemplate + 0xE0)
-        + 32 * m_dword314;
-
-    const unsigned char* const first =
-        *reinterpret_cast<const unsigned char* const*>(geomRecord + 4);
-    if (!first)
+    const StaticMeshTemplate* const tmpl = static_cast<const StaticMeshTemplate*>(m_template);
+    const StaticMeshGeom* const geomRecord =
+        reinterpret_cast<const StaticMeshGeom*>(tmpl->m_geoms.first) + m_dword314;
+    if (!geomRecord->lods.first)
         return 0;
-
-    const unsigned char* const last =
-        *reinterpret_cast<const unsigned char* const*>(geomRecord + 8);
-    return static_cast<int>((last - first) / 104);
+    return static_cast<int>(
+        static_cast<unsigned int>(geomRecord->lods.last - geomRecord->lods.first) / sizeof(StaticMeshLod));
 }
 
 // +0xF4, one store, into RaObjectParameters::transparency.value.
@@ -1971,11 +1971,11 @@ int StaticMesh::getMaterialCount() const
 {
     if (!m_dword310)
         return 0;
-    const unsigned char* const first = *reinterpret_cast<const unsigned char* const*>(m_dword310 + 4);
-    if (!first)
+    const vc71::vector_layout* const mats = reinterpret_cast<const vc71::vector_layout*>(m_dword310);
+    if (!mats->first)
         return 0;
-    const unsigned char* const last = *reinterpret_cast<const unsigned char* const*>(m_dword310 + 8);
-    return static_cast<int>((last - first) / 516);
+    return static_cast<int>(
+        static_cast<unsigned int>(mats->last - mats->first) / sizeof(StaticMeshMaterial));
 }
 
 // +0xE8, the +0x338 records, counted at their 36-byte stride.
@@ -2015,7 +2015,7 @@ unsigned int StaticMesh::materialShaderBits(void* material, bool pointLightPass)
     unsigned int bits = g_shaderComboFlags[shaderMaterial->shaderCombo];    // dword_1023A9D0
 
     typedef unsigned int (__fastcall* GetFlagsFn)(const void*, void*);
-    if ((reinterpret_cast<GetFlagsFn>(m_vptr[0xC4 / sizeof(void*)])(this, 0) & 1u) != 0)
+    if ((reinterpret_cast<GetFlagsFn>(m_vptr[0xC4 / 4])(this, 0) & 1u) != 0)
         bits &= ~8u;
 
     if (pointLightPass)
@@ -2027,7 +2027,7 @@ unsigned int StaticMesh::materialShaderBits(void* material, bool pointLightPass)
         if (!m_byte35A && staticMeshTemplateUsesLightmaps(m_template) && m_dword26C)
             bits |= 1u;
         typedef int (__fastcall* GetLodFn)(const void*, void*);
-        const int lod = reinterpret_cast<GetLodFn>(m_vptr[0x7C / sizeof(void*)])(this, 0);
+        const int lod = reinterpret_cast<GetLodFn>(m_vptr[0x7C / 4])(this, 0);
         if (static_cast<int>(staticMeshRenderer()->m_dword98) < lod)
             bits &= ~1u;
         if (m_byte355)
@@ -2106,7 +2106,7 @@ void StaticMesh::updateObjectParameters()
     {
         typedef void* (__fastcall* GetDword350Fn)(const void*, void*);
         const void* const stamped =
-            reinterpret_cast<GetDword350Fn>(m_vptr[0xB0 / sizeof(void*)])(this, 0);
+            reinterpret_cast<GetDword350Fn>(m_vptr[0xB0 / 4])(this, 0);
         if (reinterpret_cast<unsigned int>(stamped) == dx9rend::rendererFrameOrdinal())   // +0x54
             casterThisFrame = true;
     }
@@ -2134,8 +2134,8 @@ void StaticMesh::loadLightmap()
         return;
 
     typedef int (__fastcall* IndexFn)(const void*, void*);
-    const int geom = reinterpret_cast<IndexFn>(m_vptr[0x70 / sizeof(void*)])(this, 0);
-    const int lod  = reinterpret_cast<IndexFn>(m_vptr[0x7C / sizeof(void*)])(this, 0);
+    const int geom = reinterpret_cast<IndexFn>(m_vptr[0x70 / 4])(this, 0);
+    const int lod  = reinterpret_cast<IndexFn>(m_vptr[0x7C / 4])(this, 0);
     const unsigned int key = static_cast<unsigned int>(lod + 2 * (5 * geom));
 
     vc71::map_node_u32* const node = vc71::mapInsertU32(m_map260, key);
@@ -2165,7 +2165,7 @@ void StaticMesh::loadLightmap()
             m_byte35A  = 1;
             return;
         }
-        m_dword26C = reinterpret_cast<unsigned int>(texture);
+        m_dword26C = reinterpret_cast<std::uintptr_t>(texture);
     }
     else if (smr->m_flags60[4])
     {
@@ -2175,7 +2175,7 @@ void StaticMesh::loadLightmap()
         vc71::string directory("");
         staticMeshLightmapDirectory(directory);
         staticMeshRendererTryLoadLightmapTexture(smr, directory, objectName,
-                                                 reinterpret_cast<float*>(node->value + 4),
+                                                 reinterpret_cast<float*>(node->value + sizeof(void*)),
                                                  &slot);
         dx9rend::textureManagerSwapDefaultMipClass(savedMipClass);
         if (!slot)
@@ -2184,9 +2184,9 @@ void StaticMesh::loadLightmap()
             m_byte35A  = 1;
             return;
         }
-        m_dword26C = reinterpret_cast<unsigned int>(slot);
+        m_dword26C = reinterpret_cast<std::uintptr_t>(slot);
         // sub_1000BDD0(this + 0x270, entry + 4): the four offset floats.
-        const unsigned int* const offset = reinterpret_cast<const unsigned int*>(node->value + 4);
+        const unsigned int* const offset = reinterpret_cast<const unsigned int*>(node->value + sizeof(void*));
         m_float270 = *reinterpret_cast<const float*>(&offset[0]);
         m_float274 = *reinterpret_cast<const float*>(&offset[1]);
         m_dword278 = offset[2];
@@ -2222,28 +2222,22 @@ void StaticMesh::loadVertexLightLists()
         dx9rend::vertexBufferLock(buffer, 0, vertexCount, 0));
     std::memset(words, 0, 4u * vertexCount);
 
-    typedef int (__fastcall* IndexFn)(const void*, void*);
-    const int savedGeom = reinterpret_cast<IndexFn>(m_vptr[0x70 / sizeof(void*)])(this, 0);
-    const int savedLod  = reinterpret_cast<IndexFn>(m_vptr[0x7C / sizeof(void*)])(this, 0);
+    const int savedGeom = getGeomIndex();
+    const int savedLod  = getLodIndex();
 
-    const unsigned char* const objectTemplate = static_cast<const unsigned char*>(m_template);
-    const unsigned char* const geomsFirst =
-        *reinterpret_cast<const unsigned char* const*>(objectTemplate + 0xE0);
-    const unsigned char* const geomsLast =
-        *reinterpret_cast<const unsigned char* const*>(objectTemplate + 0xE4);
-    const unsigned int geomCount =
-        geomsFirst ? static_cast<unsigned int>(geomsLast - geomsFirst) >> 5 : 0u;
+    const StaticMeshTemplate* const tmpl = static_cast<const StaticMeshTemplate*>(m_template);
+    const unsigned int geomCount = tmpl->m_geoms.first
+        ? static_cast<unsigned int>(tmpl->m_geoms.last - tmpl->m_geoms.first) / sizeof(StaticMeshGeom)
+        : 0u;
 
     for (unsigned int g = 0; g < geomCount; ++g)
     {
         m_dword314 = g;
-        const unsigned char* const geomRecord = geomsFirst + 32u * g;
-        const unsigned char* const lodFirst =
-            *reinterpret_cast<const unsigned char* const*>(geomRecord + 4);
-        const unsigned char* const lodLast =
-            *reinterpret_cast<const unsigned char* const*>(geomRecord + 8);
-        const unsigned int lodCount =
-            lodFirst ? static_cast<unsigned int>(lodLast - lodFirst) / 104u : 0u;
+        const StaticMeshGeom* const geomRecord =
+            reinterpret_cast<const StaticMeshGeom*>(tmpl->m_geoms.first) + g;
+        const unsigned int lodCount = geomRecord->lods.first
+            ? static_cast<unsigned int>(geomRecord->lods.last - geomRecord->lods.first) / sizeof(StaticMeshLod)
+            : 0u;
 
         for (unsigned int l = 0; l < lodCount; ++l)
         {
@@ -2294,10 +2288,9 @@ void StaticMesh::loadVertexLightLists()
         }
     }
 
-    typedef void (__fastcall* SetIndexFn)(void*, void*, int);
-    reinterpret_cast<SetIndexFn>(m_vptr[0x6C / sizeof(void*)])(this, 0, savedGeom);
-    reinterpret_cast<SetIndexFn>(m_vptr[0x78 / sizeof(void*)])(this, 0, savedLod);
-    reinterpret_cast<SetIndexFn>(m_vptr[0x78 / sizeof(void*)])(this, 0, -1);
+    smCall<void>(m_vptr, 0x6C, this, savedGeom);
+    smCall<void>(m_vptr, 0x78, this, savedLod);
+    smCall<void>(m_vptr, 0x78, this, -1);
     dx9rend::vertexBufferUnlock(buffer);
 }
 
@@ -2403,15 +2396,13 @@ void StaticMesh::drawVanilla()
 
         if (selected != static_cast<int>(m_dword318))
         {
-            typedef void (__fastcall* SetLodFn)(void*, void*, int);
-            reinterpret_cast<SetLodFn>(m_vptr[0x78 / sizeof(void*)])(this, 0, selected);
+            smCall<void>(m_vptr, 0x78, this, selected);
             m_byte357 = 0;
         }
     }
     if (smr->m_byte94 && !m_byte357)
     {
-        typedef void (__fastcall* SetLodFn)(void*, void*, int);
-        reinterpret_cast<SetLodFn>(m_vptr[0x78 / sizeof(void*)])(this, 0, 0);
+        smCall<void>(m_vptr, 0x78, this, 0);
         m_byte357 = 0;
     }
 
@@ -2512,23 +2503,21 @@ void StaticMesh::drawVanilla()
         const unsigned int qualityMask =
             reinterpret_cast<const unsigned int*>(g_staticMeshQualityMasks.first)[maskIndex];
 
-        unsigned char* const materialsFirst =
-            *reinterpret_cast<unsigned char**>(m_dword310 + 4);
-        const unsigned int materialCount = materialsFirst
-            ? static_cast<unsigned int>(*reinterpret_cast<unsigned char**>(m_dword310 + 8)
-                                        - materialsFirst) / 516u
+        const vc71::vector_layout* const mats = reinterpret_cast<const vc71::vector_layout*>(m_dword310);
+        const unsigned int materialCount = mats->first
+            ? static_cast<unsigned int>(mats->last - mats->first) / sizeof(StaticMeshMaterial)
             : 0u;
 
         for (unsigned int i = 0; i < materialCount; ++i)
         {
             m_dword31C = i;
-            unsigned char* const material =
-                *reinterpret_cast<unsigned char**>(m_dword310 + 4) + 516u * i;
+            StaticMeshMaterial* const mat =
+                reinterpret_cast<StaticMeshMaterial*>(mats->first) + i;
+            unsigned char* const material = reinterpret_cast<unsigned char*>(mat);
 
             if (smr->m_flags60[0])
             {
-                StaticMeshBoundsCorners corners(
-                    *reinterpret_cast<const MeshBounds*>(material + 0x198), *m_transform);
+                StaticMeshBoundsCorners corners(mat->m_bounds, *m_transform);
                 const Frustum* const frustum =
                     dx9rend::rendererGetRenderViewDup()->getFrustumPtr();        // +0x50, +0x74
                 if (corners.outside(*frustum))
@@ -2705,7 +2694,7 @@ void StaticMesh::drawVanilla()
                             *reinterpret_cast<const ShaderMaterial* const*>(material + 0x28);
                         unsigned int pointBits = g_shaderComboFlags[shaderMaterial->shaderCombo];
                         typedef unsigned int (__fastcall* GetFlagsFn)(const void*, void*);
-                        if ((reinterpret_cast<GetFlagsFn>(m_vptr[0xC4 / sizeof(void*)])(this, 0)
+                        if ((reinterpret_cast<GetFlagsFn>(m_vptr[0xC4 / 4])(this, 0)
                              & 1u) != 0)
                             pointBits &= ~8u;
                         pointBits |= 0x400u;
@@ -2775,9 +2764,8 @@ void staticMeshCountShadowPrimitives(unsigned int primitives)
 // effect.  D3dxEffect.h names the slot; the wrapper's +0x08 is the interface pointer.
 void staticMeshEffectCommitChanges(dx9rend::Effect* effect)
 {
-    void* const d3dx = *reinterpret_cast<void**>(reinterpret_cast<unsigned char*>(effect) + 8);
-    reinterpret_cast<::renddx9abi::D3dxCommitChangesFn>(
-        (*reinterpret_cast<void***>(d3dx))[0x104 / sizeof(void*)])(d3dx);
+    void* const d3dx = ::dice::hfe::dx9rend::effectD3dxHandle(effect);
+    ::renddx9abi::d3dxSlot<::renddx9abi::D3dxCommitChangesFn>(d3dx, 0x104)(d3dx);
 }
 
 dx9rend::ShaderParameter* staticMeshShadowParameter(dx9rend::Effect* effect, const char* name)
@@ -2833,7 +2821,7 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
     {
         typedef void* (__fastcall* GetDword350Fn)(const void*, void*);
         const void* const stamped =
-            reinterpret_cast<GetDword350Fn>(m_vptr[0xB0 / sizeof(void*)])(this, 0);
+            reinterpret_cast<GetDword350Fn>(m_vptr[0xB0 / 4])(this, 0);
         if (reinterpret_cast<unsigned int>(stamped) != dx9rend::rendererFrameOrdinal())   // +0x54
             return;
         casterRecord  = reinterpret_cast<const unsigned char*>(m_dword34C);
@@ -2847,15 +2835,14 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
 
     const int shadowLod  = g_LightManager->getStaticMeshShadowLod();     // +0x280
     typedef int (__fastcall* GetIndexFn)(const void*, void*);
-    const int currentLod = reinterpret_cast<GetIndexFn>(m_vptr[0x7C / sizeof(void*)])(this, 0);
-    const int lodCount   = reinterpret_cast<GetIndexFn>(m_vptr[0x80 / sizeof(void*)])(this, 0);
+    const int currentLod = reinterpret_cast<GetIndexFn>(m_vptr[0x7C / 4])(this, 0);
+    const int lodCount   = reinterpret_cast<GetIndexFn>(m_vptr[0x80 / 4])(this, 0);
     if (currentLod != shadowLod)
     {
         int lod = lodCount - 1;
         if (lod >= shadowLod)
             lod = shadowLod;
-        typedef void (__fastcall* SetLodFn)(void*, void*, int);
-        reinterpret_cast<SetLodFn>(m_vptr[0x78 / sizeof(void*)])(this, 0, lod);
+        smCall<void>(m_vptr, 0x78, this, lod);
     }
     // setLod rewrites +0x30C; every read below is of the lod now selected (the shipped body
     // reloads the word at each use).
@@ -2932,14 +2919,13 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
             const unsigned int materialCount = static_cast<unsigned int>(getMaterialCount());
             int  currentPass  = -1;
             bool streamsBound = false;
+            const vc71::vector_layout* const mats = reinterpret_cast<const vc71::vector_layout*>(m_dword310);
             for (unsigned int i = 0; i < materialCount; ++i)
             {
-                unsigned char* const material =
-                    *reinterpret_cast<unsigned char**>(m_dword310 + 4) + 516u * i;
-                const ShaderMaterial* const shaderMaterial =
-                    *reinterpret_cast<const ShaderMaterial* const*>(material + 0x28);
-                const unsigned int alphaMode =
-                    *reinterpret_cast<const unsigned int*>(material + 0x17C);
+                StaticMeshMaterial* const mat =
+                    reinterpret_cast<StaticMeshMaterial*>(mats->first) + i;
+                const ShaderMaterial* const shaderMaterial = mat->m_shaderMaterial;
+                const unsigned int alphaMode = mat->m_alphaMode;
                 int pass;
                 bool skipPassSwitch = false;
                 if (!fromOwnCaster && alphaMode == 2u)
@@ -2977,7 +2963,7 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
                     dx9rend::effectBeginPass(effect, static_cast<unsigned int>(pass));
                 }
 
-                StaticMeshMaterial* const typed = reinterpret_cast<StaticMeshMaterial*>(material);
+                StaticMeshMaterial* const typed = mat;
                 dx9rend::rendererDrawIndexedPrimitive(
                     static_cast<unsigned int>(typed->getPrimitiveCount()),     // +0x10
                     static_cast<unsigned int>(typed->getDword1F0()),           // +0x14
@@ -2992,7 +2978,7 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
 
     if (drawLastLodMaterial)
     {
-        const int lastLod = reinterpret_cast<GetIndexFn>(m_vptr[0x80 / sizeof(void*)])(this, 0) - 1;
+        const int lastLod = reinterpret_cast<GetIndexFn>(m_vptr[0x80 / 4])(this, 0) - 1;
         const StaticMeshGeom& geom =
             reinterpret_cast<const StaticMeshGeom*>(t->m_geoms.first)[m_dword314];
         const StaticMeshLod* const lastRecord =
@@ -3014,8 +3000,7 @@ void StaticMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsigne
 
     if (currentLod != shadowLod)
     {
-        typedef void (__fastcall* SetLodFn)(void*, void*, int);
-        reinterpret_cast<SetLodFn>(m_vptr[0x78 / sizeof(void*)])(this, 0, -1);
+        smCall<void>(m_vptr, 0x78, this, -1);
     }
 }
 

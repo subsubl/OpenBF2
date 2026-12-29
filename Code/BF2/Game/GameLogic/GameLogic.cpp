@@ -1241,7 +1241,7 @@ void GameLogic::setFogStartEndAndBase(const Vec4& value)
     {
         typedef void (__fastcall* SetStateVec4Fn)(void* self, void* edx, const Vec4* value);
         void** const vtbl = *reinterpret_cast<void***>(framework);
-        reinterpret_cast<SetStateVec4Fn>(vtbl[0x24 / sizeof(void*)])(framework, 0, &value);
+        reinterpret_cast<SetStateVec4Fn>(vtbl[0x24 / 4])(framework, 0, &value);
     }
 }
 

@@ -40,7 +40,7 @@ struct GeometryInstanceData
         reinterpret_cast<Function>(m_vptr[61])(this, value);
 #else
         typedef void (*Function)(void*, float);
-        reinterpret_cast<Function>(m_vptr[62])(this, value);
+        reinterpret_cast<Function>(m_vptr[61])(this, value);
 #endif
     }
 };

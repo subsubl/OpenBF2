@@ -685,7 +685,7 @@ void Terrain::drawMain()
                     break;
                 previous = patch;
                 if (patch->gatherShadowRanges(&m_indexBufferBits, &cursor))
-                    vc71::vectorPushBackIn(m_shadowPatches, 4u, &patch);
+                    vc71::vectorPushBackIn(m_shadowPatches, sizeof(void*), &patch);
             }
             ++it;
         }
@@ -1024,7 +1024,7 @@ void Terrain::drawWaterRa(float seaLevel)
         box.cornerLength = 0.0f; box.radius = 0.0f; box.dirty = 1;
         box.extent.x = 0.0f; box.extent.y = 0.0f; box.extent.z = 0.0f;
         box.centre.x = 0.0f; box.centre.y = 0.0f; box.centre.z = 0.0f;
-        *reinterpret_cast<dx9rend::Ra::RaShader**>(static_cast<unsigned char*>(m_materialParameters) + 332) =
+        dx9rend::Ra::raMaterialWaterShader(m_materialParameters) =
             pickWaterTechnique(&box.min.x, camera);
         patch->drawWater(it, list, m_materialParameters, m_objectParameters);   // sub_1018D800, advances `it`
     }
@@ -1089,8 +1089,7 @@ void Terrain::drawWaterGrid(float seaLevel)
             const bool sphereOk = (kWaterCellTests & 1) == 0 || frustum->inside(box.centre, box.radius);
             if (sphereOk && ((kWaterCellTests & 2) == 0 || terrainFrustumIntersectsBox(frustum, &box.min.x)))
             {
-                dx9rend::Ra::RaShader*& technique = *reinterpret_cast<dx9rend::Ra::RaShader**>(
-                    static_cast<unsigned char*>(m_materialParameters) + 332);
+                dx9rend::Ra::RaShader*& technique = dx9rend::Ra::raMaterialWaterShader(m_materialParameters);
                 technique = pickWaterTechnique(&box.min.x, camera);
                 const int c = m_patchCount / 2 + static_cast<int>(invW * x0);
                 const int r = m_patchCount / 2 + static_cast<int>(invD * z0);
@@ -1141,9 +1140,9 @@ void Terrain::drawWaterCell(float x0, float z0, float x1, float z1, void* lightm
         {
             vc71::vector_layout elements = { 0, 0, 0, 0 };
             const Ra::RaVertexElementDesc* desc;
-            desc = &Ra::g_desc_1023EF04; vc71::vectorPushBackIn(elements, 4u, &desc);   // Position
-            desc = &Ra::g_desc_1023ED4C; vc71::vectorPushBackIn(elements, 4u, &desc);   // TBase2D
-            desc = &Ra::g_desc_1023EF2C; vc71::vectorPushBackIn(elements, 4u, &desc);   // TLightMap2D
+            desc = &Ra::g_desc_1023EF04; vc71::vectorPushBackIn(elements, sizeof(void*), &desc);   // Position
+            desc = &Ra::g_desc_1023ED4C; vc71::vectorPushBackIn(elements, sizeof(void*), &desc);   // TBase2D
+            desc = &Ra::g_desc_1023EF2C; vc71::vectorPushBackIn(elements, sizeof(void*), &desc);   // TLightMap2D
             void* const storage = ::renddx9abi::engineAlloc(sizeof(Ra::RaStreamDataEditable));
             Ra::RaStreamDataEditable* const grid = storage
                 ? new (storage) Ra::RaStreamDataEditable(4225u, 24576u, 28u, elements, Ra::raRendererDevice())
@@ -1257,7 +1256,7 @@ void Terrain::drawWaterCell(float x0, float z0, float x1, float z1, void* lightm
             slot = 0;
         }
     }
-    entry->shader = *reinterpret_cast<Ra::RaShader**>(static_cast<unsigned char*>(m_materialParameters) + 332);
+    entry->shader = Ra::raMaterialWaterShader(m_materialParameters);
     if (world::LightSource* const sky = g_LightManager->getSkyLight())    // +0x28
     {
         float* const record = static_cast<float*>(entry->lightArray.lights.value);

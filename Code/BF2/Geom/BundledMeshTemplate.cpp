@@ -108,11 +108,9 @@ const char* const kBits[]={"nothing","hasuvanimation","hasnormalmap","hasgimap",
     "hasenvmap","hascockpit","usehemimap","hasshadow","hascolormapgloss",
     "hasstaticgloss","hasdot3alphatest","pointlight","hasshadowocclusion",
     "hashemiocclusion",0};
-template<class T> T& materialField(BundledMeshMaterial* m,unsigned int offset)
-{ return *reinterpret_cast<T*>(reinterpret_cast<char*>(m)+offset); }
-void assignTexture(BundledMeshMaterial* m,unsigned int offset,dx9rend::EngineTexture* texture)
+void assignTextureSlot(void*& rawSlot, dx9rend::EngineTexture* texture)
 {
-    dx9rend::EngineTexture*& slot=materialField<dx9rend::EngineTexture*>(m,offset);
+    dx9rend::EngineTexture*& slot = *reinterpret_cast<dx9rend::EngineTexture**>(&rawSlot);
     if(slot!=texture) { dx9rend::textureReleaseRef(slot); slot=texture; if(texture) dx9rend::textureAddRef(texture); }
 }
 }
@@ -184,7 +182,7 @@ void* BundledMeshTemplate::createInstance()
     void* storage=::renddx9abi::engineAlloc(0x2F8 * 2);
 #endif
     void* instance=storage?bundledMeshConstruct(storage,this):0;
-    if(m_loaded || (m_instances.insert(reinterpret_cast<unsigned int>(instance)),m_loaded)
+    if(m_loaded || (m_instances.insert(reinterpret_cast<std::uintptr_t>(instance)),m_loaded)
        || dx9rend::resourceManagerIsReady() || load())
     { ++m_liveInstanceCount; m_keepData=1; return instance; }
     vc71::setEraseValue(m_instances,instance);
@@ -443,7 +441,7 @@ void BundledMeshTemplate::buildVertexBuffers()
         UINT n=16;
         D3DVERTEXELEMENT9* elements=static_cast<D3DVERTEXELEMENT9*>(renddx9abi::engineAlloc(128));
         std::memset(elements,0,128);
-        (*reinterpret_cast<IDirect3DVertexDeclaration9**>(static_cast<char*>(m_vertexDeclaration)+8))->GetDeclaration(elements,&n);
+        ::dice::hfe::dx9rend::vertexDeclarationD3d(m_vertexDeclaration)->GetDeclaration(elements,&n);
         const unsigned char normalType=(*reinterpret_cast<unsigned int*>(static_cast<char*>(dx9rend::g_deviceCaps)+0xEC)&0x80)?14:4;
         unsigned int removed=0;
         for(unsigned int i=0;i<n&&elements[i].Stream!=255;++i)
@@ -563,7 +561,7 @@ void BundledMeshTemplate::readMaterials(renddx9abi::HostNonlinearStream* stream)
     const unsigned int geoms=count<int>(m_lodCounts); resize(m_materials,geoms,emptyVector());
     D3DVERTEXELEMENT9* elements=static_cast<D3DVERTEXELEMENT9*>(renddx9abi::engineAlloc(128));
     std::memset(elements,0,128); UINT n=16;
-    (*reinterpret_cast<IDirect3DVertexDeclaration9**>(static_cast<char*>(m_vertexDeclaration)+8))->GetDeclaration(elements,&n);
+    ::dice::hfe::dx9rend::vertexDeclarationD3d(m_vertexDeclaration)->GetDeclaration(elements,&n);
     bool hasUv1=false,hasTangent=false;
     for(unsigned int i=0;i<n;++i)
     {
@@ -628,25 +626,27 @@ void BundledMeshTemplate::finalizeMaterials()
             for(unsigned int i=0;i<count<BundledMeshMaterial*>(v);++i)
             {
                 BundledMeshMaterial* m=data<BundledMeshMaterial*>(v)[i];
-                m->m_vertexBuffer=*reinterpret_cast<void**>(static_cast<char*>(m_vertexBuffer)+8);
-                m->m_indexBuffer=*reinterpret_cast<void**>(static_cast<char*>(m_indexBuffer)+8);
-                m->m_vertexStride=*reinterpret_cast<unsigned int*>(static_cast<char*>(m_vertexBuffer)+40);
+                m->m_vertexBuffer=dx9rend::vertexBufferD3d(m_vertexBuffer);
+                m->m_indexBuffer=dx9rend::indexBufferD3d(m_indexBuffer);
+                m->m_vertexStride=dx9rend::vertexBufferStride(m_vertexBuffer);
                 m->m_primitiveType=m_primitiveType;
-                if(m->m_kind==2) { materialField<unsigned char>(m,0x2C)=1; materialField<int>(m,0xB4)=m->m_state->m_alphaTest?15:127; }
+                if(m->m_kind==2) { dx9rend::Ra::raMaterialAlphaTest(m->m_parameters)=1; dx9rend::Ra::raMaterialAlphaTestRef(m->m_parameters)=m->m_state->m_alphaTest?15:127; }
                 if(m->m_kind==1)
-                { materialField<unsigned char>(m,0x2C)=1; materialField<int>(m,0xB4)=0; materialField<unsigned char>(m,0x1C)=1; materialField<int>(m,0xAC)=1; materialField<unsigned char>(m,0x24)=0; }
+                { dx9rend::Ra::raMaterialAlphaTest(m->m_parameters)=1; dx9rend::Ra::raMaterialAlphaTestRef(m->m_parameters)=0; dx9rend::Ra::raMaterialAlphaBlendEnable(m->m_parameters)=1; dx9rend::Ra::raMaterialCullMode(m->m_parameters)=1; dx9rend::Ra::raMaterialDepthWrite(m->m_parameters)=0; }
                 vc71::vector_layout& textures=m->m_state->m_textures;
-                assignTexture(m,0xCC,data<dx9rend::EngineTexture*>(textures)[0]);
-                if(m->m_state->m_normalMap) assignTexture(m,0xEC,data<dx9rend::EngineTexture*>(textures)[1]);
-                if(m->m_state->m_extraMap) assignTexture(m,0xFC,data<dx9rend::EngineTexture*>(textures)[count<dx9rend::EngineTexture*>(textures)-1]);
-                materialField<float>(m,0x138)=m_decompressScale.x; materialField<float>(m,0x13C)=m_decompressScale.y;
-                materialField<float>(m,0x140)=m_decompressScale.z; materialField<float>(m,0x14C)=m_uvDecompress;
+                assignTextureSlot(dx9rend::Ra::raMaterialDiffuseMap(m->m_parameters),data<dx9rend::EngineTexture*>(textures)[0]);
+                if(m->m_state->m_normalMap) assignTextureSlot(dx9rend::Ra::raMaterialNormalMap(m->m_parameters),data<dx9rend::EngineTexture*>(textures)[1]);
+                if(m->m_state->m_extraMap) assignTextureSlot(dx9rend::Ra::raMaterialGiMap(m->m_parameters),data<dx9rend::EngineTexture*>(textures)[count<dx9rend::EngineTexture*>(textures)-1]);
+                float* posUnpack=dx9rend::Ra::raMaterialPosUnpack(m->m_parameters);
+                posUnpack[0]=m_decompressScale.x; posUnpack[1]=m_decompressScale.y; posUnpack[2]=m_decompressScale.z;
+                dx9rend::Ra::raMaterialTexUnpack(m->m_parameters)=m_uvDecompress;
+                float* normalUnpack=dx9rend::Ra::raMaterialNormalUnpack(m->m_parameters);
                 if(getCompressVertexData())
                 {
-                    if(slot_0x84()) { materialField<float>(m,0x154)=dx9rend::g_materialCapC; materialField<float>(m,0x158)=dx9rend::g_materialCapD; }
-                    else { materialField<float>(m,0x154)=dx9rend::g_materialCapScale; materialField<float>(m,0x158)=dx9rend::g_materialCapBias; }
+                    if(slot_0x84()) { normalUnpack[0]=dx9rend::g_materialCapC; normalUnpack[1]=dx9rend::g_materialCapD; }
+                    else { normalUnpack[0]=dx9rend::g_materialCapScale; normalUnpack[1]=dx9rend::g_materialCapBias; }
                 }
-                else { materialField<float>(m,0x154)=1; materialField<float>(m,0x158)=0; }
+                else { normalUnpack[0]=1; normalUnpack[1]=0; }
             }
         }
 }

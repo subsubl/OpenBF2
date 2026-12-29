@@ -236,11 +236,15 @@ public:
     int                 m_refCount;             // +0x034  ctor 1
 
     // +0x038 .. +0x25B - raObjectParametersConstruct. See the header note.
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char       m_objectParameters[0x224];
+#else
+    alignas(8) unsigned char m_objectParameters[0x224 * 2];
+#endif
 
     float               m_float25C;             // +0x25C  ctor 1.0f
     vc71::map_layout    m_map260;               // +0x260  the lightmap cache; 0x28 nodes
-    unsigned int        m_dword26C;             // +0x26C  ctor 0
+    std::uintptr_t      m_dword26C;             // +0x26C  ctor 0
     float               m_float270;             // +0x270  ctor 1.0f
     float               m_float274;             // +0x274  ctor 1.0f
     unsigned int        m_dword278;             // +0x278  ctor 0

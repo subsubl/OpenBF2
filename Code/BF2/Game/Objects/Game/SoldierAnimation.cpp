@@ -76,12 +76,15 @@ void geometryHandleMessage(void* geometry, TemplateMessage message, void* payloa
 // Explicit PE/ELF slot constants account for their differing destructor layouts.
 #if defined(_MSC_VER) && defined(_M_IX86)
 #define BF2_SOLDIER_GEOM_CALL __thiscall
+#else
+#define BF2_SOLDIER_GEOM_CALL
+#endif
+#if defined(_MSC_VER) || !defined(BF2_DEDICATED_SERVER)
 const unsigned int kGeometrySetFovSlot            = 0x10;
 const unsigned int kGeometrySetGeomIndexSlot      = 0x6C;
 const unsigned int kGeometrySetBoneTransformsSlot = 0x54;
 const unsigned int kGeometryGatherUsedBonesSlot   = 0x58;
 #else
-#define BF2_SOLDIER_GEOM_CALL
 const unsigned int kGeometrySetFovSlot            = 0x10;
 const unsigned int kGeometrySetGeomIndexSlot      = 0x70;
 const unsigned int kGeometrySetBoneTransformsSlot = 0x58;
@@ -90,7 +93,7 @@ const unsigned int kGeometryGatherUsedBonesSlot   = 0x5C;
 
 template<class F> F geometrySlot(void* geometry, unsigned int offset)
 {
-    return reinterpret_cast<F>((*static_cast<void***>(geometry))[offset / sizeof(void*)]);
+    return reinterpret_cast<F>((*static_cast<void***>(geometry))[offset / 4]);
 }
 
 void geometrySetFov(void* geometry, float fov)

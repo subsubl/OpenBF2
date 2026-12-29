@@ -983,6 +983,7 @@ bool MetaFx::generate()
     if (compiler)
         ::renddx9abi::d3dxSlot<FxReleaseFn>(compiler, 0x08)(compiler);
 
+    return true;
 }
 
 

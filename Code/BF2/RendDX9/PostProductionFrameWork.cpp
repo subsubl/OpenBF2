@@ -253,14 +253,20 @@ int __fastcall el_handleEvent(void* self, void*, int a2, int a3, int a4, int a5)
     return result;
 }
 
-int  __fastcall el_addRef (void* self, void*) { return ++U(self, 12); }
-int  __fastcall el_getRc  (void* self, void*) { return   U(self, 12); }
+#if defined(_M_IX86) || defined(__i386__)
+static const unsigned int kOwnerRefCountOffset = 12u;
+#else
+static const unsigned int kOwnerRefCountOffset = 24u;
+#endif
+
+int  __fastcall el_addRef (void* self, void*) { return ++U(self, kOwnerRefCountOffset); }
+int  __fastcall el_getRc  (void* self, void*) { return   U(self, kOwnerRefCountOffset); }
 
 // decrement; at zero invoke the PostProductionFrameWork subobject's deleting dtor
 // (owner+8 vtable slot 0), i.e. `(*(*(this+8)))(this+8, 1)`.
 int __fastcall el_release(void* self, void*)
 {
-    int v = --U(self, 12);
+    int v = --U(self, kOwnerRefCountOffset);
     if (!v)
     {
         void* sub = static_cast<char*>(self) + 8;
@@ -316,12 +322,21 @@ void* postProductionFrameWorkOwnerCtor(void* mem)
     // finals, which is the identical resulting state.
     memset(mem, 0, 548);
 
+#if defined(_M_IX86) || defined(__i386__)
     // The three interface vtables (owner+0 / +4 / +8).
     U(mem,  0) = ::renddx9abi::addr(kOwnerVtable);
     U(mem,  4) = ::renddx9abi::addr(kDeviceLostVtable);
     U(mem,  8) = ::renddx9abi::addr(kPostProdVtable);
+#else
+    // On x64 pointers are 8 bytes: keep owner+0 (kOwnerVtable) and owner+8 (kPostProdVtable,
+    // matching g_PostProductionFrameWork = owner + 8), placing kDeviceLostVtable at +16 and
+    // refcount at +24 (well before the +40 float fields).
+    *reinterpret_cast<const void* const**>(static_cast<char*>(mem) + 0)  = kOwnerVtable;
+    *reinterpret_cast<const void* const**>(static_cast<char*>(mem) + 8)  = kPostProdVtable;
+    *reinterpret_cast<const void* const**>(static_cast<char*>(mem) + 16) = kDeviceLostVtable;
+#endif
 
-    U(mem, 12) = 1u;                      // this+3  refcount
+    U(mem, kOwnerRefCountOffset) = 1u;    // refcount
 
     // this+10..16 (byte 40..64): the ctor sets these twice; the final values are written here.
     U(mem, 40) = 1065353216u;             // 1.0f

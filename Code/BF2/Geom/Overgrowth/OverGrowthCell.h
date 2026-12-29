@@ -26,7 +26,11 @@ public:
     virtual unsigned int getIndexCapacity() const;                    // +0x3C
     virtual void createBuffers();                                     // +0x40  10048C70 [FRONTIER]
 
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char m_objectParameters[0x224];                          // +0x1A4 sub_100458E0
+#else
+    alignas(8) unsigned char m_objectParameters[0x224 * 2];
+#endif
 };
 
 #if defined(_M_IX86)
@@ -51,7 +55,11 @@ struct OverGrowthCell
     virtual unsigned int getIndexCapacity();                          // +0x18
     virtual void  clearFarList();                                     // +0x1C
 
+#if defined(_M_IX86) || defined(__i386__)
     alignas(4) unsigned char m_storage[0x2A8];
+#else
+    alignas(8) unsigned char m_storage[0x2A8 * 2];
+#endif
 };
 
 #if defined(_M_IX86)

@@ -343,11 +343,24 @@ public:
 private:
     // [UNRESOLVED] Names for the unrecovered members; constructor writes only observed fields.
     // The string at +0x88 is explicitly constructed/destroyed in its original order.
+#if defined(_M_IX86) || defined(__i386__)
     alignas(4) unsigned char m_storage[0x150];
+#else
+    alignas(8) unsigned char m_storage[0x150 * 2];
+#endif
 };
 #if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(OverGrowth) == 0x154, "OverGrowth PE image-owned layout");
 #endif
+
+inline unsigned int ogScaledOffset(unsigned int offset)
+{
+#if defined(_M_IX86) || defined(__i386__)
+    return offset;
+#else
+    return offset * 2u;
+#endif
+}
 
 OverGrowth* createOverGrowth();
 } } }

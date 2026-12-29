@@ -575,7 +575,7 @@ void raPushName(vc71::vector_layout& v, const vc71::string& name)
 void raPushDescriptor(vc71::vector_layout& v, const RaVertexElementDesc* desc)
 {
     const void* value = desc;
-    raRegistryPush(v, &value, 4, &raCopyPointer);
+    raRegistryPush(v, &value, sizeof(void*), &raCopyPointer);
 }
 
 
@@ -1161,11 +1161,11 @@ RaShader::RaShader(const vc71::string& shaderName, void* renderQueue)
 
     // Allocate the 24-byte technique-map sentinel, with color/nil bytes at +0x14/+0x15.
     {
-        unsigned char* const raw = static_cast<unsigned char*>(::renddx9abi::engineAlloc(0x18));
+        unsigned char* const raw = static_cast<unsigned char*>(::renddx9abi::engineAlloc(sizeof(RaTechniqueNode)));
         RaTechniqueNode* node = 0;
         if (raw)
         {
-            for (unsigned int i = 0; i < 0x18; ++i)
+            for (size_t i = 0; i < sizeof(RaTechniqueNode); ++i)
                 raw[i] = 0;
             node = reinterpret_cast<RaTechniqueNode*>(raw);
             node->color = 1;                     // _Color = black
@@ -1279,8 +1279,8 @@ void*& raTechniqueMapAt(RaTechniqueMap& map, unsigned int key)
         return parent->value;
 
     // sub_1004D460 - _Insert({key, 0}) under the lower bound; the node is sub_1004CAF0's 0x18 bytes.
-    unsigned char* const raw = static_cast<unsigned char*>(::renddx9abi::engineAlloc(0x18));
-    for (unsigned int i = 0; i < 0x18; ++i)
+    unsigned char* const raw = static_cast<unsigned char*>(::renddx9abi::engineAlloc(sizeof(RaTechniqueNode)));
+    for (size_t i = 0; i < sizeof(RaTechniqueNode); ++i)
         raw[i] = 0;
     RaTechniqueNode* const node = reinterpret_cast<RaTechniqueNode*>(raw);
     node->key   = key;

@@ -72,7 +72,7 @@ BundledMeshMapNode* bundledMeshMapFind(const vc71::map_layout& map, unsigned int
     }
     return best == head || key < best->key ? head : best;
 }
-unsigned int& bundledMeshMapAt(vc71::map_layout& map, unsigned int key)
+std::uintptr_t& bundledMeshMapAt(vc71::map_layout& map, unsigned int key)
 {
     BundledMeshMapNode* const head = reinterpret_cast<BundledMeshMapNode*>(map.head);
     BundledMeshMapNode* found = bundledMeshMapFind(map, key);
@@ -205,7 +205,7 @@ bool BundledMeshMaterial::applyStreams(void* shaderState)
             Ra::raStreamRequirementsDestroy(required);
             return false;
         }
-        bundledMeshMapAt(m_declarations, key) = reinterpret_cast<unsigned int>(
+        bundledMeshMapAt(m_declarations, key) = reinterpret_cast<std::uintptr_t>(
             Ra::raVertexDeclarationCached(Ra::raDeclarationBuilderFinish(builder), Ra::raRendererDevice()));
         node = bundledMeshMapFind(m_declarations, key);
         Ra::raDeclarationBuilderDestroy(builder);

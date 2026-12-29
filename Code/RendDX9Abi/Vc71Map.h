@@ -10,6 +10,7 @@
 #include "BfMemory.h"
 #include "Vc71String.h"
 
+#include <cstdint>
 #include <string.h>
 #include <new>
 
@@ -209,13 +210,13 @@ static_assert(sizeof(map_layout) == 12, "the host's std::map is 12 bytes on VC7.
 
 struct set_node
 {
-    set_node*     left;     // +0
-    set_node*     parent;   // +4
-    set_node*     right;    // +8
-    unsigned int  key;      // +12
-    unsigned char color;    // +16
-    unsigned char isNil;    // +17
-    unsigned char pad[2];   // +18
+    set_node*      left;     // +0
+    set_node*      parent;   // +4
+    set_node*      right;    // +8
+    std::uintptr_t key;      // +12
+    unsigned char  color;    // +16
+    unsigned char  isNil;    // +17
+    unsigned char  pad[2];   // +18
 };
 
 #if defined(_M_IX86) || defined(__i386__)
@@ -256,7 +257,7 @@ struct set_layout
 
     // find(), transcribed from sub_100048C0: descend, then the classic lower_bound check that
     // turns a not-less-than result into end().
-    set_node* find(unsigned int key) const
+    set_node* find(std::uintptr_t key) const
     {
         if (!head)
             return 0;
@@ -292,7 +293,7 @@ struct set_layout
 
     // [CHOSEN, not recovered] unbalanced set insertion with duplicate rejection.
     // Maintains root/extreme links and nil flags. [RETIRE-WHEN: RW-74] Replace with observed red-black balancing.
-    bool insert(unsigned int key)
+    bool insert(std::uintptr_t key)
     {
         if (!head)
             return false;
@@ -475,7 +476,7 @@ struct set_layout
     }
 
 private:
-    set_node* newNode(unsigned int key)
+    set_node* newNode(std::uintptr_t key)
     {
         set_node* n = static_cast<set_node*>(::renddx9abi::engineAlloc(sizeof(set_node)));
         if (!n)
@@ -631,7 +632,7 @@ struct map_node_u32
     map_node_u32* parent;      // +0x04
     map_node_u32* right;       // +0x08
     unsigned int  key;         // +0x0C
-    unsigned char value[20];   // +0x10
+    alignas(void*) unsigned char value[sizeof(void*) + 16];   // +0x10
     unsigned char color;       // +0x24  1 == black
     unsigned char isNil;       // +0x25
     unsigned char pad[2];      // +0x26
@@ -772,7 +773,7 @@ inline void setEraseValue(set_layout& s, void* value)
     if (!head)
         return;
 
-    const unsigned int key = reinterpret_cast<unsigned int>(value);
+    const std::uintptr_t key = reinterpret_cast<std::uintptr_t>(value);
 
     set_node* node = head->parent;
     while (node && !node->isNil && node->key != key)

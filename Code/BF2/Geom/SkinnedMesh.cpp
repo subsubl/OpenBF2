@@ -83,19 +83,19 @@ namespace {
 // The parallel companion table contains vectors of 16-byte records.
 const vc71::vector_layout* geomRecord(const SkinnedMeshTemplate* t, unsigned int geom)
 {
-    return reinterpret_cast<const vc71::vector_layout*>(t->m_vector0DC.first + 32 * geom);
+    return &reinterpret_cast<const SkinnedMeshGeomRecord*>(t->m_vector0DC.first)[geom].lods;
 }
 
 const vc71::vector_layout* companionRecord(const SkinnedMeshTemplate* t, unsigned int geom)
 {
-    return reinterpret_cast<const vc71::vector_layout*>(t->m_vector0CC.first + 16 * geom);
+    return reinterpret_cast<const vc71::vector_layout*>(t->m_vector0CC.first) + geom;
 }
 
 enum
 {
-    kLodRecordStride       = 132,   // the records inside a geom's nested vector
-    kCompanionStride       =  16,   // the records inside the companion's nested vector
-    kMaterialStride        = 456,   // what +0x58 counts out of m_lodMaterials
+    kLodRecordStride       = sizeof(SkinnedMeshLodRecord),
+    kCompanionStride       = sizeof(vc71::vector_layout),
+    kMaterialStride        = sizeof(SkinnedMeshMaterialRecord),
     kPartRecordStride      =  68,   // the records +0x58 gathers ids from
     kLodBoundsOffset       =  28,   // MeshBounds inside the 132-byte lod record: the radius
     kLodBoundsDirtyOffset  =  32,   // and its "needs finalising" byte
@@ -1149,7 +1149,7 @@ int SkinnedMesh::getGeomIndex() const
 int SkinnedMesh::getGeomCount() const
 {
     if (m_template->m_loaded && m_template->m_vector0DC.first)
-        return static_cast<int>((m_template->m_vector0DC.last - m_template->m_vector0DC.first) / 32);
+        return static_cast<int>((m_template->m_vector0DC.last - m_template->m_vector0DC.first) / sizeof(SkinnedMeshGeomRecord));
     return 0;
 }
 

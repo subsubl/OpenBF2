@@ -49,20 +49,24 @@ template<class T> T& field(void* object, unsigned int offset)
 { return *reinterpret_cast<T*>(static_cast<unsigned char*>(object) + offset); }
 template<class T> const T& field(const void* object, unsigned int offset)
 { return *reinterpret_cast<const T*>(static_cast<const unsigned char*>(object) + offset); }
+template<class T> T& field(OverGrowth* object, unsigned int offset)
+{ return *reinterpret_cast<T*>(reinterpret_cast<unsigned char*>(object) + ogScaledOffset(offset)); }
+template<class T> const T& field(const OverGrowth* object, unsigned int offset)
+{ return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(object) + ogScaledOffset(offset)); }
 
 // The two owner tables and the two "active" cursors the console drives.
 //   +0x3C  VC7.1 vector<OverGrowthMaterial>   (first +0x40, last +0x44, end +0x48)
 //   +0x4C  VC7.1 vector of 0xA0 geometry records (first +0x50, last +0x54, end +0x58)
 //   +0xE8  OverGrowthMaterial*  the active material   (setActiveMaterial; addMaterial nulls it)
 //   +0xEC  OverGrowthType*      the active type        (setActiveType; OvergrowthType.* act on it)
-OverGrowthVector<OverGrowthMaterial>& materialTable(void* self)
+OverGrowthVector<OverGrowthMaterial>& materialTable(OverGrowth* self)
 { return field<OverGrowthVector<OverGrowthMaterial> >(self, 0x3C); }
-const OverGrowthVector<OverGrowthMaterial>& materialTable(const void* self)
+const OverGrowthVector<OverGrowthMaterial>& materialTable(const OverGrowth* self)
 { return field<OverGrowthVector<OverGrowthMaterial> >(self, 0x3C); }
-OverGrowthMaterial*& activeMaterial(void* self) { return field<OverGrowthMaterial*>(self, 0xE8); }
-OverGrowthMaterial* activeMaterial(const void* self) { return field<OverGrowthMaterial*>(self, 0xE8); }
-OverGrowthType*& activeType(void* self) { return field<OverGrowthType*>(self, 0xEC); }
-OverGrowthType* activeType(const void* self) { return field<OverGrowthType*>(self, 0xEC); }
+OverGrowthMaterial*& activeMaterial(OverGrowth* self) { return field<OverGrowthMaterial*>(self, 0xE8); }
+OverGrowthMaterial* activeMaterial(const OverGrowth* self) { return field<OverGrowthMaterial*>(self, 0xE8); }
+OverGrowthType*& activeType(OverGrowth* self) { return field<OverGrowthType*>(self, 0xEC); }
+OverGrowthType* activeType(const OverGrowth* self) { return field<OverGrowthType*>(self, 0xEC); }
 
 // std::operator==(const string&, const string&) from MSVCP71 - compare(): same length and the
 // same bytes (memcmp over the length).
@@ -110,7 +114,7 @@ vc71::string overGrowthFormatString(const char* format, ...)
 // Geometry instances retain the same virtual order across host ABI flavors.
 inline void* geometrySlot(void* geometry, unsigned int offset)
 {
-    return (*reinterpret_cast<void***>(geometry))[offset / sizeof(void*)];
+    return (*reinterpret_cast<void***>(geometry))[offset / 4];
 }
 void geometryAddRef(void* geometry)                                           // +0x00
 {
@@ -149,28 +153,29 @@ world::IObjectTemplate* objectTemplateByName(const vc71::string& name)
 void geometryRecordConstruct(void* record, const vc71::string& name)
 {
     ::new (&field<vc71::string>(record, 0x00)) vc71::string(name);
-    field<void*>(record, 0x1C) = 0;
-    field<void*>(record, 0x30) = 0;
-    field<void*>(record, 0x34) = 0;
-    field<void*>(record, 0x40) = 0;
-    field<void*>(record, 0x44) = 0;
-    field<void*>(record, 0x48) = 0;
-    field<float>(record, 0x4C) = 1.0f;
-    field<unsigned int>(record, 0x20) = 0;
-    field<unsigned int>(record, 0x24) = 0;
-    field<unsigned int>(record, 0x28) = 0;
-    field<unsigned int>(record, 0x2C) = 0;
+    field<void*>(record, ogScaledOffset(0x1C)) = 0;
+    field<void*>(record, ogScaledOffset(0x30)) = 0;
+    field<void*>(record, ogScaledOffset(0x34)) = 0;
+    field<void*>(record, ogScaledOffset(0x40)) = 0;
+    field<void*>(record, ogScaledOffset(0x44)) = 0;
+    field<void*>(record, ogScaledOffset(0x48)) = 0;
+    field<float>(record, ogScaledOffset(0x4C)) = 1.0f;
+    field<unsigned int>(record, ogScaledOffset(0x20)) = 0;
+    field<unsigned int>(record, ogScaledOffset(0x24)) = 0;
+    field<unsigned int>(record, ogScaledOffset(0x28)) = 0;
+    field<unsigned int>(record, ogScaledOffset(0x2C)) = 0;
 
     world::IObjectTemplate* const objectTemplate =
         objectTemplateByName(field<vc71::string>(record, 0x00));
-    field<world::IObjectTemplate*>(record, 0x30) = objectTemplate;
+    field<world::IObjectTemplate*>(record, ogScaledOffset(0x30)) = objectTemplate;
     if (objectTemplate)
         objectTemplate->preCache();                                             // IObjectTemplate +0x68
 
-    field<IGeometryTemplate*>(record, 0x34) = geometryTemplateManager()->getTemplate(
+    field<IGeometryTemplate*>(record, ogScaledOffset(0x34)) = geometryTemplateManager()->getTemplate(
         renddx9abi::toHostString(field<vc71::string>(record, 0x00)));           // +0x18
-    field<IGeometryTemplate*>(record, 0x34)->load();                            // +0x2C
-    field<void*>(record, 0x1C) = field<IGeometryTemplate*>(record, 0x34)->createInstance();   // +0x24
+    field<IGeometryTemplate*>(record, ogScaledOffset(0x34))->load();                            // +0x2C
+    field<void*>(record, ogScaledOffset(0x1C)) =
+        field<IGeometryTemplate*>(record, ogScaledOffset(0x34))->createInstance();   // +0x24
 }
 
 // sub_1015EC70 (230 B, read in full): the copy constructor. The initializer list copies the
@@ -179,23 +184,23 @@ void geometryRecordConstruct(void* record, const vc71::string& name)
 void geometryRecordCopy(void* record, const void* other)
 {
     ::new (&field<vc71::string>(record, 0x00)) vc71::string(field<vc71::string>(other, 0x00));
-    field<void*>(record, 0x1C) = field<void*>(other, 0x1C);
-    field<void*>(record, 0x30) = field<void*>(other, 0x30);
-    field<void*>(record, 0x34) = field<void*>(other, 0x34);
-    field<unsigned int>(record, 0x38) = field<unsigned int>(other, 0x38);
-    field<void*>(record, 0x40) = 0;
-    field<void*>(record, 0x44) = 0;
-    field<void*>(record, 0x48) = 0;
-    field<float>(record, 0x4C) = field<float>(other, 0x4C);
-    geometryAddRef(field<void*>(record, 0x1C));
-    field<unsigned int>(record, 0x20) = field<unsigned int>(other, 0x20);
-    field<unsigned int>(record, 0x24) = field<unsigned int>(other, 0x24);
-    field<unsigned int>(record, 0x28) = field<unsigned int>(other, 0x28);
-    field<unsigned int>(record, 0x2C) = field<unsigned int>(other, 0x2C);
+    field<void*>(record, ogScaledOffset(0x1C)) = field<void*>(other, ogScaledOffset(0x1C));
+    field<void*>(record, ogScaledOffset(0x30)) = field<void*>(other, ogScaledOffset(0x30));
+    field<void*>(record, ogScaledOffset(0x34)) = field<void*>(other, ogScaledOffset(0x34));
+    field<unsigned int>(record, ogScaledOffset(0x38)) = field<unsigned int>(other, ogScaledOffset(0x38));
+    field<void*>(record, ogScaledOffset(0x40)) = 0;
+    field<void*>(record, ogScaledOffset(0x44)) = 0;
+    field<void*>(record, ogScaledOffset(0x48)) = 0;
+    field<float>(record, ogScaledOffset(0x4C)) = field<float>(other, ogScaledOffset(0x4C));
+    geometryAddRef(field<void*>(record, ogScaledOffset(0x1C)));
+    field<unsigned int>(record, ogScaledOffset(0x20)) = field<unsigned int>(other, ogScaledOffset(0x20));
+    field<unsigned int>(record, ogScaledOffset(0x24)) = field<unsigned int>(other, ogScaledOffset(0x24));
+    field<unsigned int>(record, ogScaledOffset(0x28)) = field<unsigned int>(other, ogScaledOffset(0x28));
+    field<unsigned int>(record, ogScaledOffset(0x2C)) = field<unsigned int>(other, ogScaledOffset(0x2C));
 
-    const vc71::vector_layout& source = field<vc71::vector_layout>(other, 0x3C);
-    vc71::vectorRef<void*> target(&field<vc71::vector_layout>(record, 0x3C));
-    for (unsigned int i = 0; i < vc71::vectorSizeIn(source, 4); ++i)
+    const vc71::vector_layout& source = field<vc71::vector_layout>(other, ogScaledOffset(0x3C));
+    vc71::vectorRef<void*> target(&field<vc71::vector_layout>(record, ogScaledOffset(0x3C)));
+    for (unsigned int i = 0; i < vc71::vectorSizeIn(source, sizeof(void*)); ++i)
     {
         void* const entry = reinterpret_cast<void* const*>(source.first)[i];
         target.push_back(entry);                                                // 1009A340 when full
@@ -207,10 +212,10 @@ void geometryRecordCopy(void* record, const void* other)
 // vector entry (slot +0x08, unguarded), free and zero the vector, destroy the name.
 void geometryRecordDestroy(void* record)
 {
-    if (field<void*>(record, 0x1C))
-        geometryRelease(field<void*>(record, 0x1C));
-    vc71::vector_layout& entries = field<vc71::vector_layout>(record, 0x3C);
-    for (unsigned int i = 0; i < vc71::vectorSizeIn(entries, 4); ++i)
+    if (field<void*>(record, ogScaledOffset(0x1C)))
+        geometryRelease(field<void*>(record, ogScaledOffset(0x1C)));
+    vc71::vector_layout& entries = field<vc71::vector_layout>(record, ogScaledOffset(0x3C));
+    for (unsigned int i = 0; i < vc71::vectorSizeIn(entries, sizeof(void*)); ++i)
         geometryRelease(reinterpret_cast<void**>(entries.first)[i]);
     if (entries.first)
         ::renddx9abi::engineFree(entries.first);
@@ -225,7 +230,11 @@ void geometryRecordDestroy(void* record)
 // [CHOSEN] carrier so vc71::vectorRef can copy/destroy raw records with their own bodies.
 struct GeometryPair
 {
+#if defined(_M_IX86) || defined(__i386__)
     unsigned int words[0xA0 / 4];
+#else
+    std::uintptr_t words[(0xA0 * 2) / sizeof(std::uintptr_t)];
+#endif
 
     unsigned char*       bytes()       { return reinterpret_cast<unsigned char*>(words); }
     const unsigned char* bytes() const { return reinterpret_cast<const unsigned char*>(words); }
@@ -233,16 +242,16 @@ struct GeometryPair
     GeometryPair(const vc71::string& lodName, const vc71::string& name)
     {
         geometryRecordConstruct(bytes(), lodName);
-        geometryRecordConstruct(bytes() + 0x50, name);
+        geometryRecordConstruct(bytes() + ogScaledOffset(0x50), name);
     }
     GeometryPair(const GeometryPair& other)
     {
         geometryRecordCopy(bytes(), other.bytes());
-        geometryRecordCopy(bytes() + 0x50, other.bytes() + 0x50);
+        geometryRecordCopy(bytes() + ogScaledOffset(0x50), other.bytes() + ogScaledOffset(0x50));
     }
     ~GeometryPair()
     {
-        geometryRecordDestroy(bytes() + 0x50);
+        geometryRecordDestroy(bytes() + ogScaledOffset(0x50));
         geometryRecordDestroy(bytes());
     }
 
@@ -256,14 +265,14 @@ static_assert(sizeof(GeometryPair) == 0xA0, "10160BA0 divides by 0xA0");
 // sub_101607F0 (47 B, read in full): destroy [first, last) of the geometry vector.
 void destroyGeometryPairs(unsigned char* first, unsigned char* last)
 {
-    for (; first != last; first += 0xA0)
+    for (; first != last; first += sizeof(GeometryPair))
         reinterpret_cast<GeometryPair*>(first)->~GeometryPair();
 }
 
 // Base cleanup (1015F9B0 / the base destructor 1015FA50): the geometry table (101607F0 + free,
 // 1015F9E9..1015FA13) and then the material table (100D28B0 + free, each
 // element's destructor tidies its type vector and then its name), each vector's three pointers zeroed.
-void releaseTypeVectors(void* self)
+void releaseTypeVectors(OverGrowth* self)
 {
     vc71::vector_layout& geometries = field<vc71::vector_layout>(self, 0x4C);
     if (geometries.first)
@@ -279,7 +288,7 @@ void releaseTypeVectors(void* self)
 }
 
 // the two array frees are unconditional, then each field is cleared in order.
-void clearBase(void* self)
+void clearBase(OverGrowth* self)
 {
     ::renddx9abi::engineFree(field<void*>(self, 0x80));
     void* second = field<void*>(self, 0x84);
@@ -294,7 +303,7 @@ void clearBase(void* self)
 // sub_1015E5D0 (39 B) - the unpublished base class's setViewDistance (its own table 0x1021EBC0 holds
 // it at +0x0C); the derived +0x0C calls it directly. Store the distance, then the cell size:
 // distance / (grid / 2 - 1), the halving a signed `cdq; sub; sar 1` on the int at +0x10.
-void baseSetViewDistance(void* self, float distance)
+void baseSetViewDistance(OverGrowth* self, float distance)
 {
     field<float>(self, 0x24) = distance;
     field<float>(self, 0x14) = distance / static_cast<float>(field<int>(self, 0x10) / 2 - 1);
@@ -323,9 +332,9 @@ void deletePatchArray(unsigned char* patches)
 OverGrowth::OverGrowth()
 {
     // PE 1015F8F0, preserving untouched padding/fields rather than zeroing the whole object.
-    field<unsigned int>(this, 0x04) = 0;
-    field<unsigned int>(this, 0x08) = 0;
-    field<unsigned int>(this, 0x0C) = 0;
+    field<std::uintptr_t>(this, 0x04) = 0;
+    field<std::uintptr_t>(this, 0x08) = 0;
+    field<std::uintptr_t>(this, 0x0C) = 0;
     field<unsigned int>(this, 0x10) = 10;
     field<unsigned int>(this, 0x14) = 0;
     field<unsigned int>(this, 0x18) = 0x759DC150;
@@ -343,8 +352,8 @@ OverGrowth::OverGrowth()
         0x40, 0x44, 0x48, 0x50, 0x54, 0x58, 0x5C, 0x60,
         0x6C, 0x70, 0x74, 0x78, 0x7C, 0x80, 0x84
     };
-    for (unsigned int offset : zeroFields) field<unsigned int>(this, offset) = 0;
-    ::new (static_cast<unsigned char*>(static_cast<void*>(this)) + 0x88) vc71::string();
+    for (unsigned int offset : zeroFields) field<std::uintptr_t>(this, offset) = 0;
+    ::new (&field<vc71::string>(this, 0x88)) vc71::string();
     field<unsigned int>(this, 0x10) &= ~1u;
     field<unsigned char>(this, 0xA4) = 0;
     field<unsigned char>(this, 0xB0) = 0;
@@ -354,7 +363,7 @@ OverGrowth::OverGrowth()
     const unsigned int derivedZeroFields[] = {
         0xB8, 0xBC, 0xC0, 0xD0, 0xE0, 0xE4, 0xE8, 0xEC
     };
-    for (unsigned int offset : derivedZeroFields) field<unsigned int>(this, offset) = 0;
+    for (unsigned int offset : derivedZeroFields) field<std::uintptr_t>(this, offset) = 0;
     field<unsigned char>(this, 0xF0) = 0;
     field<unsigned char>(this, 0xF1) = 0;
     field<unsigned int>(this, 0xF8) = 0;
@@ -495,11 +504,11 @@ int OverGrowth::findOrAddGeometry(const vc71::string& name)
     if (name.size() == 0)                                                  // [name+0x14] == 0
         return -1;
     vc71::vector_layout& geometries = field<vc71::vector_layout>(this, 0x4C);
-    for (unsigned int i = 0; i < vc71::vectorSizeIn(geometries, 0xA0); ++i)
+    for (unsigned int i = 0; i < vc71::vectorSizeIn(geometries, sizeof(GeometryPair)); ++i)
     {
-        const unsigned char* const pair = reinterpret_cast<unsigned char*>(geometries.first) + i * 0xA0;
+        const unsigned char* const pair = reinterpret_cast<unsigned char*>(geometries.first) + i * sizeof(GeometryPair);
         if (sameString(field<vc71::string>(pair, 0x00), name) ||
-            sameString(field<vc71::string>(pair, 0x50), name))
+            sameString(field<vc71::string>(pair, ogScaledOffset(0x50)), name))
             return static_cast<int>(i);
     }
 
@@ -507,10 +516,10 @@ int OverGrowth::findOrAddGeometry(const vc71::string& name)
     const vc71::string lod = concat(name, "_lod");                        // var_3C
     const GeometryPair pair(lod, full);                                   // var_F8 / var_A8
     int index = -1;
-    if (field<void*>(pair.bytes(), 0x50 + 0x1C) && field<void*>(pair.bytes(), 0x1C))
+    if (field<void*>(pair.bytes(), ogScaledOffset(0x50 + 0x1C)) && field<void*>(pair.bytes(), ogScaledOffset(0x1C)))
     {
         vc71::vectorRef<GeometryPair>(&geometries).push_back(pair);
-        index = static_cast<int>(vc71::vectorSizeIn(geometries, 0xA0)) - 1;
+        index = static_cast<int>(vc71::vectorSizeIn(geometries, sizeof(GeometryPair))) - 1;
     }
     return index;
 }

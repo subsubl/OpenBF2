@@ -11,10 +11,62 @@
 #include "MeshTemplate.h"
 #include "../../RendDX9Abi/Vc71Vector.h"
 #include "../../RendDX9Abi/Vc71Map.h"
+#include "../../RendDX9Abi/Vc71String.h"
+#include <cstdint>
 
 namespace dice {
 namespace hfe {
 namespace geom {
+
+struct SkinnedMeshGeomRecord
+{
+    vc71::vector_layout lods;
+    vc71::vector_layout lodDistances;
+};
+
+struct SkinnedMeshLodRecord
+{
+    MeshBounds          bounds;
+    unsigned int        arrayCount;
+    vc71::vector_layout palettes[4];
+    unsigned char       hasHumanSkin;
+    unsigned char       pad[3];
+};
+
+struct SkinnedMeshMaterialRecord
+{
+    void* const*        vptr;
+    vc71::vector_layout textures;
+    unsigned int        dword14;
+    unsigned int        vertexStart;
+    unsigned int        indexStart;
+    unsigned int        primitiveCount;
+    unsigned int        vertexCount;
+    vc71::vector_layout elements;
+#if defined(_M_IX86) || defined(__i386__)
+    unsigned char       parameters[0x150];
+#else
+    alignas(8) unsigned char parameters[0x150 * 2];
+#endif
+    unsigned char       byte188;
+    unsigned char       byte189;
+    unsigned char       isAlpha;
+    unsigned char       byte18B;
+    unsigned char       byte18C;
+    unsigned char       pad18D[3];
+    unsigned int        dword190;
+    std::uintptr_t      dword194;
+    unsigned int        dword198;
+    std::uintptr_t      dword19C;
+    vc71::string        name;
+    vc71::map_layout    declarations;
+};
+
+#if defined(_M_IX86) || defined(__i386__)
+static_assert(sizeof(SkinnedMeshGeomRecord) == 32, "SkinnedMeshGeomRecord");
+static_assert(sizeof(SkinnedMeshLodRecord) == 132, "SkinnedMeshLodRecord");
+static_assert(sizeof(SkinnedMeshMaterialRecord) == 456, "SkinnedMeshMaterialRecord");
+#endif
 
 // sub_10112090 through the template's +0x100 set - erase one live instance. Published because
 // `SkinnedMesh::~SkinnedMesh` is what calls it; see the definition's note for why the shipped

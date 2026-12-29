@@ -64,6 +64,14 @@ template<class T> T& field(void* object, unsigned int offset)
 { return *reinterpret_cast<T*>(static_cast<unsigned char*>(object) + offset); }
 template<class T> const T& field(const void* object, unsigned int offset)
 { return *reinterpret_cast<const T*>(static_cast<const unsigned char*>(object) + offset); }
+template<class T> T& field(OverGrowth* object, unsigned int offset)
+{ return *reinterpret_cast<T*>(reinterpret_cast<unsigned char*>(object) + ogScaledOffset(offset)); }
+template<class T> const T& field(const OverGrowth* object, unsigned int offset)
+{ return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(object) + ogScaledOffset(offset)); }
+template<class T> T& field(OverGrowthCell* object, unsigned int offset)
+{ return *reinterpret_cast<T*>(reinterpret_cast<unsigned char*>(object) + ogScaledOffset(offset)); }
+template<class T> const T& field(const OverGrowthCell* object, unsigned int offset)
+{ return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(object) + ogScaledOffset(offset)); }
 
 // A raw __thiscall slot on one of RendDX9's OWN objects (geometry instances, the texture's shared
 // table, the ObjectDrawer's hand-built table) - the house `dispatch` from BundledMesh.cpp.
@@ -86,11 +94,11 @@ __declspec(noreturn) void unresolvedAt(const char* qualified)
     std::abort();
 }
 
-const unsigned int kCellBytes         = 0x2AC;  // sub_1005F320(0x2AC) at 0x100CD6DE
-const unsigned int kCellMeshBytes     = 0x3C8;  // sub_1005F320(0x3C8) at 0x100D0ECE / 0x100D0F2B
+const unsigned int kCellBytes         = sizeof(OverGrowthCell);
+const unsigned int kCellMeshBytes     = sizeof(OverGrowthCellMesh);
 const unsigned int kPatchBytes        = 0x98;
 const unsigned int kInstanceBytes     = 0x60;   // `imul 2AAAAAABh; sar edx, 4` = /0x60
-const unsigned int kGeometryTypeBytes = 0xA0;   // `lea eax,[eax+eax*4]; shl eax, 5`
+const unsigned int kGeometryTypeBytes = ogScaledOffset(0xA0);
 const unsigned int kMaterialBytes     = 0x30;   // `imul 2AAAAAABh; sar edx, 3` = /0x30
 const unsigned int kMaterialTypeBytes = 0x5C;   // `imul 0B21642C9h; add edx, ecx; sar edx, 6` = /0x5C
 
@@ -682,7 +690,8 @@ bool objectDrawerOccludes(MeshBounds& bounds)
 // addRef'd through its shared table's +0x08.
 void assignAtlasTexture(unsigned char* stream)
 {
-    dx9rend::EngineTexture* const atlas = field<dx9rend::EngineTexture*>(dx9rend::g_OverGrowth, 0x100);
+    dx9rend::EngineTexture* const atlas = field<dx9rend::EngineTexture*>(
+        static_cast<OverGrowth*>(dx9rend::g_OverGrowth), 0x100);
     dx9rend::EngineTexture* const old = field<dx9rend::EngineTexture*>(stream, 0xC8);
     if (old == atlas)
         return;
@@ -771,13 +780,13 @@ OverGrowthCell::OverGrowthCell()
 
     vc71::vector_layout elements = { 0, 0, 0, 0 };
     const dx9rend::Ra::RaVertexElementDesc* element = &s_position;
-    vectorInsertN(elements, 4u, elements.last, 1, &element);         // (the empty vector)
+    vectorInsertN(elements, sizeof(void*), elements.last, 1, &element);         // (the empty vector)
     element = &s_normal;
-    vectorPushBack(elements, 4u, &element);
+    vectorPushBack(elements, sizeof(void*), &element);
     element = &s_texCoord;
-    vectorPushBack(elements, 4u, &element);
+    vectorPushBack(elements, sizeof(void*), &element);
 
-    void* const owner = dx9rend::g_OverGrowth;
+    OverGrowth* const owner = static_cast<OverGrowth*>(dx9rend::g_OverGrowth);
     void* const leafMemory = ::renddx9abi::engineAlloc(kCellMeshBytes);
     field<OverGrowthCellMesh*>(this, 0x2A4) = leafMemory
         ? ::new (leafMemory) OverGrowthCellMesh(field<unsigned int>(owner, 0x104),
@@ -847,7 +856,7 @@ unsigned int OverGrowthCell::getIndexCapacity()
 void OverGrowthCell::clearFarList()
 {
     const void* const none = 0;
-    vectorResize(field<vc71::vector_layout>(this, 0x28C), 4u, 0u, &none);
+    vectorResize(field<vc71::vector_layout>(this, 0x28C), sizeof(void*), 0u, &none);
 }
 
 // The allocation postLoadResources makes per grid slot (0x100CD6DE..0x100CD6FB): sub_1005F320(0x2AC), then
@@ -1162,7 +1171,7 @@ void OverGrowth::buildCell(OverGrowthCell* cell, OverGrowthInstanceVector* insta
         unsigned char* const instance = vectorElement(instances, i, kInstanceBytes);
         const unsigned char* const type = vectorElement(field<vc71::vector_layout>(this, 0x4C),
                                                         field<unsigned int>(instance, 0x00), kGeometryTypeBytes);
-        void* const lodGeometry = field<void*>(type, 0x1C);
+        void* const lodGeometry = field<void*>(type, ogScaledOffset(0x1C));
         if (lodGeometry)
             cell->appendGeometry(geometryTemplate(lodGeometry),
                                  reinterpret_cast<const Mat4*>(instance + 0x04),
@@ -1220,20 +1229,20 @@ void OverGrowth::updateCell(OverGrowthCell* cell, OverGrowthInstanceVector* inst
         const float dz = field<float>(this, 0x0C) - field<float>(instance, 0x3C);
         const unsigned char* const type = vectorElement(field<vc71::vector_layout>(this, 0x4C),
                                                         field<unsigned int>(instance, 0x00), kGeometryTypeBytes);
-        world::IObjectTemplate* const objectTemplate = field<world::IObjectTemplate*>(type, 0x80);
+        world::IObjectTemplate* const objectTemplate = field<world::IObjectTemplate*>(type, ogScaledOffset(0x80));
         const float reach = objectTemplate->getCullRadiusScale() * field<float>(instance, 0x48)   // +0x70
-                            + field<float>(type, 0x9C) * field<float>(this, 0xC4) * field<float>(this, 0x28);
+                            + field<float>(type, ogScaledOffset(0x9C)) * field<float>(this, 0xC4) * field<float>(this, 0x28);
         const bool isNear = (dx * dx + dz * dz + dy * dy) / (reach * reach) < 1.0f;
-        if (!modified && farList.first && kept < vectorSize(farList, 4u))
+        if (!modified && farList.first && kept < vectorSize(farList, sizeof(void*)))
         {
-            unsigned char* const listed = field<unsigned char*>(farList.first, kept * 4u);
+            unsigned char* const listed = field<unsigned char*>(farList.first, kept * sizeof(void*));
             if (isNear)
             {
                 if (listed == instance)
                 {
                     const void* const none = 0;
                     modified = true;
-                    vectorResize(farList, 4u, kept, &none);
+                    vectorResize(farList, sizeof(void*), kept, &none);
                 }
             }
             else if (listed == instance)
@@ -1244,24 +1253,24 @@ void OverGrowth::updateCell(OverGrowthCell* cell, OverGrowthInstanceVector* inst
             {
                 const void* const none = 0;
                 modified = true;
-                vectorResize(farList, 4u, kept, &none);
-                vectorPushBack(farList, 4u, &instance);
+                vectorResize(farList, sizeof(void*), kept, &none);
+                vectorPushBack(farList, sizeof(void*), &instance);
             }
             continue;
         }
         if (!isNear)
         {
             modified = true;
-            vectorPushBack(farList, 4u, &instance);
+            vectorPushBack(farList, sizeof(void*), &instance);
         }
     }
 
-    const bool hasNear = vectorSize(instances, kInstanceBytes) != vectorSize(farList, 4u);
+    const bool hasNear = vectorSize(instances, kInstanceBytes) != vectorSize(farList, sizeof(void*));
     if (!modified)
         modified = hasNear != (field<unsigned char>(cell, 0x64) != 0);
     field<unsigned char>(cell, 0x64) = hasNear;
     const bool wasEmpty = field<unsigned char>(cell, 0x06) != 0;
-    const bool nowEmpty = vectorSize(farList, 4u) == 0 || vectorSize(instances, kInstanceBytes) == 0;
+    const bool nowEmpty = vectorSize(farList, sizeof(void*)) == 0 || vectorSize(instances, kInstanceBytes) == 0;
     field<unsigned char>(cell, 0x06) = nowEmpty;
     if (!changed && (!modified || (nowEmpty && wasEmpty)))
         return;
@@ -1273,12 +1282,12 @@ void OverGrowth::updateCell(OverGrowthCell* cell, OverGrowthInstanceVector* inst
            + patchCountX / 2 + field<int>(cell, 0x5C)) * kPatchBytes;
     meshBoundsCopy(field<MeshBounds>(cell, 0x20), field<MeshBounds>(patch, 0x5C));
     cell->lock();                                                                 // cell vslot +0x08
-    for (unsigned int k = 0; k < vectorSize(farList, 4u); ++k)
+    for (unsigned int k = 0; k < vectorSize(farList, sizeof(void*)); ++k)
     {
-        unsigned char* const listed = field<unsigned char*>(farList.first, k * 4u);
+        unsigned char* const listed = field<unsigned char*>(farList.first, k * sizeof(void*));
         const unsigned char* const type = vectorElement(field<vc71::vector_layout>(this, 0x4C),
                                                         field<unsigned int>(listed, 0x00), kGeometryTypeBytes);
-        void* const lodGeometry = field<void*>(type, 0x1C);
+        void* const lodGeometry = field<void*>(type, ogScaledOffset(0x1C));
         if (lodGeometry)
             cell->appendGeometry(geometryTemplate(lodGeometry),
                                  reinterpret_cast<const Mat4*>(listed + 0x04),
@@ -1362,10 +1371,10 @@ void OverGrowth::populatePatch(OverGrowthPatch* patchRecord)
             continue;
         const unsigned char* const cost = vectorElement(field<vc71::vector_layout>(this, 0x4C),
                                                         field<unsigned int>(existing, 0x00), kGeometryTypeBytes);
-        leafVertices -= field<unsigned int>(cost, 0x20);
-        trunkVertices -= field<unsigned int>(cost, 0x24);
-        leafIndices -= field<unsigned int>(cost, 0x28);
-        trunkIndices -= field<unsigned int>(cost, 0x2C);
+        leafVertices -= field<unsigned int>(cost, ogScaledOffset(0x20));
+        trunkVertices -= field<unsigned int>(cost, ogScaledOffset(0x24));
+        leafIndices -= field<unsigned int>(cost, ogScaledOffset(0x28));
+        trunkIndices -= field<unsigned int>(cost, ogScaledOffset(0x2C));
     }
 
     bool keepGoing = true;
@@ -1399,27 +1408,28 @@ void OverGrowth::populatePatch(OverGrowthPatch* patchRecord)
                 if (field<int>(type, 0x58) < 0)
                     continue;
             }
+            OverGrowthType* const ogType = reinterpret_cast<OverGrowthType*>(type);
             const unsigned char* const geometryType = vectorElement(
-                field<vc71::vector_layout>(this, 0x4C), field<unsigned int>(type, 0x58), kGeometryTypeBytes);
-            if (field<unsigned int>(geometryType, 0x20) > leafVertices
-                || field<unsigned int>(geometryType, 0x28) > leafIndices
-                || field<unsigned int>(geometryType, 0x24) > trunkVertices
-                || field<unsigned int>(geometryType, 0x2C) > trunkIndices)
+                field<vc71::vector_layout>(this, 0x4C), static_cast<unsigned int>(ogType->geometryIndex), kGeometryTypeBytes);
+            if (field<unsigned int>(geometryType, ogScaledOffset(0x20)) > leafVertices
+                || field<unsigned int>(geometryType, ogScaledOffset(0x28)) > leafIndices
+                || field<unsigned int>(geometryType, ogScaledOffset(0x24)) > trunkVertices
+                || field<unsigned int>(geometryType, ogScaledOffset(0x2C)) > trunkIndices)
             {
                 keepGoing = false;
                 break;
             }
             unsigned char instance[kInstanceBytes];
             constructInstance(instance);
-            field<int>(instance, 0x00) = field<int>(type, 0x58);
+            field<int>(instance, 0x00) = ogType->geometryIndex;
             field<float>(instance, 0x54) = sampleShadow(this, position.x, position.z);
             field<float>(instance, 0x44) = 1.0f;
-            void* const fullGeometry = field<void*>(geometryType, 0x6C);
+            void* const fullGeometry = field<void*>(geometryType, ogScaledOffset(0x6C));
             field<float>(instance, 0x48) = geometryBoundingRadius(fullGeometry);
-            field<float>(instance, 0x4C) = geometryBoundingRadius(fullGeometry) * field<float>(type, 0x4C);
-            field<float>(instance, 0x50) = geometryBoundingRadius(fullGeometry) * field<float>(type, 0x50);
+            field<float>(instance, 0x4C) = geometryBoundingRadius(fullGeometry) * ogType->minRadiusToSame;
+            field<float>(instance, 0x50) = geometryBoundingRadius(fullGeometry) * ogType->minRadiusToOthers;
             field<unsigned char>(instance, 0x58) = 1;
-            placeInstance(reinterpret_cast<OverGrowthType*>(type), &position,
+            placeInstance(ogType, &position,
                           reinterpret_cast<OverGrowthInstance*>(instance));      // vslot +0x40
             {
                 const unsigned char* const placedType = vectorElement(field<vc71::vector_layout>(this, 0x4C),

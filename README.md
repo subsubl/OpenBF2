@@ -22,6 +22,10 @@ This fork adds mod compatibility and Linux/Wine client fixes on top of upstream 
   - Extended `BF2_PYTHON27_DIR` to Windows/`xwin-x86` builds so `BF2.exe` can embed Python 2.7.12 (`python27.dll` + `pylib2.7.12.zip`), resolving FH2's `from . import ...` relative imports and Python 2.7 `.pyc` bytecode while keeping `mods/bf2` compatible.
 - **Wine / DXVK runtime:**
   - Requires native `d3dx9_24=n,b;d3dx9_25=n,b` (alongside `d3d9=n,b;dinput8=n,b`) in `WINEDLLOVERRIDES` so `ID3DXEffectCompiler` compiles world shaders cleanly.
+- **Native 64-bit Linux Vulkan client (in progress):**
+  - Builds native x86-64 Linux `bf2_client` against all 4 native plugins (`libRendDX9.so` on DXVK-Native 3.2.1 + `vkd3d-shader 2.2`, `libSwiffPlayer.so`, `libBF2Audio.so`, `libTextureAtlasBuilder.so`) with zero Wine and zero retail DLLs, while keeping the working 32-bit Windows `BF2.exe` and all 4 Windows plugins intact and building cleanly.
+  - Current milestone: live FH2 menu renders on Vulkan; `alam_halfa` loads past `Objects/` (1,959 particle templates, 376 HUD/minimap textures), `TerrainShader.fx` compilation (`techs=3, vs=12/12, ps=8/8`), `Terrain::load()` (all 64 `QuadPatch`es, 8 `SurroundingPatch`es, `TerrainCuller`), `Terrain::setupWater()`, and `Lightmanager.init`, reaching `RaShaderSTM` (`MetaFx::generate`).
+  - Next up: Linux `MetaFx` / `EffectManager` `.mfx` shader permutation compilation for 3D world rendering, plus menu font/PNG polish.
 
 ## Start here
 

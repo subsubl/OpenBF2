@@ -64,7 +64,7 @@ void instanceSetInsert(vc71::set_layout& set, void* instance)
 {
     // The shipped insert returns pair<iterator,bool> through a hidden slot; every caller in the
     // image discards it, and so does this one.
-    static_cast<void>(set.insert(reinterpret_cast<unsigned int>(instance)));
+    static_cast<void>(set.insert(reinterpret_cast<std::uintptr_t>(instance)));
 }
 
 } // namespace
@@ -74,7 +74,7 @@ void instanceSetInsert(vc71::set_layout& set, void* instance)
 
 void instanceSetErase(vc71::set_layout& set, void* instance)
 {
-    if (vc71::set_node* const node = set.find(reinterpret_cast<unsigned int>(instance)))
+    if (vc71::set_node* const node = set.find(reinterpret_cast<std::uintptr_t>(instance)))
         set.erase(node);
 }
 
@@ -275,7 +275,7 @@ void skinnedMeshMatrixVectorResize(vc71::vector_layout& v, unsigned int count)
     vectorResizeRaw(v, count, 68, prototype);
 }
 
-enum { kSkinnedMeshMaterialStride = 456 };   // the record skinnedMeshMaterialConstruct builds
+enum { kSkinnedMeshMaterialStride = sizeof(SkinnedMeshMaterialRecord) };   // the record skinnedMeshMaterialConstruct builds
 
 
 // The shrink/grow body all three share, and the one `skinnedMeshReserveLightRecords` already uses.
@@ -365,70 +365,69 @@ void textureVectorResize(vc71::vector_layout& v, unsigned int count)
 
 void skinnedMeshMaterialCommit(void* record, const void* scratch)
 {
-    unsigned char* const d = static_cast<unsigned char*>(record);
-    const unsigned char* const a = static_cast<const unsigned char*>(scratch);
+    SkinnedMeshMaterialRecord* const d = static_cast<SkinnedMeshMaterialRecord*>(record);
+    const SkinnedMeshMaterialRecord* const a = static_cast<const SkinnedMeshMaterialRecord*>(scratch);
 
-    // +0x04 - the texture vector. 4-byte elements.
-    vectorAssignRaw(*reinterpret_cast<vc71::vector_layout*>(d + 0x04),
-                    *reinterpret_cast<const vc71::vector_layout*>(a + 0x04), 4);
+    vectorAssignRaw(d->textures, a->textures, sizeof(void*));
+    d->dword14 = a->dword14;
+    d->vertexStart = a->vertexStart;
+    d->indexStart = a->indexStart;
+    d->primitiveCount = a->primitiveCount;
+    d->vertexCount = a->vertexCount;
 
-    // +0x14 .. +0x24 - five dwords, four of which the draws read back as baseVertex, startIndex,
-    // primitive count and vertex count.
-    std::memcpy(d + 0x14, a + 0x14, 0x28 - 0x14);
+    vectorAssignRaw(d->elements, a->elements, sizeof(void*));
 
-    // +0x28 - the vertex-element vector. Also 4-byte elements (pointers to RaVertexElementDesc).
-    vectorAssignRaw(*reinterpret_cast<vc71::vector_layout*>(d + 0x28),
-                    *reinterpret_cast<const vc71::vector_layout*>(a + 0x28), 4);
+    ::dice::hfe::dx9rend::Ra::raMaterialParametersAssign(d->parameters, a->parameters);
 
-    ::dice::hfe::dx9rend::Ra::raMaterialParametersAssign(d + 0x38, a + 0x38);
+    d->byte188 = a->byte188;
+    d->byte189 = a->byte189;
+    d->isAlpha = a->isAlpha;
+    d->byte18B = a->byte18B;
+    d->byte18C = a->byte18C;
+    d->dword190 = a->dword190;
+    d->dword194 = a->dword194;
+    d->dword198 = a->dword198;
+    d->dword19C = a->dword19C;
 
-    std::memcpy(d + 0x188, a + 0x188, 5);                                  // the five flag bytes
-    std::memcpy(d + 0x190, a + 0x190, 0x1A0 - 0x190);
+    d->name = a->name;
 
-    *reinterpret_cast<vc71::string*>(d + 0x1A0) =
-        *reinterpret_cast<const vc71::string*>(a + 0x1A0);
-
-    // The self-assignment guard compares the two map addresses, not the objects.
-    if (d + 0x1BC != a + 0x1BC)
+    if (&d->declarations != &a->declarations)
     {
-        materialMapClear(*reinterpret_cast<vc71::map_layout*>(d + 0x1BC));
-        materialMapCopy(*reinterpret_cast<vc71::map_layout*>(d + 0x1BC),
-                        *reinterpret_cast<const vc71::map_layout*>(a + 0x1BC));
+        materialMapClear(d->declarations);
+        materialMapCopy(d->declarations, a->declarations);
     }
 }
 
 void skinnedMeshMaterialDestroy(void* scratch)
 {
-    unsigned char* const m = static_cast<unsigned char*>(scratch);
+    SkinnedMeshMaterialRecord* const m = static_cast<SkinnedMeshMaterialRecord*>(scratch);
 
-    vc71::map_layout& map = *reinterpret_cast<vc71::map_layout*>(m + 0x1BC);
+    vc71::map_layout& map = m->declarations;
     materialMapClear(map);
     if (map.head)
         ::renddx9abi::engineFree(map.head);
     map.head = 0;
     map.size = 0;
 
-    reinterpret_cast<vc71::string*>(m + 0x1A0)->~string();
+    m->name.~string();
 
-    ::dice::hfe::dx9rend::Ra::raMaterialParametersDestroy(m + 0x38);
+    ::dice::hfe::dx9rend::Ra::raMaterialParametersDestroy(m->parameters);
 
-    vc71::vector_layout& elements = *reinterpret_cast<vc71::vector_layout*>(m + 0x28);
+    vc71::vector_layout& elements = m->elements;
     if (elements.first)
         ::renddx9abi::engineFree(elements.first);
     elements.first = 0;
     elements.last  = 0;
     elements.end   = 0;
 
-    vc71::vector_layout& textures = *reinterpret_cast<vc71::vector_layout*>(m + 0x04);
+    vc71::vector_layout& textures = m->textures;
     if (textures.first)
         ::renddx9abi::engineFree(textures.first);
     textures.first = 0;
     textures.last  = 0;
     textures.end   = 0;
 
-    // [FRONTIER] The shared material base table is unavailable. Leave the destroyed
-    // record's vptr null; records must be reconstructed before any further dispatch.
-    *reinterpret_cast<void**>(m) = 0;
+    m->vptr = 0;
 }
 
 // Empty nested-vector value.
@@ -440,29 +439,29 @@ const vc71::vector_layout kEmptyNestedVector = { 0, 0, 0, 0 };
 void pointerVectorPush(vc71::vector_layout& v, const void* value)
 {
     const unsigned int size =
-        v.first ? static_cast<unsigned int>((v.last - v.first) >> 2) : 0u;
+        v.first ? static_cast<unsigned int>((v.last - v.first) / sizeof(void*)) : 0u;
     const unsigned int capacity =
-        v.first ? static_cast<unsigned int>((v.end - v.first) >> 2) : 0u;
+        v.first ? static_cast<unsigned int>((v.end - v.first) / sizeof(void*)) : 0u;
 
     if (size == capacity)
     {
         unsigned int grown = capacity + (capacity >> 1);
         if (grown < size + 1u)
             grown = size + 1u;
-        char* const buffer = static_cast<char*>(::renddx9abi::engineAlloc(grown * 4u));
+        char* const buffer = static_cast<char*>(::renddx9abi::engineAlloc(grown * sizeof(void*)));
         if (!buffer)
             return;
         if (size)
-            std::memcpy(buffer, v.first, size * 4u);
+            std::memcpy(buffer, v.first, size * sizeof(void*));
         if (v.first)
             ::renddx9abi::engineFree(v.first);
         v.first = buffer;
-        v.last  = buffer + size * 4u;
-        v.end   = buffer + grown * 4u;
+        v.last  = buffer + size * sizeof(void*);
+        v.end   = buffer + grown * sizeof(void*);
     }
 
     *reinterpret_cast<const void**>(v.last) = value;
-    v.last += 4;
+    v.last += sizeof(void*);
 }
 
 void skinnedMeshReserveGeoms(vc71::vector_layout& companions, unsigned int count)
@@ -503,9 +502,9 @@ void* skinnedMeshMaterialDestroyFlags(void* material, unsigned char flags)
 bool skinnedMeshMaterialApplyStreams(void* material, void* shaderState)
 {
     namespace Ra = ::dice::hfe::dx9rend::Ra;
-    unsigned char* const m = static_cast<unsigned char*>(material);
+    SkinnedMeshMaterialRecord* const m = static_cast<SkinnedMeshMaterialRecord*>(material);
     Ra::RaShader* const shader = static_cast<Ra::RaShader*>(shaderState);
-    vc71::map_layout& declarations = *reinterpret_cast<vc71::map_layout*>(m + 0x1BC);
+    vc71::map_layout& declarations = m->declarations;
     const unsigned int key = static_cast<unsigned int>(shader->m_buildSerial);  // +0x174
 
     vc71::map_node_u32* node = vc71::mapFindU32(declarations, key);
@@ -516,8 +515,7 @@ bool skinnedMeshMaterialApplyStreams(void* material, void* shaderState)
         Ra::RaDeclarationBuilder builder;
         Ra::raDeclarationBuilderConstruct(builder);
 
-        const vc71::vector_layout& elements =
-            *reinterpret_cast<const vc71::vector_layout*>(m + 0x28);
+        const vc71::vector_layout& elements = m->elements;
         if (Ra::raStreamRequirementsConsume(required, elements))
             Ra::raDeclarationBuilderAddStream(builder, elements);
 
@@ -545,37 +543,37 @@ bool skinnedMeshMaterialApplyStreams(void* material, void* shaderState)
     // The bind, in the shipped order: stream 0 from +0x194 at the +0x198 stride, the declaration,
     // then the index buffer at +0x19C.
     ::dice::hfe::dx9rend::stateManagerSetStreamSource(
-        0, *reinterpret_cast<IDirect3DVertexBuffer9**>(m + 0x194), 0,
-        *reinterpret_cast<unsigned int*>(m + 0x198));                           // +0x58
+        0, reinterpret_cast<IDirect3DVertexBuffer9*>(m->dword194), 0, m->dword198); // +0x58
     ::dice::hfe::dx9rend::stateManagerSetVertexDeclaration(
         *reinterpret_cast<IDirect3DVertexDeclaration9**>(node->value));         // +0x5C
     ::dice::hfe::dx9rend::stateManagerSetIndices(
-        *reinterpret_cast<IDirect3DIndexBuffer9**>(m + 0x19C));                 // +0x54
+        reinterpret_cast<IDirect3DIndexBuffer9*>(m->dword19C));                 // +0x54
     return true;
 }
 
-// The five accessors and the two constants, each one instruction of body.
-inline int materialDword(const void* material, unsigned int offset)
-{
-    return *reinterpret_cast<const int*>(static_cast<const unsigned char*>(material) + offset);
-}
+#if defined(_M_IX86) || defined(__i386__)
+#define SMM_THUNK_ARGS , void*
+#define SMM_CALLCONV __fastcall
+#else
+#define SMM_THUNK_ARGS
+#define SMM_CALLCONV
+#endif
 
-// The nine __fastcall entries the table holds. The shipped records are __thiscall, which is this
-// receiver-in-ecx shape with the unused edx slot - the same idiom RenderQueues.cpp's own vtables
-// use, and the same one `materialApplyStreams` calls back through.
-void* __fastcall smm_destroy(void* self, void*, unsigned char flags)
+void* SMM_CALLCONV smm_destroy(void* self SMM_THUNK_ARGS, unsigned char flags)
 { return skinnedMeshMaterialDestroyFlags(self, flags); }
 
-unsigned char __fastcall smm_applyStreams(void* self, void*, void* shaderState)
+unsigned char SMM_CALLCONV smm_applyStreams(void* self SMM_THUNK_ARGS, void* shaderState)
 { return skinnedMeshMaterialApplyStreams(self, shaderState) ? 1u : 0u; }
 
-int __fastcall smm_getVertexCount(void* self, void*)    { return materialDword(self, 0x24); }
-int __fastcall smm_slot0C(void*, void*)                 { return -1; }
-int __fastcall smm_getPrimitiveCount(void* self, void*) { return materialDword(self, 0x20); }
-int __fastcall smm_getDword190(void* self, void*)       { return materialDword(self, 0x190); }
-int __fastcall smm_getVertexStart(void* self, void*)    { return materialDword(self, 0x18); }
-int __fastcall smm_slot1C(void*, void*)                 { return 0; }
-int __fastcall smm_getIndexStart(void* self, void*)     { return materialDword(self, 0x1C); }
+int SMM_CALLCONV smm_getVertexCount(void* self SMM_THUNK_ARGS)    { return static_cast<const SkinnedMeshMaterialRecord*>(self)->vertexCount; }
+int SMM_CALLCONV smm_slot0C(void* SMM_THUNK_ARGS)                 { return -1; }
+int SMM_CALLCONV smm_getPrimitiveCount(void* self SMM_THUNK_ARGS) { return static_cast<const SkinnedMeshMaterialRecord*>(self)->primitiveCount; }
+int SMM_CALLCONV smm_getDword190(void* self SMM_THUNK_ARGS)       { return static_cast<const SkinnedMeshMaterialRecord*>(self)->dword190; }
+int SMM_CALLCONV smm_getVertexStart(void* self SMM_THUNK_ARGS)    { return static_cast<const SkinnedMeshMaterialRecord*>(self)->vertexStart; }
+int SMM_CALLCONV smm_slot1C(void* SMM_THUNK_ARGS)                 { return 0; }
+int SMM_CALLCONV smm_getIndexStart(void* self SMM_THUNK_ARGS)     { return static_cast<const SkinnedMeshMaterialRecord*>(self)->indexStart; }
+#undef SMM_THUNK_ARGS
+#undef SMM_CALLCONV
 
 void* const kSkinnedMeshMaterialVtable[9] =
 {
@@ -597,32 +595,38 @@ void* const kSkinnedMeshMaterialVtable[9] =
 
 void skinnedMeshMaterialConstruct(void* storage, bool hasTangent)
 {
-    unsigned char* const m = static_cast<unsigned char*>(storage);
+    SkinnedMeshMaterialRecord* const m = static_cast<SkinnedMeshMaterialRecord*>(storage);
 
-    *reinterpret_cast<void* const**>(m) = kSkinnedMeshMaterialVtable;
-    std::memset(m + 0x08, 0, 0x28 - 0x08);             // +0x08 .. +0x24
+    m->vptr = kSkinnedMeshMaterialVtable;
+    m->textures.alloc = 0; m->textures.first = 0; m->textures.last = 0; m->textures.end = 0;
+    m->dword14 = 0;
+    m->vertexStart = 0;
+    m->indexStart = 0;
+    m->primitiveCount = 0;
+    m->vertexCount = 0;
 
-    // +0x28: the vertex-element vector. Allocator word untouched; first/last/end zeroed.
-    vc71::vector_layout& elements = *reinterpret_cast<vc71::vector_layout*>(m + 0x28);
-    elements.first = 0;
-    elements.last  = 0;
-    elements.end   = 0;
+    m->elements.first = 0;
+    m->elements.last  = 0;
+    m->elements.end   = 0;
 
-    ::dice::hfe::dx9rend::Ra::raMaterialParametersConstruct(m + 0x38);
+    ::dice::hfe::dx9rend::Ra::raMaterialParametersConstruct(m->parameters);
 
-    m[0x188] = 0;
-    m[0x189] = 0;
-    m[0x18A] = 0;
-    m[0x18B] = 0;
-    m[0x18C] = 0;
+    m->byte188 = 0;
+    m->byte189 = 0;
+    m->isAlpha = 0;
+    m->byte18B = 0;
+    m->byte18C = 0;
+    m->pad18D[0] = m->pad18D[1] = m->pad18D[2] = 0;
 
-    *reinterpret_cast<unsigned int*>(m + 0x190) = 4;   // four, not zero
-    *reinterpret_cast<unsigned int*>(m + 0x194) = 0;
-    *reinterpret_cast<unsigned int*>(m + 0x198) = 0;
-    *reinterpret_cast<unsigned int*>(m + 0x19C) = 0;
+    m->dword190 = 4;   // four, not zero
+    m->dword194 = 0;
+    m->dword198 = 0;
+    m->dword19C = 0;
 
-    new (m + 0x1A0) vc71::string();                    // +0x1A0
-    reinterpret_cast<vc71::map_layout*>(m + 0x1BC)->construct(sizeof(vc71::map_node_u32));
+    new (&m->name) vc71::string();
+    m->declarations.construct(sizeof(vc71::map_node_u32));
+
+    vc71::vector_layout& elements = m->elements;
 
     pointerVectorPush(elements, &::dice::hfe::dx9rend::Ra::g_desc_1023EF04);   // Vtx_Position
     pointerVectorPush(elements, &::dice::hfe::dx9rend::Ra::g_desc_1023EF7C);   // Vtx_Normal
@@ -678,28 +682,25 @@ void SkinnedMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* strea
 
         // The geom's own companion entry - the receiver measured at 0x1010FF49.
         vc71::vector_layout* const geomCompanion =
-            reinterpret_cast<vc71::vector_layout*>(m_vector0CC.first + 16 * geom);
+            reinterpret_cast<vc71::vector_layout*>(m_vector0CC.first) + geom;
         skinnedMeshReserveLods(geomCompanion, lodCount);   // sub_10114D00 - one entry per lod
 
-        int lodByteOffset       = 0;                   // 132 * destination lod
-        int companionByteOffset = 0;                   // 16  * destination lod
+        int lodByteOffset       = 0;
+        int companionByteOffset = 0;
 
         for (int lod = 0; lod < lodCount; )
         {
-            // The 32-byte geom record's first vector holds 132-byte lod records; its companion in
-            // the other vector holds 16-byte ones. Both are indexed by the destination lod, which
-            // is what the skip dance below keeps still.
-            unsigned char* const lodRecord =
-                reinterpret_cast<unsigned char*>(
-                    reinterpret_cast<const vc71::vector_layout*>(
-                        m_vector0DC.first + 32 * geom)->first) + lodByteOffset;
+            SkinnedMeshLodRecord* const lodRecord =
+                reinterpret_cast<SkinnedMeshLodRecord*>(
+                    reinterpret_cast<const SkinnedMeshGeomRecord*>(m_vector0DC.first)[geom].lods.first
+                    + lodByteOffset);
             vc71::vector_layout* const companion =
                 reinterpret_cast<vc71::vector_layout*>(
                     reinterpret_cast<unsigned char*>(geomCompanion->first) + companionByteOffset);
 
             // Reset per-LOD humanskin and alpha-test flags before scanning materials.
-            lodRecord[0x80] = 0;
-            lodRecord[0x81] = 0;
+            lodRecord->hasHumanSkin = 0;
+            lodRecord->pad[0] = 0;
 
             unsigned int materialCount = 0;
             stream->read(&materialCount, 4);
@@ -715,8 +716,9 @@ void SkinnedMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* strea
                 // Build textures in the temporary material before committing it.
                 unsigned char scratchMaterial[kSkinnedMeshMaterialStride];
                 skinnedMeshMaterialConstruct(scratchMaterial, true);
-                vc71::vector_layout& textures =
-                    *reinterpret_cast<vc71::vector_layout*>(scratchMaterial + 0x04);
+                SkinnedMeshMaterialRecord* const scratchRec =
+                    reinterpret_cast<SkinnedMeshMaterialRecord*>(scratchMaterial);
+                vc71::vector_layout& textures = scratchRec->textures;
 
                 unsigned int skipBytes = 0;
                 stream->read(&skipBytes, 4);
@@ -736,7 +738,7 @@ void SkinnedMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* strea
                 if (std::strstr(shaderName, "tangent"))
                     m_byte0FC = 1;                     // +0xFC, the template-wide tangent flag
                 if (std::strstr(shaderName, "humanskin"))
-                    lodRecord[0x80] = 1;
+                    lodRecord->hasHumanSkin = 1;
 
                 // Gather textures in the temporary material's vector.
                 unsigned int textureCount = 0;
@@ -804,82 +806,67 @@ void SkinnedMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* strea
                 (void)hasRealSecondTexture;
 
                 // Read draw-range values directly into the material record.
-                stream->read(scratchMaterial + 0x18, 4);          // baseVertex
-                stream->read(scratchMaterial + 0x1C, 4);          // startIndex
+                stream->read(&scratchRec->vertexStart, 4);          // baseVertex
+                stream->read(&scratchRec->indexStart, 4);           // startIndex
 
                 unsigned int indexCount = 0;
                 stream->read(&indexCount, 4);
 
                 // Derive triangle-list/strip counts; other primitive types keep the initialized zero.
                 if (m_primitiveType == 4)                         // D3DPT_TRIANGLELIST
-                    *reinterpret_cast<unsigned int*>(scratchMaterial + 0x20) = indexCount / 3u;
+                    scratchRec->primitiveCount = indexCount / 3u;
                 else if (m_primitiveType == 5)                    // D3DPT_TRIANGLESTRIP
-                    *reinterpret_cast<unsigned int*>(scratchMaterial + 0x20) = indexCount - 2u;
+                    scratchRec->primitiveCount = indexCount - 2u;
 
-                stream->read(scratchMaterial + 0x24, 4);          // vertex count
+                stream->read(&scratchRec->vertexCount, 4);          // vertex count
                 stream->skip(4);
                 stream->skip(4);
 
                 // The destination, measured at the record inside the companion.
-                unsigned char* const record =
-                    reinterpret_cast<unsigned char*>(companion->first)
-                    + kSkinnedMeshMaterialStride * material;
+                SkinnedMeshMaterialRecord* const record =
+                    reinterpret_cast<SkinnedMeshMaterialRecord*>(companion->first) + material;
 
                 skinnedMeshMaterialCommit(record, scratchMaterial);
 
                 if (lodsToSkip <= 0)
                 {
-                    // keep: slide this material's data down over whatever earlier lods skipped,
-                    // and rebase its starts by the same amounts. Both arms are guarded on the
-                    // running total being non-zero, so the first kept lod moves nothing.
                     if (skippedIndices)
                     {
-                        unsigned int& startIndex =
-                            *reinterpret_cast<unsigned int*>(record + 0x1C);
-                        const unsigned int previous = startIndex;
-                        startIndex = previous - skippedIndices;
-                        std::memmove(m_indexData + startIndex, m_indexData + previous,
+                        const unsigned int previous = record->indexStart;
+                        record->indexStart = previous - skippedIndices;
+                        std::memmove(m_indexData + record->indexStart, m_indexData + previous,
                                      2u * indexCount);
                     }
                     if (skippedVertices)
                     {
-                        unsigned int& baseVertex =
-                            *reinterpret_cast<unsigned int*>(record + 0x18);
-                        const unsigned int previous = baseVertex;
-                        baseVertex = previous - skippedVertices;
-                        const unsigned int vertexCount =
-                            *reinterpret_cast<const unsigned int*>(record + 0x24);
+                        const unsigned int previous = record->vertexStart;
+                        record->vertexStart = previous - skippedVertices;
+                        const unsigned int vertexCount = record->vertexCount;
                         std::memmove(
-                            static_cast<char*>(m_vertexData) + baseVertex * m_vertexStride,
+                            static_cast<char*>(m_vertexData) + record->vertexStart * m_vertexStride,
                             static_cast<char*>(m_vertexData) + previous * m_vertexStride,
                             m_vertexStride * vertexCount);
                     }
                 }
                 else
                 {
-                    // Release skipped textures and accumulate counts for rebasing retained materials.
-                    // Reload the vector's first pointer on each iteration.
                     for (unsigned int j = 0;; ++j)
                     {
                         void** const slots = reinterpret_cast<void**>(textures.first);
                         if (!slots)
                             break;
                         const unsigned int held =
-                            static_cast<unsigned int>((textures.last - textures.first) >> 2);
+                            static_cast<unsigned int>((textures.last - textures.first) / sizeof(void*));
                         if (j >= held)
                             break;
                         if (slots[j])
                         {
-                            // The release-if-present pattern this tree already carries:
-                            // `if (!--ref) { dtor; engineFree; }`, refcount at +0x04.
-
-                            // Release a copy so the slot remains unchanged for material destruction.
                             ::dice::hfe::dx9rend::EngineTexture* doomed =
                                 static_cast< ::dice::hfe::dx9rend::EngineTexture*>(slots[j]);
                             ::dice::hfe::dx9rend::textureReleaseRef(doomed);
                         }
                     }
-                    skippedVertices += *reinterpret_cast<const unsigned int*>(record + 0x24);
+                    skippedVertices += record->vertexCount;
                     skippedIndices  += indexCount;
                 }
 
@@ -891,13 +878,13 @@ void SkinnedMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* strea
             // Reuse the destination slot after consuming a skipped LOD from the stream.
             if (lodsToSkip > 0)
             {
-                lodByteOffset       -= 132;
-                companionByteOffset -= 16;
+                lodByteOffset       -= static_cast<int>(sizeof(SkinnedMeshLodRecord));
+                companionByteOffset -= static_cast<int>(sizeof(vc71::vector_layout));
                 --lodsToSkip;
                 --lod;
             }
-            lodByteOffset       += 132;
-            companionByteOffset += 16;
+            lodByteOffset       += static_cast<int>(sizeof(SkinnedMeshLodRecord));
+            companionByteOffset += static_cast<int>(sizeof(vc71::vector_layout));
             if (++lod >= lodCount)
                 break;
         }
@@ -1029,8 +1016,8 @@ void SkinnedMeshTemplate::readLods(::renddx9abi::HostNonlinearStream* stream)
 
     // sub_10115700 - resize the 32-byte geom-record vector. Its prototype is a default record:
     // two empty vectors and the pad.
-    static const unsigned char kEmptyGeomRecord[32] = { 0 };
-    vectorResizeRaw(m_vector0DC, geomCount, 32, kEmptyGeomRecord);
+    static const unsigned char kEmptyGeomRecord[sizeof(SkinnedMeshGeomRecord)] = { 0 };
+    vectorResizeRaw(m_vector0DC, geomCount, sizeof(SkinnedMeshGeomRecord), kEmptyGeomRecord);
     if (!geomCount)
         return;
 
@@ -1053,15 +1040,13 @@ void SkinnedMeshTemplate::readLods(::renddx9abi::HostNonlinearStream* stream)
         const int kept = lodCount - skip;
         reinterpret_cast<int*>(m_lodCounts.first)[geom] = kept;
 
-        unsigned char* const geomRecord =
-            reinterpret_cast<unsigned char*>(m_vector0DC.first) + 32 * geom;
-        vc71::vector_layout& lods =
-            *reinterpret_cast<vc71::vector_layout*>(geomRecord);            // +0x00, 132-byte lods
-        vc71::vector_layout& distances =
-            *reinterpret_cast<vc71::vector_layout*>(geomRecord + 0x10);     // +0x10, floats
+        SkinnedMeshGeomRecord* const geomRecord =
+            reinterpret_cast<SkinnedMeshGeomRecord*>(m_vector0DC.first) + geom;
+        vc71::vector_layout& lods      = geomRecord->lods;
+        vc71::vector_layout& distances = geomRecord->lodDistances;
 
-        static const unsigned char kEmptyLodRecord[132] = { 0 };
-        vectorResizeRaw(lods, static_cast<unsigned int>(kept), 132, kEmptyLodRecord);
+        static const unsigned char kEmptyLodRecord[sizeof(SkinnedMeshLodRecord)] = { 0 };
+        vectorResizeRaw(lods, static_cast<unsigned int>(kept), sizeof(SkinnedMeshLodRecord), kEmptyLodRecord);
         const float kZeroDistance = 0.0f;
         vectorResizeRaw(distances, static_cast<unsigned int>(kept - 1), 4,
                         &kZeroDistance);
@@ -1076,22 +1061,21 @@ void SkinnedMeshTemplate::readLods(::renddx9abi::HostNonlinearStream* stream)
         {
             do
             {
-                unsigned char* const lod =
-                    reinterpret_cast<unsigned char*>(lods.first) + byteOffset;
+                SkinnedMeshLodRecord* const lodRec =
+                    reinterpret_cast<SkinnedMeshLodRecord*>(
+                        reinterpret_cast<unsigned char*>(lods.first) + byteOffset);
 
                 // The same version gate the StaticMesh sibling documents.
                 if (m_head == 0 && m_version < 10u)
-                    meshBoundsReadLegacy(*reinterpret_cast<MeshBounds*>(lod), stream);
+                    meshBoundsReadLegacy(lodRec->bounds, stream);
                 else
-                    meshBoundsReadMinMax(*reinterpret_cast<MeshBounds*>(lod), stream);
+                    meshBoundsReadMinMax(lodRec->bounds, stream);
 
-                // +0x3C counts the bone-matrix vectors beginning at +0x40, with 16-byte stride.
-                stream->read(lod + 60, 4);                                  // +0x3C
-                const unsigned int arrays = *reinterpret_cast<unsigned int*>(lod + 60);
+                stream->read(&lodRec->arrayCount, 4);
+                const unsigned int arrays = lodRec->arrayCount;
                 if (arrays)
                 {
-                    vc71::vector_layout* palette =
-                        reinterpret_cast<vc71::vector_layout*>(lod + 64);   // +0x40
+                    vc71::vector_layout* palette = lodRec->palettes;
                     for (unsigned int a = 0; a < arrays; ++a)
                     {
                         unsigned int count = 0;
@@ -1106,9 +1090,9 @@ void SkinnedMeshTemplate::readLods(::renddx9abi::HostNonlinearStream* stream)
                 {
                     --remainingSkips;
                     --lodIndex;
-                    byteOffset -= 132;
+                    byteOffset -= static_cast<int>(sizeof(SkinnedMeshLodRecord));
                 }
-                byteOffset += 132;
+                byteOffset += static_cast<int>(sizeof(SkinnedMeshLodRecord));
                 ++lodIndex;
             }
             while (lodIndex < kept);
@@ -1186,17 +1170,17 @@ int SkinnedMeshTemplate::getVertexCount(int geom, int lod, int material)
     if (material == -1)
     {
         int count = 0;
-        const unsigned char* record =
-            reinterpret_cast<const unsigned char*>(lodCompanion->first);
+        const SkinnedMeshMaterialRecord* record =
+            reinterpret_cast<const SkinnedMeshMaterialRecord*>(lodCompanion->first);
         const int materials =
-            record ? static_cast<int>((lodCompanion->last - lodCompanion->first) / 456) : 0;
-        for (int m = 0; m < materials; ++m, record += 456)
-            count += *reinterpret_cast<const int*>(record + 36);
+            record ? static_cast<int>((lodCompanion->last - lodCompanion->first) / sizeof(SkinnedMeshMaterialRecord)) : 0;
+        for (int m = 0; m < materials; ++m, ++record)
+            count += static_cast<int>(record->vertexCount);
         return count;
     }
 
-    return *reinterpret_cast<const int*>(
-        reinterpret_cast<const unsigned char*>(lodCompanion->first) + 456 * material + 36);
+    return static_cast<int>(
+        reinterpret_cast<const SkinnedMeshMaterialRecord*>(lodCompanion->first)[material].vertexCount);
 }
 
 // +0xA0, how many 456-byte material records this lod has, summed over every geom.
@@ -1205,23 +1189,22 @@ int SkinnedMeshTemplate::getMaterialCount(unsigned int lod)
     int total = 0;
     const unsigned int geomCount =
         m_vector0DC.first
-            ? static_cast<unsigned int>(m_vector0DC.last - m_vector0DC.first) >> 5
+            ? static_cast<unsigned int>((m_vector0DC.last - m_vector0DC.first) / sizeof(SkinnedMeshGeomRecord))
             : 0u;
 
     for (unsigned int geom = 0; geom < geomCount; ++geom)
     {
         const vc71::vector_layout* const lods =
-            reinterpret_cast<const vc71::vector_layout*>(
-                reinterpret_cast<const unsigned char*>(m_vector0DC.first) + 32 * geom);
+            &reinterpret_cast<const SkinnedMeshGeomRecord*>(m_vector0DC.first)[geom].lods;
         if (!lods->first
-            || lod >= static_cast<unsigned int>((lods->last - lods->first) / 132))
+            || lod >= static_cast<unsigned int>((lods->last - lods->first) / sizeof(SkinnedMeshLodRecord)))
             continue;
 
         const vc71::vector_layout* const lodCompanion =
             reinterpret_cast<const vc71::vector_layout*>(
                 reinterpret_cast<const vc71::vector_layout*>(m_vector0CC.first)[geom].first) + lod;
         if (lodCompanion->first)
-            total += static_cast<int>((lodCompanion->last - lodCompanion->first) / 456);
+            total += static_cast<int>((lodCompanion->last - lodCompanion->first) / sizeof(SkinnedMeshMaterialRecord));
     }
     return total;
 }
@@ -1233,16 +1216,15 @@ int SkinnedMeshTemplate::getLodPrimitiveCount(unsigned int lod)
     int total = 0;
     const unsigned int geomCount =
         m_vector0DC.first
-            ? static_cast<unsigned int>(m_vector0DC.last - m_vector0DC.first) >> 5
+            ? static_cast<unsigned int>((m_vector0DC.last - m_vector0DC.first) / sizeof(SkinnedMeshGeomRecord))
             : 0u;
 
     for (unsigned int geom = 0; geom < geomCount; ++geom)
     {
         const vc71::vector_layout* const lods =
-            reinterpret_cast<const vc71::vector_layout*>(
-                reinterpret_cast<const unsigned char*>(m_vector0DC.first) + 32 * geom);
+            &reinterpret_cast<const SkinnedMeshGeomRecord*>(m_vector0DC.first)[geom].lods;
         if (!lods->first
-            || lod >= static_cast<unsigned int>((lods->last - lods->first) / 132))
+            || lod >= static_cast<unsigned int>((lods->last - lods->first) / sizeof(SkinnedMeshLodRecord)))
             continue;
 
         const vc71::vector_layout* const lodCompanion =
@@ -1252,13 +1234,17 @@ int SkinnedMeshTemplate::getLodPrimitiveCount(unsigned int lod)
             continue;
 
         const int materials =
-            static_cast<int>((lodCompanion->last - lodCompanion->first) / 456);
-        unsigned char* record = reinterpret_cast<unsigned char*>(lodCompanion->first);
-        for (int m = 0; m < materials; ++m, record += 456)
+            static_cast<int>((lodCompanion->last - lodCompanion->first) / sizeof(SkinnedMeshMaterialRecord));
+        SkinnedMeshMaterialRecord* record = reinterpret_cast<SkinnedMeshMaterialRecord*>(lodCompanion->first);
+        for (int m = 0; m < materials; ++m, ++record)
         {
+#if defined(_M_IX86) || defined(__i386__)
             typedef int(__fastcall * Fn)(void*, void*);
-            total += reinterpret_cast<Fn>(
-                (*reinterpret_cast<void***>(record))[0x10 / sizeof(void*)])(record, 0);
+            total += reinterpret_cast<Fn>(record->vptr[0x10 / 4])(record, 0);
+#else
+            typedef int(*Fn)(void*);
+            total += reinterpret_cast<Fn>(record->vptr[0x10 / 4])(record);
+#endif
         }
     }
     return total;
@@ -1309,7 +1295,7 @@ void SkinnedMeshTemplate::finalizeMaterials()
 {
     const unsigned int geomCount =
         m_vector0CC.first
-            ? static_cast<unsigned int>(m_vector0CC.last - m_vector0CC.first) >> 4
+            ? static_cast<unsigned int>((m_vector0CC.last - m_vector0CC.first) / sizeof(vc71::vector_layout))
             : 0u;
 
     for (unsigned int geom = 0; geom < geomCount; ++geom)
@@ -1320,7 +1306,7 @@ void SkinnedMeshTemplate::finalizeMaterials()
             continue;
 
         const unsigned int lodCount =
-            static_cast<unsigned int>(geomCompanion->last - geomCompanion->first) >> 4;
+            static_cast<unsigned int>((geomCompanion->last - geomCompanion->first) / sizeof(vc71::vector_layout));
 
         for (unsigned int lod = 0; lod < lodCount; ++lod)
         {
@@ -1330,35 +1316,52 @@ void SkinnedMeshTemplate::finalizeMaterials()
                 continue;
 
             const int materials =
-                static_cast<int>((lodCompanion->last - lodCompanion->first) / 456);
-            unsigned char* record = reinterpret_cast<unsigned char*>(lodCompanion->first);
+                static_cast<int>((lodCompanion->last - lodCompanion->first) / sizeof(SkinnedMeshMaterialRecord));
+            SkinnedMeshMaterialRecord* record = reinterpret_cast<SkinnedMeshMaterialRecord*>(lodCompanion->first);
 
-            for (int m = 0; m < materials; ++m, record += 456)
+            for (int m = 0; m < materials; ++m, ++record)
             {
-                *reinterpret_cast<unsigned int*>(record + 400) = m_primitiveType;          // +0xAC
-                *reinterpret_cast<unsigned int*>(record + 404) =
-                    bufferHandleAt(m_vertexBuffer, 8);
-                *reinterpret_cast<unsigned int*>(record + 408) =
-                    bufferHandleAt(m_vertexBuffer, 40);
-                *reinterpret_cast<unsigned int*>(record + 412) =
-                    bufferHandleAt(m_indexBuffer, 8);
-                *reinterpret_cast<float*>(record + 188) = 64.0f;
+                record->dword190 = m_primitiveType;
+                record->dword194 = reinterpret_cast<std::uintptr_t>(
+                    ::dice::hfe::dx9rend::vertexBufferD3d(m_vertexBuffer));
+                record->dword198 = ::dice::hfe::dx9rend::vertexBufferStride(m_vertexBuffer);
+                record->dword19C = reinterpret_cast<std::uintptr_t>(
+                    ::dice::hfe::dx9rend::indexBufferD3d(m_indexBuffer));
+                *::dice::hfe::dx9rend::Ra::raMaterialSpecularPower(record->parameters) = 64.0f;
 
-                if (record[394])
+                if (record->isAlpha)
                 {
-                    record[84] = 1;
-                    *reinterpret_cast<int*>(record + 220) = 127;
-                    *reinterpret_cast<int*>(record + 212) = 1;
+                    ::dice::hfe::dx9rend::Ra::raMaterialAlphaTest(record->parameters) = 1;
+                    ::dice::hfe::dx9rend::Ra::raMaterialAlphaTestRef(record->parameters) = 127;
+                    ::dice::hfe::dx9rend::Ra::raMaterialCullMode(record->parameters) = 1;
                 }
 
-                // The textures come from the record's OWN texture vector: +0x08 is its `first`,
-                // so `(record + 8)` is texture 0 and `*(*(record + 8) + 4)` is texture 1.
-                void** const textures = *reinterpret_cast<void***>(record + 8);
+                void** const textures = reinterpret_cast<void**>(record->textures.first);
                 if (textures)
                 {
-                    skinnedMeshAssignTextureSlot(record, 244, textures[0]);
-                    if (record[392])
-                        skinnedMeshAssignTextureSlot(record, 276, textures[1]);
+                    ::dice::hfe::dx9rend::EngineTexture* t0 =
+                        static_cast< ::dice::hfe::dx9rend::EngineTexture*>(textures[0]);
+                    ::dice::hfe::dx9rend::EngineTexture*& dst0 = *reinterpret_cast< ::dice::hfe::dx9rend::EngineTexture**>(
+                        &::dice::hfe::dx9rend::Ra::raMaterialDiffuseMap(record->parameters));
+                    if (dst0 != t0)
+                    {
+                        ::dice::hfe::dx9rend::textureReleaseRef(dst0);
+                        dst0 = t0;
+                        if (t0) ::dice::hfe::dx9rend::textureAddRef(t0);
+                    }
+                    if (record->byte188)
+                    {
+                        ::dice::hfe::dx9rend::EngineTexture* t1 =
+                            static_cast< ::dice::hfe::dx9rend::EngineTexture*>(textures[1]);
+                        ::dice::hfe::dx9rend::EngineTexture*& dst1 = *reinterpret_cast< ::dice::hfe::dx9rend::EngineTexture**>(
+                            &::dice::hfe::dx9rend::Ra::raMaterialNormalMap(record->parameters));
+                        if (dst1 != t1)
+                        {
+                            ::dice::hfe::dx9rend::textureReleaseRef(dst1);
+                            dst1 = t1;
+                            if (t1) ::dice::hfe::dx9rend::textureAddRef(t1);
+                        }
+                    }
                 }
             }
         }

@@ -38,8 +38,13 @@ extern LightManager* g_LightManager;
 namespace {
 template<class R,class... A> R dispatch(void* self,unsigned int offset,A... args)
 {
+#if defined(_M_IX86) || defined(__i386__)
     typedef R(__fastcall* Fn)(void*,void*,A...);
     return reinterpret_cast<Fn>((*static_cast<void***>(self))[offset/4])(self,0,args...);
+#else
+    typedef R(*Fn)(void*,A...);
+    return reinterpret_cast<Fn>((*static_cast<void***>(self))[offset/4])(self,args...);
+#endif
 }
 template<class T> T& field(void* p,unsigned int offset)
 { return *reinterpret_cast<T*>(static_cast<unsigned char*>(p)+offset); }
@@ -176,7 +181,7 @@ void BundledMesh::allocatePartTransforms()
 {
     if (!m_partTransforms)
     {
-        m_partTransforms=static_cast<const Mat4**>(::renddx9abi::engineAlloc(4*m_template->m_maxPartCount));
+        m_partTransforms=static_cast<const Mat4**>(::renddx9abi::engineAlloc(sizeof(const Mat4*)*m_template->m_maxPartCount));
         for (unsigned int i=0;i<m_template->m_maxPartCount;++i)
             m_partTransforms[i]=&bundledMeshZeroMatrix();
     }
@@ -209,12 +214,12 @@ unsigned int BundledMesh::getPartCount() const { return m_lodRecord ? m_lodRecor
 void BundledMesh::setGeomIndex(int geom)
 {
     if (!m_template->m_loaded || !m_template->m_geoms.first) return;
-    const unsigned int count=static_cast<unsigned int>((m_template->m_geoms.last-m_template->m_geoms.first)/32);
+    const unsigned int count=static_cast<unsigned int>((m_template->m_geoms.last-m_template->m_geoms.first)/sizeof(BundledMeshGeom));
     if (static_cast<unsigned int>(geom)>=count || geom<0) return;
     if (m_geomIndex!=static_cast<unsigned int>(geom)) { m_lodIndex=0; m_lodExplicit=0; }
     m_geomIndex=geom;
     vc71::vector_layout& materials=reinterpret_cast<vc71::vector_layout*>(m_template->m_materials.first)[geom];
-    const unsigned int lods=materials.first ? static_cast<unsigned int>((materials.last-materials.first)/16) : 0;
+    const unsigned int lods=materials.first ? static_cast<unsigned int>((materials.last-materials.first)/sizeof(vc71::vector_layout)) : 0;
     if (m_lodIndex>=lods-1) m_lodIndex=lods-1;
     m_lodMaterials=reinterpret_cast<vc71::vector_layout*>(materials.first)+m_lodIndex;
     m_lodRecord=reinterpret_cast<BundledMeshLod*>(
@@ -222,7 +227,7 @@ void BundledMesh::setGeomIndex(int geom)
 }
 int BundledMesh::getGeomIndex() const { return static_cast<int>(m_geomIndex); }
 int BundledMesh::getGeomCount() const
-{ return m_template->m_geoms.first ? static_cast<int>((m_template->m_geoms.last-m_template->m_geoms.first)/32) : 0; }
+{ return m_template->m_geoms.first ? static_cast<int>((m_template->m_geoms.last-m_template->m_geoms.first)/sizeof(BundledMeshGeom)) : 0; }
 void BundledMesh::setLodIndex(int lod)
 {
     if (lod==-1) { m_lodExplicit=0; m_lodIndex=0; }
@@ -296,7 +301,7 @@ void* BundledMesh::getNextGeometry() const { return m_nextGeometry; }
 void BundledMesh::setTransparency(float value) { m_parameters.transparency.value=value; }
 void BundledMesh::initializeFromTemplate()
 {
-    if (m_template->m_geoms.first && static_cast<unsigned int>((m_template->m_geoms.last-m_template->m_geoms.first)/32)>=2)
+    if (m_template->m_geoms.first && static_cast<unsigned int>((m_template->m_geoms.last-m_template->m_geoms.first)/sizeof(BundledMeshGeom))>=2)
         m_geomIndex=1;
     dispatch<void>(this,0x6C,static_cast<int>(m_geomIndex));
     if (m_template->m_maxPartCount==1 && m_ownerObject)
@@ -418,8 +423,15 @@ void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
 }
 
 namespace {
-#define BM0(R,name) R __fastcall bm_##name(BundledMesh* s,void*) { return s->name(); }
-#define BM1(R,name,T) R __fastcall bm_##name(BundledMesh* s,void*,T v) { return s->name(v); }
+#if defined(_M_IX86) || defined(__i386__)
+#define BM_THUNK_ARGS , void*
+#define BM_CALLCONV __fastcall
+#else
+#define BM_THUNK_ARGS
+#define BM_CALLCONV
+#endif
+#define BM0(R,name) R BM_CALLCONV bm_##name(BundledMesh* s BM_THUNK_ARGS) { return s->name(); }
+#define BM1(R,name,T) R BM_CALLCONV bm_##name(BundledMesh* s BM_THUNK_ARGS,T v) { return s->name(v); }
 BM0(int,addRef) BM0(int,getRef) BM0(int,release) BM1(void*,queryInterface,unsigned int)
 BM1(void,setFov,float) BM0(float,getFov)
 BM1(void*,setShadowProjection,void*) BM0(void*,getShadowProjection) BM0(int,getGeometryType)
@@ -435,24 +447,26 @@ BM1(int,setDword29C,int) BM1(void*,setNextGeometry,void*) BM0(void*,getNextGeome
 BM1(void,setTransparency,float)
 #undef BM0
 #undef BM1
-void __fastcall bm_draw(BundledMesh* s,void*,void* a,void* b,void* c) { s->draw(a,b,c); }
-void __fastcall bm_shadow(BundledMesh* s,void*,void* a,void* b,void* c,void* d,void* e,void* f) { s->drawShadowMap(a,b,c,d,e,f); }
-void* __fastcall bm_destroy(void* s,void*,unsigned char flags) { return bundledMeshDestroyFlags(s,flags); }
-void __fastcall bm_setPart(BundledMesh* s,void*,const Mat4* value,int part) { s->setPartTransformation(value,part); }
-void __fastcall bm_setBones(BundledMesh* s,void*,const Mat4* value,int count) { s->setBoneTransforms(value,count); }
-void __fastcall bm_setName(BundledMesh* s,void*,const vc71::string& value) { s->m_name=value.c_str(); }
-void __fastcall bm_uvTranslate(BundledMesh* s,void*,int i,float x,float y) { s->setUvTranslation(i,x,y); }
-void __fastcall bm_uvRotate(BundledMesh* s,void*,int i,float angle) { s->setUvRotation(i,angle); }
-void __fastcall bm_uvTransform(BundledMesh* s,void*,int i,const Mat4* value) { s->setUvTransformation(i,value); }
+void BM_CALLCONV bm_draw(BundledMesh* s BM_THUNK_ARGS,void* a,void* b,void* c) { s->draw(a,b,c); }
+void BM_CALLCONV bm_shadow(BundledMesh* s BM_THUNK_ARGS,void* a,void* b,void* c,void* d,void* e,void* f) { s->drawShadowMap(a,b,c,d,e,f); }
+void* BM_CALLCONV bm_destroy(void* s BM_THUNK_ARGS,unsigned char flags) { return bundledMeshDestroyFlags(s,flags); }
+void BM_CALLCONV bm_setPart(BundledMesh* s BM_THUNK_ARGS,const Mat4* value,int part) { s->setPartTransformation(value,part); }
+void BM_CALLCONV bm_setBones(BundledMesh* s BM_THUNK_ARGS,const Mat4* value,int count) { s->setBoneTransforms(value,count); }
+void BM_CALLCONV bm_setName(BundledMesh* s BM_THUNK_ARGS,const vc71::string& value) { s->m_name=value.c_str(); }
+void BM_CALLCONV bm_uvTranslate(BundledMesh* s BM_THUNK_ARGS,int i,float x,float y) { s->setUvTranslation(i,x,y); }
+void BM_CALLCONV bm_uvRotate(BundledMesh* s BM_THUNK_ARGS,int i,float angle) { s->setUvRotation(i,angle); }
+void BM_CALLCONV bm_uvTransform(BundledMesh* s BM_THUNK_ARGS,int i,const Mat4* value) { s->setUvTransformation(i,value); }
 // Shared retail bodies: exact callee cleanup confirmed in the instruction census.
-void __fastcall bm_empty1(void*,void*,unsigned int) {}
-void __fastcall bm_empty2(void*,void*,unsigned int,unsigned int) {}
-bool __fastcall bm_false1(void*,void*,unsigned int) { return false; }
-bool __fastcall bm_false0(void*,void*) { return false; }
-int __fastcall bm_zero0(void*,void*) { return 0; }
-int __fastcall bm_zero1(void*,void*,unsigned int) { return 0; }
-int __fastcall bm_seven(void*,void*) { return 7; }
-void __fastcall bm_stamp(BundledMesh* s,void*) { s->m_visibleFrame=dx9rend::rendererFrameOrdinal(); }
+void BM_CALLCONV bm_empty1(void* BM_THUNK_ARGS,unsigned int) {}
+void BM_CALLCONV bm_empty2(void* BM_THUNK_ARGS,unsigned int,unsigned int) {}
+bool BM_CALLCONV bm_false1(void* BM_THUNK_ARGS,unsigned int) { return false; }
+bool BM_CALLCONV bm_false0(void* BM_THUNK_ARGS) { return false; }
+int BM_CALLCONV bm_zero0(void* BM_THUNK_ARGS) { return 0; }
+int BM_CALLCONV bm_zero1(void* BM_THUNK_ARGS,unsigned int) { return 0; }
+int BM_CALLCONV bm_seven(void* BM_THUNK_ARGS) { return 7; }
+void BM_CALLCONV bm_stamp(BundledMesh* s BM_THUNK_ARGS) { s->m_visibleFrame=dx9rend::rendererFrameOrdinal(); }
+#undef BM_THUNK_ARGS
+#undef BM_CALLCONV
 }
 #define BM_ENTRY(x) reinterpret_cast<void*>(&bm_##x)
 void* const g_bundledMeshVtable[62]={

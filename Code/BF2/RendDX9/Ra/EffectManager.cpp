@@ -409,6 +409,9 @@ private:
     // expanded source, insert-never-overwrite - with the host STL map instead.
     // [RETIRE-WHEN: a proven x64-safe implementation of the shipped node geometry exists.]
     std::map<std::string, vc71::string> m_memFiles;
+#if defined(_M_IX86) || defined(__i386__)
+    unsigned int     m_padA4;       // pad std::map (8B on x86 MSVC ABI) to 12B shipped layout
+#endif
 };
 
 #if defined(_M_IX86) || defined(__i386__)

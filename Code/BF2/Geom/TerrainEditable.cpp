@@ -744,7 +744,7 @@ void TerrainEditable::init()
     // allocation's null (QuadPatchEditable::init is not guarded) - both as shipped.
     m_patchCount = m_heightmapSizeX / m_patchSize;
     m_editablePatches = static_cast<QuadPatchEditable**>(
-        ::renddx9abi::engineAlloc(static_cast<unsigned int>(4 * m_patchCount * m_patchCount)));
+        ::renddx9abi::engineAlloc(static_cast<unsigned int>(sizeof(QuadPatchEditable*) * m_patchCount * m_patchCount)));
     int next = 0;
     for (int z = m_patchCount / -2; z < m_patchCount / 2; ++z)
     {

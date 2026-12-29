@@ -330,6 +330,23 @@ void  raShaderConstantsDestroyInPlace(void* object);
 void raMaterialParametersConstruct(void* storage);
 void raMaterialParametersDestroy(void* storage);
 void raMaterialParametersAssign(void* storage, const void* source);
+float* raMaterialDiffuseColor(void* storage);
+float* raMaterialSpecularColor(void* storage);
+float* raMaterialSpecularPower(void* storage);
+void*  raMaterialDiffuseMapHolder(void* storage);
+void*  raMaterialCubeMapHolder(void* storage);
+RaShader*& raMaterialWaterShader(void* storage);
+unsigned char& raMaterialAlphaBlendEnable(void* storage);
+unsigned char& raMaterialDepthWrite(void* storage);
+unsigned char& raMaterialAlphaTest(void* storage);
+int&           raMaterialCullMode(void* storage);
+int&           raMaterialAlphaTestRef(void* storage);
+void*&         raMaterialDiffuseMap(void* storage);
+void*&         raMaterialNormalMap(void* storage);
+void*&         raMaterialGiMap(void* storage);
+float*         raMaterialPosUnpack(void* storage);
+float&         raMaterialTexUnpack(void* storage);
+float*         raMaterialNormalUnpack(void* storage);
 // sub_10049FB0, shared by StaticMesh and BundledMesh vertex compression.
 unsigned int packVertexNormal(const float* normal);
 

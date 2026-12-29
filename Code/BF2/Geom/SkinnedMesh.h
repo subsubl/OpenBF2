@@ -210,7 +210,11 @@ public:
     // +0x360 .. +0x583 - raObjectParametersConstruct (0x100458E0), the same 0x224-byte block
     // StaticMesh embeds at its +0x38 and Terrain.cpp already drives. Its `Transparency` holder is
     // the +0x510 that slot +0xF4 writes.
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char       m_objectParameters[0x224];   // +0x360
+#else
+    alignas(8) unsigned char m_objectParameters[0x224 * 2];
+#endif
 
     // +0x584: the same unwritten-allocator vector shape again. The draw appends one 68-byte record
     // per gathered light here and walks it with (last - first) / 68.

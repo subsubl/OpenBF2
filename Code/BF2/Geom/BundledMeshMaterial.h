@@ -6,6 +6,7 @@
 #include "../../RendDX9Abi/Vc71Vector.h"
 #include "../../RendDX9Abi/Vc71Map.h"
 #include <cstddef>
+#include <cstdint>
 namespace dice { namespace hfe { namespace geom {
 class BundledMeshTemplate;
 class BundledMeshState;
@@ -14,7 +15,8 @@ class BundledMeshState;
 struct BundledMeshMapNode
 {
     BundledMeshMapNode *left, *parent, *right;
-    unsigned int key, value;
+    unsigned int key;
+    std::uintptr_t value;
     unsigned char color, isNil, pad[2];
 };
 #if defined(_M_IX86) || defined(__i386__)
@@ -22,7 +24,7 @@ static_assert(sizeof(BundledMeshMapNode)==24, "Bundled map node");
 #endif
 void bundledMeshMapConstruct(vc71::map_layout& map);
 BundledMeshMapNode* bundledMeshMapFind(const vc71::map_layout& map, unsigned int key);
-unsigned int& bundledMeshMapAt(vc71::map_layout& map, unsigned int key);
+std::uintptr_t& bundledMeshMapAt(vc71::map_layout& map, unsigned int key);
 void bundledMeshMapDestroy(vc71::map_layout& map);
 BundledMeshMapNode* bundledMeshMapNext(BundledMeshMapNode* node);
 class BundledMeshMaterial
@@ -42,7 +44,11 @@ public:
     unsigned int m_dword04;                                  // +004
     BundledMeshTemplate* m_template;                          // +008
     BundledMeshState* m_state;                               // +00C
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char m_parameters[0x150];                       // +010 Ra material block
+#else
+    alignas(8) unsigned char m_parameters[0x150 * 2];
+#endif
     int m_kind;                                             // +160
     unsigned int m_vertexStart;                             // +164
     unsigned int m_indexStart;                              // +168

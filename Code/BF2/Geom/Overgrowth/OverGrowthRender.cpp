@@ -55,6 +55,14 @@ template<class T> T& field(void* object, unsigned int offset)
 { return *reinterpret_cast<T*>(static_cast<unsigned char*>(object) + offset); }
 template<class T> const T& field(const void* object, unsigned int offset)
 { return *reinterpret_cast<const T*>(static_cast<const unsigned char*>(object) + offset); }
+template<class T> T& field(OverGrowth* object, unsigned int offset)
+{ return *reinterpret_cast<T*>(reinterpret_cast<unsigned char*>(object) + ogScaledOffset(offset)); }
+template<class T> const T& field(const OverGrowth* object, unsigned int offset)
+{ return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(object) + ogScaledOffset(offset)); }
+template<class T> T& field(OverGrowthCell* object, unsigned int offset)
+{ return *reinterpret_cast<T*>(reinterpret_cast<unsigned char*>(object) + ogScaledOffset(offset)); }
+template<class T> const T& field(const OverGrowthCell* object, unsigned int offset)
+{ return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(object) + ogScaledOffset(offset)); }
 
 
 // [INFERRED] names for the vegetation draw records whose strides are fixed below.
@@ -62,7 +70,7 @@ template<class T> const T& field(const void* object, unsigned int offset)
 // Instance draw-type indices are unchecked. Patch bounds are finalized before culling.
 
 
-const unsigned int kDrawTypeSize     = 0xA0;
+const unsigned int kDrawTypeSize     = ogScaledOffset(0xA0);
 const unsigned int kPatchSize        = 0x98;
 const int          kInstanceSize     = 0x60;   // 100CA6E0 / 100CAA05 (magic 0x2AAAAAAB, sar 4)
 const unsigned int kShadowRecordSize = 0x498;  // 100CB5E8, 101617A2 (LightManager +0x79C records)
@@ -94,7 +102,7 @@ inline const Vec3& translationOf(const Mat4& transform)
 
 inline void* geometrySlot(void* geometry, unsigned int offset)
 {
-    return (*reinterpret_cast<void***>(geometry))[offset / sizeof(void*)];
+    return (*reinterpret_cast<void***>(geometry))[offset / 4];
 }
 
 // +0x18 draw(renderView, occluder, flag), `retn 0Ch` (StaticMesh 0x100FF510). The OverGrowth draw
@@ -547,8 +555,8 @@ void resetGeometryPools(void* self)
         const unsigned char* const first = field<unsigned char*>(self, 0x50);
         if (!first || index >= vectorCount(first, field<unsigned char*>(self, 0x54), kDrawTypeSize))
             break;
-        field<unsigned int>(field<unsigned char*>(self, 0x50) + index * kDrawTypeSize, 0x38) = 0;
-        field<unsigned int>(field<unsigned char*>(self, 0x50) + index * kDrawTypeSize, 0x88) = 0;
+        field<unsigned int>(field<unsigned char*>(self, 0x50) + index * kDrawTypeSize, ogScaledOffset(0x38)) = 0;
+        field<unsigned int>(field<unsigned char*>(self, 0x50) + index * kDrawTypeSize, ogScaledOffset(0x88)) = 0;
     }
 }
 
@@ -588,7 +596,7 @@ inline bool objectDrawerOccludes(IBase* drawer, void* geometry)
 {
     typedef bool (__fastcall* OccludedFn)(void*, void*, void*);
     void** const table = *reinterpret_cast<void***>(drawer);
-    return reinterpret_cast<OccludedFn>(table[0x38 / sizeof(void*)])(drawer, 0, geometry);
+    return reinterpret_cast<OccludedFn>(table[0x38 / 4])(drawer, 0, geometry);
 }
 
 // The host call. IObjectTemplate::getCullRadiusScale - MSVC slot 28 = +0x70 in this tree's table
@@ -665,7 +673,7 @@ void OverGrowth::render(IRenderView* view, float time)
                 if (!(ratio < 1.0f))                                        // `test ah,5; jp`
                     continue;
 
-                void* const geometry = acquireGeometry(type + 0x50, instance);
+                void* const geometry = acquireGeometry(type + ogScaledOffset(0x50), instance);
                 {
                     const Mat4* const transform = geometryTransformation(geometry);  // +0x48
                     const float radius = geometryBoundingRadius(geometry);           // +0x44
@@ -799,7 +807,7 @@ void OverGrowth::collectShadowGeometry(OverGrowthShadowVolumes* records, OverGro
                 if (!held)
                     continue;
 
-                unsigned char* const pool = field<void*>(type, 0x1C) ? type : type + 0x50;
+                unsigned char* const pool = field<void*>(type, ogScaledOffset(0x1C)) ? type : type + ogScaledOffset(0x50);
                 void* geometry = acquireGeometry(pool, instance);
                 // [CHOSEN, not recovered] growth policy: see acquireGeometry (0x1009A340 stand-in).
                 vc71::vectorPushBackIn(output, sizeof(void*), &geometry);

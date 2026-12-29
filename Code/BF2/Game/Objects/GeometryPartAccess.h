@@ -8,8 +8,10 @@
 #include "../../Math/Mat4.h"
 #include <cstring>
 #include <string>
-#if defined(_MSC_VER) && defined(_M_IX86)
+#if (defined(_MSC_VER) && defined(_M_IX86)) || !defined(BF2_DEDICATED_SERVER)
 #include "../../../RendDX9Abi/Vc71String.h"
+#endif
+#if defined(_MSC_VER) && defined(_M_IX86)
 #define BF2_GEOMETRY_PART_CALL __thiscall
 #else
 #define BF2_GEOMETRY_PART_CALL
@@ -19,7 +21,7 @@ namespace dice { namespace hfe { namespace world { namespace geometry_part {
 
 template<class Function> inline Function slot(void* geometry, unsigned int pe, unsigned int elf)
 {
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) || !defined(BF2_DEDICATED_SERVER)
     const unsigned int offset = pe;
 #else
     const unsigned int offset = elf;
@@ -69,7 +71,7 @@ inline void* getTemplate(void* geometry)
 
 inline bool templateNameEquals(void* objectTemplate, const char* name)
 {
-#if defined(_MSC_VER) && defined(_M_IX86)
+#if (defined(_MSC_VER) && defined(_M_IX86)) || !defined(BF2_DEDICATED_SERVER)
     // MeshTemplate::getName returns vc71::string even in the native renderer. Read its
     // borrowed view without creating/destroying a string or importing the renderer allocator.
     typedef const vc71::string& (BF2_GEOMETRY_PART_CALL* Function)(void*);
