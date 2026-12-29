@@ -1,6 +1,5 @@
-// [PLATFORM] Linux-only D3DXCreateEffect implementation backed by vkd3d-shader 2.2.
-// Phase 1: forwards BF2's D3DXMACRO array and ID3DXInclude callbacks directly into
-// vkd3d_shader_compile(fx_2_0) and logs per-shader compile results and bytecode sizes.
+// [PLATFORM] Linux-only D3DXCreateEffect implementation backed by vkd3d-shader 2.2 (d3dbc)
+// and DXVK-Native IDirect3DDevice9 vertex/pixel shaders.
 // Windows builds ignore this file entirely.
 
 #ifndef _WIN32
@@ -26,20 +25,517 @@ struct _GLYPHMETRICSFLOAT; typedef struct _GLYPHMETRICSFLOAT GLYPHMETRICSFLOAT;
 #include <d3dx9.h>
 #include <vkd3d/vkd3d_shader.h>
 
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <string>
 #include <vector>
 
 namespace {
+
+inline bool isIdentStart(char c)
+{
+    return std::isalpha(static_cast<unsigned char>(c)) || c == '_';
+}
+
+inline bool isIdentChar(char c)
+{
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+}
+
+inline std::string toLowerAscii(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+inline std::string trim(const std::string& s)
+{
+    size_t a = 0;
+    while (a < s.size() && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
+    size_t b = s.size();
+    while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
+    return s.substr(a, b - a);
+}
+
+std::string upgradeProfile(const std::string& p)
+{
+    std::string lp = toLowerAscii(p);
+    if (lp == "vs_1_0" || lp == "vs_1_1") return "vs_2_0";
+    if (lp == "ps_1_0" || lp == "ps_1_1" || lp == "ps_1_2" || lp == "ps_1_3" || lp == "ps_1_4")
+        return "ps_2_0";
+    return lp;
+}
+
+size_t findMatchingBrace(const std::string& s, size_t openPos)
+{
+    int depth = 0;
+    for (size_t i = openPos; i < s.size(); ++i)
+    {
+        if (s[i] == '{') ++depth;
+        else if (s[i] == '}')
+        {
+            --depth;
+            if (depth == 0)
+                return i;
+        }
+    }
+    return std::string::npos;
+}
+
+size_t findMatchingAngle(const std::string& s, size_t openPos)
+{
+    int depth = 0;
+    for (size_t i = openPos; i < s.size(); ++i)
+    {
+        if (s[i] == '<') ++depth;
+        else if (s[i] == '>')
+        {
+            --depth;
+            if (depth == 0)
+                return i;
+        }
+    }
+    return std::string::npos;
+}
+
+std::string stripComments(const std::string& src)
+{
+    std::string out;
+    out.reserve(src.size());
+    size_t i = 0;
+    const size_t n = src.size();
+    while (i < n)
+    {
+        if (i + 1 < n && src[i] == '/' && src[i + 1] == '/')
+        {
+            while (i < n && src[i] != '\n') ++i;
+        }
+        else if (i + 1 < n && src[i] == '/' && src[i + 1] == '*')
+        {
+            i += 2;
+            while (i + 1 < n && !(src[i] == '*' && src[i + 1] == '/'))
+            {
+                if (src[i] == '\n') out.push_back('\n');
+                ++i;
+            }
+            if (i + 1 < n) i += 2;
+        }
+        else
+        {
+            out.push_back(src[i++]);
+        }
+    }
+    return out;
+}
+
+std::string stripLineDirectives(const std::string& src)
+{
+    std::string out;
+    out.reserve(src.size());
+    size_t i = 0;
+    const size_t n = src.size();
+    while (i < n)
+    {
+        size_t lineEnd = src.find('\n', i);
+        if (lineEnd == std::string::npos) lineEnd = n;
+        std::string line = src.substr(i, lineEnd - i);
+        std::string t = trim(line);
+        if (!t.empty() && t[0] == '#')
+        {
+            // Keep #pragma or skip #line from preprocessor
+            if (t.compare(0, 5, "#line") == 0)
+            {
+                out.push_back('\n');
+                i = (lineEnd < n) ? lineEnd + 1 : n;
+                continue;
+            }
+        }
+        out.append(line);
+        if (lineEnd < n) out.push_back('\n');
+        i = (lineEnd < n) ? lineEnd + 1 : n;
+    }
+    return out;
+}
+
+bool parseCompileExpr(const std::string& rhs, std::string& outProfile, std::string& outEntry)
+{
+    size_t p = 0;
+    while (p < rhs.size() && std::isspace(static_cast<unsigned char>(rhs[p]))) ++p;
+    if (rhs.compare(p, 7, "compile") != 0 || (p + 7 < rhs.size() && isIdentChar(rhs[p + 7])))
+        return false;
+    p += 7;
+    while (p < rhs.size() && std::isspace(static_cast<unsigned char>(rhs[p]))) ++p;
+    size_t pStart = p;
+    while (p < rhs.size() && isIdentChar(rhs[p])) ++p;
+    if (p == pStart) return false;
+    outProfile = upgradeProfile(rhs.substr(pStart, p - pStart));
+
+    while (p < rhs.size() && std::isspace(static_cast<unsigned char>(rhs[p]))) ++p;
+    size_t eStart = p;
+    while (p < rhs.size() && isIdentChar(rhs[p])) ++p;
+    if (p == eStart) return false;
+    outEntry = rhs.substr(eStart, p - eStart);
+    return true;
+}
+
+DWORD parseBoolOrInt(const std::string& val, bool& ok)
+{
+    std::string lv = toLowerAscii(trim(val));
+    ok = true;
+    if (lv == "true") return 1;
+    if (lv == "false") return 0;
+    char* end = 0;
+    long v = std::strtol(lv.c_str(), &end, 0);
+    if (end != lv.c_str()) return static_cast<DWORD>(v);
+    ok = false;
+    return 0;
+}
+
+bool parseBlend(const std::string& val, DWORD& out)
+{
+    std::string lv = toLowerAscii(trim(val));
+    if (lv == "zero") { out = D3DBLEND_ZERO; return true; }
+    if (lv == "one") { out = D3DBLEND_ONE; return true; }
+    if (lv == "srccolor") { out = D3DBLEND_SRCCOLOR; return true; }
+    if (lv == "invsrccolor") { out = D3DBLEND_INVSRCCOLOR; return true; }
+    if (lv == "srcalpha") { out = D3DBLEND_SRCALPHA; return true; }
+    if (lv == "invsrcalpha") { out = D3DBLEND_INVSRCALPHA; return true; }
+    if (lv == "destalpha") { out = D3DBLEND_DESTALPHA; return true; }
+    if (lv == "invdestalpha") { out = D3DBLEND_INVDESTALPHA; return true; }
+    if (lv == "destcolor") { out = D3DBLEND_DESTCOLOR; return true; }
+    if (lv == "invdestcolor") { out = D3DBLEND_INVDESTCOLOR; return true; }
+    return false;
+}
+
+bool parseCull(const std::string& val, DWORD& out)
+{
+    std::string lv = toLowerAscii(trim(val));
+    if (lv == "none") { out = D3DCULL_NONE; return true; }
+    if (lv == "cw") { out = D3DCULL_CW; return true; }
+    if (lv == "ccw") { out = D3DCULL_CCW; return true; }
+    return false;
+}
+
+bool parseAddress(const std::string& val, DWORD& out)
+{
+    std::string lv = toLowerAscii(trim(val));
+    if (lv == "wrap") { out = D3DTADDRESS_WRAP; return true; }
+    if (lv == "mirror") { out = D3DTADDRESS_MIRROR; return true; }
+    if (lv == "clamp") { out = D3DTADDRESS_CLAMP; return true; }
+    if (lv == "border") { out = D3DTADDRESS_BORDER; return true; }
+    return false;
+}
+
+bool parseFilter(const std::string& val, DWORD& out)
+{
+    std::string lv = toLowerAscii(trim(val));
+    if (lv == "none") { out = D3DTEXF_NONE; return true; }
+    if (lv == "point") { out = D3DTEXF_POINT; return true; }
+    if (lv == "linear") { out = D3DTEXF_LINEAR; return true; }
+    if (lv == "anisotropic") { out = D3DTEXF_ANISOTROPIC; return true; }
+    return false;
+}
+
+struct StateEntry
+{
+    D3DRENDERSTATETYPE state;
+    DWORD value;
+};
+
+struct SamplerStateEntry
+{
+    DWORD stage;
+    D3DSAMPLERSTATETYPE type;
+    DWORD value;
+};
+
+struct TextureBind
+{
+    DWORD stage;
+    std::string paramName;
+};
+
+struct ParsedPass
+{
+    std::string name;
+    std::string vsProfile;
+    std::string vsEntry;
+    std::string psProfile;
+    std::string psEntry;
+    IDirect3DVertexShader9* vs = 0;
+    IDirect3DPixelShader9* ps = 0;
+    std::vector<StateEntry> renderStates;
+    std::vector<SamplerStateEntry> samplerStates;
+    std::vector<TextureBind> textures;
+};
+
+struct ParsedAnnotation
+{
+    std::string name;
+    std::vector<int> intValues;
+};
+
+struct ParsedTechnique
+{
+    std::string name;
+    std::vector<ParsedAnnotation> annotations;
+    std::vector<ParsedPass> passes;
+    bool valid = false;
+};
+
+struct ParamSlot
+{
+    std::string name;
+    std::string semantic;
+    std::vector<unsigned char> data;
+    IDirect3DBaseTexture9* texture = 0;
+    bool isTexture = false;
+};
+
+void parseAnnotationInts(const std::string& body, std::vector<ParsedAnnotation>& out)
+{
+    size_t pos = 0;
+    while (pos < body.size())
+    {
+        size_t semi = body.find(';', pos);
+        if (semi == std::string::npos) break;
+        std::string stmt = trim(body.substr(pos, semi - pos));
+        pos = semi + 1;
+        size_t eq = stmt.find('=');
+        if (eq == std::string::npos) continue;
+        std::string lhs = trim(stmt.substr(0, eq));
+        std::string rhs = trim(stmt.substr(eq + 1));
+
+        // Check for `int Declaration[]`
+        size_t br = lhs.find('[');
+        if (br != std::string::npos)
+            lhs = trim(lhs.substr(0, br));
+        size_t sp = lhs.rfind(' ');
+        if (sp == std::string::npos) continue;
+        std::string annName = trim(lhs.substr(sp + 1));
+
+        size_t lb = rhs.find('{');
+        size_t rb = rhs.rfind('}');
+        if (lb == std::string::npos || rb == std::string::npos || rb <= lb) continue;
+
+        ParsedAnnotation ann;
+        ann.name = annName;
+        std::string list = rhs.substr(lb + 1, rb - lb - 1);
+        size_t lp = 0;
+        while (lp < list.size())
+        {
+            size_t comma = list.find(',', lp);
+            std::string tok = trim(list.substr(lp, comma == std::string::npos ? std::string::npos : comma - lp));
+            if (!tok.empty())
+            {
+                char* end = 0;
+                long v = std::strtol(tok.c_str(), &end, 0);
+                if (end != tok.c_str())
+                    ann.intValues.push_back(static_cast<int>(v));
+            }
+            if (comma == std::string::npos) break;
+            lp = comma + 1;
+        }
+        if (!ann.intValues.empty())
+            out.push_back(ann);
+    }
+}
+
+void parsePassBody(const std::string& body, ParsedPass& pass)
+{
+    size_t pos = 0;
+    while (pos < body.size())
+    {
+        size_t semi = body.find(';', pos);
+        if (semi == std::string::npos) break;
+        std::string stmt = trim(body.substr(pos, semi - pos));
+        pos = semi + 1;
+        if (stmt.empty()) continue;
+
+        size_t eq = stmt.find('=');
+        if (eq == std::string::npos) continue;
+        std::string lhs = trim(stmt.substr(0, eq));
+        std::string rhs = trim(stmt.substr(eq + 1));
+        std::string llhs = toLowerAscii(lhs);
+
+        if (llhs == "vertexshader")
+        {
+            parseCompileExpr(rhs, pass.vsProfile, pass.vsEntry);
+        }
+        else if (llhs == "pixelshader")
+        {
+            parseCompileExpr(rhs, pass.psProfile, pass.psEntry);
+        }
+        else if (llhs == "alphablendenable")
+        {
+            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+            if (ok) pass.renderStates.push_back({ D3DRS_ALPHABLENDENABLE, v });
+        }
+        else if (llhs == "alphatestenable")
+        {
+            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+            if (ok) pass.renderStates.push_back({ D3DRS_ALPHATESTENABLE, v });
+        }
+        else if (llhs == "alpharef")
+        {
+            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+            if (ok) pass.renderStates.push_back({ D3DRS_ALPHAREF, v });
+        }
+        else if (llhs == "zenable")
+        {
+            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+            if (ok) pass.renderStates.push_back({ D3DRS_ZENABLE, v });
+        }
+        else if (llhs == "zwriteenable")
+        {
+            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+            if (ok) pass.renderStates.push_back({ D3DRS_ZWRITEENABLE, v });
+        }
+        else if (llhs == "srcblend")
+        {
+            DWORD v = 0;
+            if (parseBlend(rhs, v)) pass.renderStates.push_back({ D3DRS_SRCBLEND, v });
+        }
+        else if (llhs == "destblend")
+        {
+            DWORD v = 0;
+            if (parseBlend(rhs, v)) pass.renderStates.push_back({ D3DRS_DESTBLEND, v });
+        }
+        else if (llhs == "cullmode")
+        {
+            DWORD v = 0;
+            if (parseCull(rhs, v)) pass.renderStates.push_back({ D3DRS_CULLMODE, v });
+        }
+        else if (llhs.compare(0, 8, "texture[") == 0)
+        {
+            DWORD stage = static_cast<DWORD>(std::strtoul(llhs.c_str() + 8, 0, 10));
+            std::string p = rhs;
+            if (p.size() >= 2 && p.front() == '(' && p.back() == ')')
+                p = trim(p.substr(1, p.size() - 2));
+            if (!p.empty() && toLowerAscii(p) != "null")
+                pass.textures.push_back({ stage, p });
+        }
+        else if (llhs.compare(0, 9, "addressu[") == 0)
+        {
+            DWORD stage = static_cast<DWORD>(std::strtoul(llhs.c_str() + 9, 0, 10));
+            DWORD v = 0;
+            if (parseAddress(rhs, v)) pass.samplerStates.push_back({ stage, D3DSAMP_ADDRESSU, v });
+        }
+        else if (llhs.compare(0, 9, "addressv[") == 0)
+        {
+            DWORD stage = static_cast<DWORD>(std::strtoul(llhs.c_str() + 9, 0, 10));
+            DWORD v = 0;
+            if (parseAddress(rhs, v)) pass.samplerStates.push_back({ stage, D3DSAMP_ADDRESSV, v });
+        }
+        else if (llhs.compare(0, 10, "minfilter[") == 0)
+        {
+            DWORD stage = static_cast<DWORD>(std::strtoul(llhs.c_str() + 10, 0, 10));
+            DWORD v = 0;
+            if (parseFilter(rhs, v)) pass.samplerStates.push_back({ stage, D3DSAMP_MINFILTER, v });
+        }
+        else if (llhs.compare(0, 10, "magfilter[") == 0)
+        {
+            DWORD stage = static_cast<DWORD>(std::strtoul(llhs.c_str() + 10, 0, 10));
+            DWORD v = 0;
+            if (parseFilter(rhs, v)) pass.samplerStates.push_back({ stage, D3DSAMP_MAGFILTER, v });
+        }
+        else if (llhs.compare(0, 10, "mipfilter[") == 0)
+        {
+            DWORD stage = static_cast<DWORD>(std::strtoul(llhs.c_str() + 10, 0, 10));
+            DWORD v = 0;
+            if (parseFilter(rhs, v)) pass.samplerStates.push_back({ stage, D3DSAMP_MIPFILTER, v });
+        }
+    }
+}
+
+void parseTechniques(const std::string& src, std::string& outHlsl, std::vector<ParsedTechnique>& outTechs)
+{
+    outHlsl.clear();
+    outHlsl.reserve(src.size());
+    size_t i = 0;
+    const size_t n = src.size();
+    while (i < n)
+    {
+        const bool prevOk = (i == 0) || !isIdentChar(src[i - 1]);
+        if (prevOk && src.compare(i, 9, "technique") == 0 &&
+            (i + 9 < n && !isIdentChar(src[i + 9])))
+        {
+            size_t p = i + 9;
+            while (p < n && std::isspace(static_cast<unsigned char>(src[p]))) ++p;
+            size_t nameStart = p;
+            while (p < n && isIdentChar(src[p])) ++p;
+            std::string techName = src.substr(nameStart, p - nameStart);
+
+            while (p < n && std::isspace(static_cast<unsigned char>(src[p]))) ++p;
+            ParsedTechnique tech;
+            tech.name = techName;
+
+            if (p < n && src[p] == '<')
+            {
+                size_t closeA = findMatchingAngle(src, p);
+                if (closeA != std::string::npos)
+                {
+                    parseAnnotationInts(src.substr(p + 1, closeA - p - 1), tech.annotations);
+                    p = closeA + 1;
+                }
+            }
+            while (p < n && std::isspace(static_cast<unsigned char>(src[p]))) ++p;
+            if (p < n && src[p] == '{')
+            {
+                size_t closeB = findMatchingBrace(src, p);
+                if (closeB != std::string::npos)
+                {
+                    std::string body = src.substr(p + 1, closeB - p - 1);
+                    size_t bp = 0;
+                    while (bp < body.size())
+                    {
+                        const bool pPrevOk = (bp == 0) || !isIdentChar(body[bp - 1]);
+                        if (pPrevOk && body.compare(bp, 4, "pass") == 0 &&
+                            (bp + 4 < body.size() && !isIdentChar(body[bp + 4])))
+                        {
+                            size_t q = bp + 4;
+                            while (q < body.size() && std::isspace(static_cast<unsigned char>(body[q]))) ++q;
+                            size_t pnStart = q;
+                            while (q < body.size() && isIdentChar(body[q])) ++q;
+                            std::string passName = body.substr(pnStart, q - pnStart);
+                            while (q < body.size() && std::isspace(static_cast<unsigned char>(body[q]))) ++q;
+                            if (q < body.size() && body[q] == '{')
+                            {
+                                size_t pClose = findMatchingBrace(body, q);
+                                if (pClose != std::string::npos)
+                                {
+                                    ParsedPass pp;
+                                    pp.name = passName;
+                                    parsePassBody(body.substr(q + 1, pClose - q - 1), pp);
+                                    tech.passes.push_back(pp);
+                                    bp = pClose + 1;
+                                    continue;
+                                }
+                            }
+                        }
+                        ++bp;
+                    }
+                    outTechs.push_back(tech);
+                    i = closeB + 1;
+                    continue;
+                }
+            }
+        }
+        outHlsl.push_back(src[i++]);
+    }
+}
 
 int vkd3dOpenInclude(const char* filename, bool local, const char* parentData,
                      void* context, struct vkd3d_shader_code* out)
 {
     if (!context || !filename || !out)
         return VKD3D_ERROR;
-
     ID3DXInclude* inc = static_cast<ID3DXInclude*>(context);
     const void* data = 0;
     UINT bytes = 0;
@@ -47,7 +543,6 @@ int vkd3dOpenInclude(const char* filename, bool local, const char* parentData,
                                  filename, parentData, &data, &bytes);
     if (FAILED(hr) || !data)
         return VKD3D_ERROR;
-
     out->code = data;
     out->size = bytes;
     return VKD3D_OK;
@@ -57,15 +552,439 @@ void vkd3dCloseInclude(const struct vkd3d_shader_code* code, void* context)
 {
     if (!context || !code || !code->code)
         return;
-
-    ID3DXInclude* inc = static_cast<ID3DXInclude*>(context);
-    inc->Close(code->code);
+    static_cast<ID3DXInclude*>(context)->Close(code->code);
 }
+
+bool compileStageToD3dbc(const std::string& hlsl, const std::string& profile,
+                         const std::string& entry, std::vector<unsigned char>& outBytes)
+{
+    vkd3d_shader_hlsl_source_info hlslInfo;
+    std::memset(&hlslInfo, 0, sizeof(hlslInfo));
+    hlslInfo.type = VKD3D_SHADER_STRUCTURE_TYPE_HLSL_SOURCE_INFO;
+    hlslInfo.entry_point = entry.c_str();
+    hlslInfo.profile = profile.c_str();
+
+    vkd3d_shader_compile_option opts[2];
+    opts[0].name = VKD3D_SHADER_COMPILE_OPTION_API_VERSION;
+    opts[0].value = VKD3D_SHADER_API_VERSION_1_14;
+    opts[1].name = VKD3D_SHADER_COMPILE_OPTION_BACKWARD_COMPATIBILITY;
+    opts[1].value = VKD3D_SHADER_COMPILE_OPTION_BACKCOMPAT_ALLOW_HALF_GLOBALS;
+
+    vkd3d_shader_compile_info info;
+    std::memset(&info, 0, sizeof(info));
+    info.type = VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO;
+    info.next = &hlslInfo;
+    info.source.code = hlsl.data();
+    info.source.size = hlsl.size();
+    info.source_type = VKD3D_SHADER_SOURCE_HLSL;
+    info.target_type = VKD3D_SHADER_TARGET_D3D_BYTECODE;
+    info.options = opts;
+    info.option_count = 2;
+    info.log_level = VKD3D_SHADER_LOG_ERROR;
+
+    vkd3d_shader_code outCode;
+    std::memset(&outCode, 0, sizeof(outCode));
+    char* messages = 0;
+    const int ret = vkd3d_shader_compile(&info, &outCode, &messages);
+    if (ret != VKD3D_OK && messages && messages[0])
+    {
+        static int s_errLogged = 0;
+        if (s_errLogged < 8)
+        {
+            ++s_errLogged;
+            std::fprintf(stderr, "  [d3dbc fail %s %s ret=%d] %.280s\n",
+                         profile.c_str(), entry.c_str(), ret, messages);
+            std::fflush(stderr);
+        }
+    }
+    if (messages)
+        vkd3d_shader_free_messages(messages);
+
+    if (ret == VKD3D_OK && outCode.code && outCode.size > 0)
+    {
+        const unsigned char* b = static_cast<const unsigned char*>(outCode.code);
+        outBytes.assign(b, b + outCode.size);
+        vkd3d_shader_free_shader_code(&outCode);
+        return true;
+    }
+    return false;
+}
+
+class NativeD3DXEffect final : public ID3DXEffect
+{
+public:
+    NativeD3DXEffect(IDirect3DDevice9* device, std::vector<ParsedTechnique> techs)
+        : m_device(device), m_techs(std::move(techs))
+    {
+        if (m_device) m_device->AddRef();
+        for (size_t i = 0; i < m_techs.size(); ++i)
+        {
+            if (m_techs[i].valid && !m_currentTech)
+                m_currentTech = makeTechHandle(i);
+        }
+    }
+
+    ~NativeD3DXEffect()
+    {
+        for (auto& t : m_techs)
+        {
+            for (auto& p : t.passes)
+            {
+                if (p.vs) { p.vs->Release(); p.vs = 0; }
+                if (p.ps) { p.ps->Release(); p.ps = 0; }
+            }
+        }
+        for (auto& kv : m_params)
+        {
+            if (kv.second.texture) { kv.second.texture->Release(); kv.second.texture = 0; }
+        }
+        if (m_stateManager) { m_stateManager->Release(); m_stateManager = 0; }
+        if (m_device) { m_device->Release(); m_device = 0; }
+    }
+
+    // IUnknown
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID, void** out) override
+    {
+        if (!out) return E_POINTER;
+        AddRef();
+        *out = static_cast<ID3DXEffect*>(this);
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(++m_refCount); }
+    ULONG STDMETHODCALLTYPE Release() override
+    {
+        ULONG r = static_cast<ULONG>(--m_refCount);
+        if (r == 0) delete this;
+        return r;
+    }
+
+    // ID3DXBaseEffect
+    HRESULT STDMETHODCALLTYPE GetDesc(D3DXEFFECT_DESC* desc) override
+    {
+        if (!desc) return E_INVALIDARG;
+        std::memset(desc, 0, sizeof(*desc));
+        desc->Parameters = static_cast<UINT>(m_params.size());
+        desc->Techniques = static_cast<UINT>(m_techs.size());
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetParameterDesc(D3DXHANDLE, D3DXPARAMETER_DESC* desc) override
+    {
+        if (!desc) return E_INVALIDARG;
+        std::memset(desc, 0, sizeof(*desc));
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetTechniqueDesc(D3DXHANDLE h, D3DXTECHNIQUE_DESC* desc) override
+    {
+        if (!desc) return E_INVALIDARG;
+        const ParsedTechnique* t = resolveTech(h);
+        if (!t) return E_INVALIDARG;
+        std::memset(desc, 0, sizeof(*desc));
+        desc->Name = t->name.c_str();
+        desc->Passes = static_cast<UINT>(t->passes.size());
+        desc->Annotations = static_cast<UINT>(t->annotations.size());
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetPassDesc(D3DXHANDLE, D3DXPASS_DESC* desc) override
+    {
+        if (!desc) return E_INVALIDARG;
+        std::memset(desc, 0, sizeof(*desc));
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetFunctionDesc(D3DXHANDLE, D3DXFUNCTION_DESC* desc) override
+    {
+        if (!desc) return E_INVALIDARG;
+        std::memset(desc, 0, sizeof(*desc));
+        return S_OK;
+    }
+    D3DXHANDLE STDMETHODCALLTYPE GetParameter(D3DXHANDLE, UINT index) override
+    {
+        if (index >= m_paramNames.size()) return 0;
+        return m_paramNames[index].c_str();
+    }
+    D3DXHANDLE STDMETHODCALLTYPE GetParameterByName(D3DXHANDLE, const char* name) override
+    {
+        if (!name || !name[0]) return 0;
+        return getOrCreateParam(name);
+    }
+    D3DXHANDLE STDMETHODCALLTYPE GetParameterBySemantic(D3DXHANDLE, const char* semantic) override
+    {
+        if (!semantic || !semantic[0]) return 0;
+        return getOrCreateParam(semantic);
+    }
+    D3DXHANDLE STDMETHODCALLTYPE GetParameterElement(D3DXHANDLE, UINT) override { return 0; }
+    D3DXHANDLE STDMETHODCALLTYPE GetTechnique(UINT index) override
+    {
+        return (index < m_techs.size()) ? makeTechHandle(index) : 0;
+    }
+    D3DXHANDLE STDMETHODCALLTYPE GetTechniqueByName(const char* name) override
+    {
+        if (!name) return 0;
+        std::string ln = toLowerAscii(name);
+        for (size_t i = 0; i < m_techs.size(); ++i)
+        {
+            if (toLowerAscii(m_techs[i].name) == ln)
+                return makeTechHandle(i);
+        }
+        return 0;
+    }
+    D3DXHANDLE STDMETHODCALLTYPE GetPass(D3DXHANDLE tech, UINT index) override
+    {
+        const ParsedTechnique* t = resolveTech(tech);
+        if (!t || index >= t->passes.size()) return 0;
+        return reinterpret_cast<D3DXHANDLE>(static_cast<uintptr_t>(0x20000 + index));
+    }
+    D3DXHANDLE STDMETHODCALLTYPE GetPassByName(D3DXHANDLE, const char*) override { return 0; }
+    D3DXHANDLE STDMETHODCALLTYPE GetFunction(UINT) override { return 0; }
+    D3DXHANDLE STDMETHODCALLTYPE GetFunctionByName(const char*) override { return 0; }
+    D3DXHANDLE STDMETHODCALLTYPE GetAnnotation(D3DXHANDLE, UINT) override { return 0; }
+    D3DXHANDLE STDMETHODCALLTYPE GetAnnotationByName(D3DXHANDLE obj, const char* name) override
+    {
+        if (!name) return 0;
+        const ParsedTechnique* t = resolveTech(obj);
+        if (!t) return 0;
+        std::string ln = toLowerAscii(name);
+        for (const auto& a : t->annotations)
+        {
+            if (toLowerAscii(a.name) == ln)
+                return reinterpret_cast<D3DXHANDLE>(&a);
+        }
+        return 0;
+    }
+    HRESULT STDMETHODCALLTYPE SetValue(D3DXHANDLE h, const void* data, UINT bytes) override
+    {
+        ParamSlot* p = findParam(h);
+        if (!p || !data || !bytes) return S_OK;
+        p->data.assign(static_cast<const unsigned char*>(data),
+                       static_cast<const unsigned char*>(data) + bytes);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetValue(D3DXHANDLE h, void* data, UINT bytes) override
+    {
+        if (!h || !data || !bytes) return E_INVALIDARG;
+        // Check if it's a technique annotation handle.
+        for (const auto& t : m_techs)
+        {
+            for (const auto& a : t.annotations)
+            {
+                if (h == reinterpret_cast<D3DXHANDLE>(&a))
+                {
+                    const size_t avail = a.intValues.size() * sizeof(int);
+                    std::memcpy(data, a.intValues.data(), std::min<size_t>(avail, bytes));
+                    return S_OK;
+                }
+            }
+        }
+        ParamSlot* p = findParam(h);
+        if (p && !p->data.empty())
+            std::memcpy(data, p->data.data(), std::min<size_t>(p->data.size(), bytes));
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetBool(D3DXHANDLE h, WINBOOL b) override { return SetValue(h, &b, sizeof(b)); }
+    HRESULT STDMETHODCALLTYPE GetBool(D3DXHANDLE h, WINBOOL* b) override { return b ? GetValue(h, b, sizeof(*b)) : E_INVALIDARG; }
+    HRESULT STDMETHODCALLTYPE SetBoolArray(D3DXHANDLE h, const WINBOOL* b, UINT c) override { return SetValue(h, b, c * sizeof(WINBOOL)); }
+    HRESULT STDMETHODCALLTYPE GetBoolArray(D3DXHANDLE h, WINBOOL* b, UINT c) override { return b ? GetValue(h, b, c * sizeof(WINBOOL)) : E_INVALIDARG; }
+    HRESULT STDMETHODCALLTYPE SetInt(D3DXHANDLE h, INT n) override { return SetValue(h, &n, sizeof(n)); }
+    HRESULT STDMETHODCALLTYPE GetInt(D3DXHANDLE h, INT* n) override { return n ? GetValue(h, n, sizeof(*n)) : E_INVALIDARG; }
+    HRESULT STDMETHODCALLTYPE SetIntArray(D3DXHANDLE h, const INT* n, UINT c) override { return SetValue(h, n, c * sizeof(INT)); }
+    HRESULT STDMETHODCALLTYPE GetIntArray(D3DXHANDLE h, INT* n, UINT c) override { return n ? GetValue(h, n, c * sizeof(INT)) : E_INVALIDARG; }
+    HRESULT STDMETHODCALLTYPE SetFloat(D3DXHANDLE h, FLOAT f) override { return SetValue(h, &f, sizeof(f)); }
+    HRESULT STDMETHODCALLTYPE GetFloat(D3DXHANDLE h, FLOAT* f) override { return f ? GetValue(h, f, sizeof(*f)) : E_INVALIDARG; }
+    HRESULT STDMETHODCALLTYPE SetFloatArray(D3DXHANDLE h, const FLOAT* f, UINT c) override { return SetValue(h, f, c * sizeof(FLOAT)); }
+    HRESULT STDMETHODCALLTYPE GetFloatArray(D3DXHANDLE h, FLOAT* f, UINT c) override { return f ? GetValue(h, f, c * sizeof(FLOAT)) : E_INVALIDARG; }
+    HRESULT STDMETHODCALLTYPE SetVector(D3DXHANDLE h, const D3DXVECTOR4* v) override { return SetValue(h, v, sizeof(D3DXVECTOR4)); }
+    HRESULT STDMETHODCALLTYPE GetVector(D3DXHANDLE h, D3DXVECTOR4* v) override { return v ? GetValue(h, v, sizeof(D3DXVECTOR4)) : E_INVALIDARG; }
+    HRESULT STDMETHODCALLTYPE SetVectorArray(D3DXHANDLE h, const D3DXVECTOR4* v, UINT c) override { return SetValue(h, v, c * sizeof(D3DXVECTOR4)); }
+    HRESULT STDMETHODCALLTYPE GetVectorArray(D3DXHANDLE h, D3DXVECTOR4* v, UINT c) override { return v ? GetValue(h, v, c * sizeof(D3DXVECTOR4)) : E_INVALIDARG; }
+    HRESULT STDMETHODCALLTYPE SetMatrix(D3DXHANDLE h, const D3DXMATRIX* m) override { return SetValue(h, m, sizeof(D3DXMATRIX)); }
+    HRESULT STDMETHODCALLTYPE GetMatrix(D3DXHANDLE h, D3DXMATRIX* m) override { return m ? GetValue(h, m, sizeof(D3DXMATRIX)) : E_INVALIDARG; }
+    HRESULT STDMETHODCALLTYPE SetMatrixArray(D3DXHANDLE h, const D3DXMATRIX* m, UINT c) override { return SetValue(h, m, c * sizeof(D3DXMATRIX)); }
+    HRESULT STDMETHODCALLTYPE GetMatrixArray(D3DXHANDLE h, D3DXMATRIX* m, UINT c) override { return m ? GetValue(h, m, c * sizeof(D3DXMATRIX)) : E_INVALIDARG; }
+    HRESULT STDMETHODCALLTYPE SetMatrixPointerArray(D3DXHANDLE, const D3DXMATRIX**, UINT) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetMatrixPointerArray(D3DXHANDLE, D3DXMATRIX**, UINT) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE SetMatrixTranspose(D3DXHANDLE h, const D3DXMATRIX* m) override { return SetMatrix(h, m); }
+    HRESULT STDMETHODCALLTYPE GetMatrixTranspose(D3DXHANDLE h, D3DXMATRIX* m) override { return GetMatrix(h, m); }
+    HRESULT STDMETHODCALLTYPE SetMatrixTransposeArray(D3DXHANDLE h, const D3DXMATRIX* m, UINT c) override { return SetMatrixArray(h, m, c); }
+    HRESULT STDMETHODCALLTYPE GetMatrixTransposeArray(D3DXHANDLE h, D3DXMATRIX* m, UINT c) override { return GetMatrixArray(h, m, c); }
+    HRESULT STDMETHODCALLTYPE SetMatrixTransposePointerArray(D3DXHANDLE, const D3DXMATRIX**, UINT) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetMatrixTransposePointerArray(D3DXHANDLE, D3DXMATRIX**, UINT) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE SetString(D3DXHANDLE, const char*) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetString(D3DXHANDLE, const char** s) override { if (s) *s = ""; return S_OK; }
+    HRESULT STDMETHODCALLTYPE SetTexture(D3DXHANDLE h, IDirect3DBaseTexture9* tex) override
+    {
+        ParamSlot* p = findParam(h);
+        if (!p) return S_OK;
+        if (tex) tex->AddRef();
+        if (p->texture) p->texture->Release();
+        p->texture = tex;
+        p->isTexture = true;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetTexture(D3DXHANDLE h, IDirect3DBaseTexture9** tex) override
+    {
+        if (!tex) return E_INVALIDARG;
+        ParamSlot* p = findParam(h);
+        *tex = (p && p->texture) ? p->texture : 0;
+        if (*tex) (*tex)->AddRef();
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetPixelShader(D3DXHANDLE, IDirect3DPixelShader9** s) override { if (s) *s = 0; return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetVertexShader(D3DXHANDLE, IDirect3DVertexShader9** s) override { if (s) *s = 0; return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE SetArrayRange(D3DXHANDLE, UINT, UINT) override { return S_OK; }
+
+    // ID3DXEffect
+    HRESULT STDMETHODCALLTYPE GetPool(ID3DXEffectPool** pool) override { if (pool) *pool = 0; return S_OK; }
+    HRESULT STDMETHODCALLTYPE SetTechnique(D3DXHANDLE h) override
+    {
+        if (!resolveTech(h)) return E_INVALIDARG;
+        m_currentTech = h;
+        return S_OK;
+    }
+    D3DXHANDLE STDMETHODCALLTYPE GetCurrentTechnique() override { return m_currentTech; }
+    HRESULT STDMETHODCALLTYPE ValidateTechnique(D3DXHANDLE h) override
+    {
+        const ParsedTechnique* t = resolveTech(h);
+        return (t && t->valid) ? S_OK : D3DERR_INVALIDCALL;
+    }
+    HRESULT STDMETHODCALLTYPE FindNextValidTechnique(D3DXHANDLE h, D3DXHANDLE* next) override
+    {
+        if (!next) return E_INVALIDARG;
+        size_t start = 0;
+        if (h)
+        {
+            uintptr_t raw = reinterpret_cast<uintptr_t>(h);
+            if (raw >= 0x10000 && raw < 0x10000 + m_techs.size())
+                start = (raw - 0x10000) + 1;
+        }
+        for (size_t i = start; i < m_techs.size(); ++i)
+        {
+            if (m_techs[i].valid)
+            {
+                *next = makeTechHandle(i);
+                return S_OK;
+            }
+        }
+        *next = 0;
+        return E_FAIL;
+    }
+    WINBOOL STDMETHODCALLTYPE IsParameterUsed(D3DXHANDLE, D3DXHANDLE) override { return TRUE; }
+    HRESULT STDMETHODCALLTYPE Begin(UINT* passes, DWORD) override
+    {
+        const ParsedTechnique* t = resolveTech(m_currentTech);
+        if (!t) return E_FAIL;
+        if (passes) *passes = static_cast<UINT>(t->passes.size());
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE BeginPass(UINT passIdx) override
+    {
+        const ParsedTechnique* t = resolveTech(m_currentTech);
+        if (!t || passIdx >= t->passes.size() || !m_device) return E_FAIL;
+        const ParsedPass& p = t->passes[passIdx];
+        m_device->SetVertexShader(p.vs);
+        m_device->SetPixelShader(p.ps);
+        for (const auto& rs : p.renderStates)
+            m_device->SetRenderState(rs.state, rs.value);
+        for (const auto& ss : p.samplerStates)
+            m_device->SetSamplerState(ss.stage, ss.type, ss.value);
+        for (const auto& tb : p.textures)
+        {
+            auto it = m_params.find(toLowerAscii(tb.paramName));
+            if (it != m_params.end() && it->second.texture)
+                m_device->SetTexture(tb.stage, it->second.texture);
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE CommitChanges() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE EndPass() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE End() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** dev) override
+    {
+        if (!dev) return E_INVALIDARG;
+        *dev = m_device;
+        if (m_device) m_device->AddRef();
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnLostDevice() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnResetDevice() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE SetStateManager(ID3DXEffectStateManager* mgr) override
+    {
+        if (mgr) mgr->AddRef();
+        if (m_stateManager) m_stateManager->Release();
+        m_stateManager = mgr;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetStateManager(ID3DXEffectStateManager** mgr) override
+    {
+        if (!mgr) return E_INVALIDARG;
+        *mgr = m_stateManager;
+        if (m_stateManager) m_stateManager->AddRef();
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE BeginParameterBlock() override { return S_OK; }
+    D3DXHANDLE STDMETHODCALLTYPE EndParameterBlock() override { return 0; }
+    HRESULT STDMETHODCALLTYPE ApplyParameterBlock(D3DXHANDLE) override { return S_OK; }
+#if D3DX_SDK_VERSION >= 26
+    HRESULT STDMETHODCALLTYPE DeleteParameterBlock(D3DXHANDLE) override { return S_OK; }
+#endif
+    HRESULT STDMETHODCALLTYPE CloneEffect(IDirect3DDevice9*, ID3DXEffect** out) override
+    {
+        if (out) *out = 0;
+        return E_NOTIMPL;
+    }
+#if D3DX_SDK_VERSION >= 27
+    HRESULT STDMETHODCALLTYPE SetRawValue(D3DXHANDLE h, const void* d, UINT off, UINT bytes) override
+    {
+        return (off == 0) ? SetValue(h, d, bytes) : S_OK;
+    }
+#endif
+
+private:
+    static D3DXHANDLE makeTechHandle(size_t i)
+    {
+        return reinterpret_cast<D3DXHANDLE>(static_cast<uintptr_t>(0x10000 + i));
+    }
+
+    const ParsedTechnique* resolveTech(D3DXHANDLE h) const
+    {
+        uintptr_t raw = reinterpret_cast<uintptr_t>(h);
+        if (raw >= 0x10000 && raw < 0x10000 + m_techs.size())
+            return &m_techs[raw - 0x10000];
+        return 0;
+    }
+
+    D3DXHANDLE getOrCreateParam(const char* name)
+    {
+        std::string key = toLowerAscii(name);
+        auto it = m_params.find(key);
+        if (it == m_params.end())
+        {
+            ParamSlot slot;
+            slot.name = name;
+            it = m_params.emplace(key, std::move(slot)).first;
+            m_paramNames.push_back(it->first);
+        }
+        return it->first.c_str();
+    }
+
+    ParamSlot* findParam(D3DXHANDLE h)
+    {
+        if (!h) return 0;
+        auto it = m_params.find(toLowerAscii(h));
+        return (it != m_params.end()) ? &it->second : 0;
+    }
+
+    long m_refCount = 1;
+    IDirect3DDevice9* m_device = 0;
+    ID3DXEffectStateManager* m_stateManager = 0;
+    D3DXHANDLE m_currentTech = 0;
+    std::vector<ParsedTechnique> m_techs;
+    std::map<std::string, ParamSlot> m_params;
+    std::vector<std::string> m_paramNames;
+};
 
 } // anonymous namespace
 
 extern "C" HRESULT WINAPI D3DXCreateEffect(
-    IDirect3DDevice9* /*device*/,
+    IDirect3DDevice9* device,
     const void* srcData,
     UINT srcDataLen,
     const D3DXMACRO* defines,
@@ -77,11 +996,11 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
 {
     if (effect) *effect = 0;
     if (compilationErrors) *compilationErrors = 0;
-    if (!srcData || srcDataLen == 0)
+    if (!device || !srcData || srcDataLen == 0)
         return E_INVALIDARG;
 
-    static const bool s_probe = (std::getenv("BF2_VKD3D_FX_PROBE") != 0);
-    if (!s_probe)
+    static const bool s_enabled = (std::getenv("BF2_VKD3D_FX") != 0);
+    if (!s_enabled)
         return E_NOTIMPL;
 
     std::vector<vkd3d_shader_macro> macros;
@@ -99,19 +1018,11 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
     vkd3d_shader_preprocess_info preproc;
     std::memset(&preproc, 0, sizeof(preproc));
     preproc.type = VKD3D_SHADER_STRUCTURE_TYPE_PREPROCESS_INFO;
-    preproc.next = 0;
     preproc.macros = macros.empty() ? 0 : macros.data();
     preproc.macro_count = static_cast<unsigned int>(macros.size());
     preproc.pfn_open_include = include ? &vkd3dOpenInclude : 0;
     preproc.pfn_close_include = include ? &vkd3dCloseInclude : 0;
     preproc.include_context = include;
-
-    vkd3d_shader_hlsl_source_info hlsl;
-    std::memset(&hlsl, 0, sizeof(hlsl));
-    hlsl.type = VKD3D_SHADER_STRUCTURE_TYPE_HLSL_SOURCE_INFO;
-    hlsl.next = &preproc;
-    hlsl.entry_point = 0;
-    hlsl.profile = "fx_2_0";
 
     vkd3d_shader_compile_option opt;
     opt.name = VKD3D_SHADER_COMPILE_OPTION_API_VERSION;
@@ -120,7 +1031,7 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
     vkd3d_shader_compile_info info;
     std::memset(&info, 0, sizeof(info));
     info.type = VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO;
-    info.next = &hlsl;
+    info.next = &preproc;
     info.source.code = srcData;
     info.source.size = srcDataLen;
     info.source_type = VKD3D_SHADER_SOURCE_HLSL;
@@ -129,35 +1040,101 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
     info.option_count = 1;
     info.log_level = VKD3D_SHADER_LOG_ERROR;
 
-    struct vkd3d_shader_code outCode;
-    std::memset(&outCode, 0, sizeof(outCode));
+    vkd3d_shader_code ppCode;
+    std::memset(&ppCode, 0, sizeof(ppCode));
     char* messages = 0;
-
-    static int s_callIdx = 0;
-    const int idx = ++s_callIdx;
-    const int ret = vkd3d_shader_compile(&info, &outCode, &messages);
-
-    if (ret == VKD3D_OK && outCode.code && outCode.size > 0)
-    {
-        std::fprintf(stderr, "[vkd3d-fx #%02d] COMPILED OK: src=%u bytes, %zu macros -> fx_2_0=%zu bytes\n",
-                     idx, srcDataLen, macros.size(), outCode.size);
-        if (messages && messages[0])
-            std::fprintf(stderr, "[vkd3d-fx #%02d] warnings:\n%.600s\n", idx, messages);
-        vkd3d_shader_free_shader_code(&outCode);
-    }
-    else
-    {
-        std::fprintf(stderr, "[vkd3d-fx #%02d] COMPILE FAIL ret=%d: src=%u bytes, %zu macros\n",
-                     idx, ret, srcDataLen, macros.size());
-        if (messages && messages[0])
-            std::fprintf(stderr, "[vkd3d-fx #%02d] messages:\n%.600s\n", idx, messages);
-    }
-    std::fflush(stderr);
+    const int ppRet = vkd3d_shader_preprocess(&info, &ppCode, &messages);
     if (messages)
         vkd3d_shader_free_messages(messages);
 
-    // Phase 1: compile-probe only; Phase 2 attaches a native ID3DXEffect runner.
-    return E_NOTIMPL;
+    std::string sourceText;
+    if (ppRet == VKD3D_OK && ppCode.code && ppCode.size > 0)
+    {
+        sourceText.assign(static_cast<const char*>(ppCode.code), ppCode.size);
+        vkd3d_shader_free_shader_code(&ppCode);
+    }
+    else
+    {
+        sourceText.assign(static_cast<const char*>(srcData), srcDataLen);
+    }
+
+    sourceText = stripLineDirectives(stripComments(sourceText));
+
+    std::string hlsl;
+    std::vector<ParsedTechnique> techs;
+    parseTechniques(sourceText, hlsl, techs);
+
+    // Upgrade any legacy shader target tokens remaining in top-level declarations (e.g.
+    // vertexshader arrays in StaticMesh.fx) so vkd3d-shader 2.2 accepts them.
+    auto replaceAll = [&](const char* from, const char* to) {
+        const size_t fl = std::strlen(from);
+        const size_t tl = std::strlen(to);
+        size_t pos = 0;
+        while ((pos = hlsl.find(from, pos)) != std::string::npos)
+        {
+            hlsl.replace(pos, fl, to);
+            pos += tl;
+        }
+    };
+    replaceAll("vs_1_1", "vs_2_0");
+    replaceAll("vs_1_0", "vs_2_0");
+    replaceAll("ps_1_1", "ps_2_0");
+    replaceAll("ps_1_2", "ps_2_0");
+    replaceAll("ps_1_3", "ps_2_0");
+    replaceAll("ps_1_4", "ps_2_0");
+
+    int vsOk = 0, vsFail = 0, psOk = 0, psFail = 0;
+    int validTechs = 0;
+    for (auto& t : techs)
+    {
+        bool anyPassOk = false;
+        for (auto& p : t.passes)
+        {
+            std::vector<unsigned char> bc;
+            if (!p.vsEntry.empty())
+            {
+                if (compileStageToD3dbc(hlsl, p.vsProfile, p.vsEntry, bc) &&
+                    SUCCEEDED(device->CreateVertexShader(reinterpret_cast<const DWORD*>(bc.data()), &p.vs)))
+                {
+                    ++vsOk;
+                    anyPassOk = true;
+                }
+                else
+                {
+                    ++vsFail;
+                }
+            }
+            if (!p.psEntry.empty())
+            {
+                bc.clear();
+                if (compileStageToD3dbc(hlsl, p.psProfile, p.psEntry, bc) &&
+                    SUCCEEDED(device->CreatePixelShader(reinterpret_cast<const DWORD*>(bc.data()), &p.ps)))
+                {
+                    ++psOk;
+                    anyPassOk = true;
+                }
+                else
+                {
+                    ++psFail;
+                }
+            }
+        }
+        t.valid = anyPassOk;
+        if (t.valid) ++validTechs;
+    }
+
+    static int s_fxIdx = 0;
+    const int idx = ++s_fxIdx;
+    std::fprintf(stderr, "[vkd3d-d3dbc #%02d] techs=%zu (valid=%d) vs=%d/%d ps=%d/%d\n",
+                 idx, techs.size(), validTechs, vsOk, vsOk + vsFail, psOk, psOk + psFail);
+    std::fflush(stderr);
+
+    if (validTechs == 0)
+        return E_FAIL;
+
+    if (effect)
+        *effect = new NativeD3DXEffect(device, std::move(techs));
+    return S_OK;
 }
 
 #endif // !_WIN32
