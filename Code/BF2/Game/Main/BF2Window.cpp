@@ -14,6 +14,10 @@ namespace dice {
 namespace hfe {
 
 Window* mainWindow = 0;
+char menuKeyBuffer[256] = {};
+int  menuKeyCount = 0;
+int  menuKeyRead = 0;
+int  menuKeyWrite = 0;
 
 Window::Window()
     : m_hwnd(0)
@@ -156,7 +160,8 @@ void BF2Window::toggleFullscreenStyle()
 namespace dice {
 namespace hfe {
 
-Window* mainWindow = 0;                             // dword_9EB078
+Window* mainWindow = 0;
+                             // dword_9EB078
 
 // Window - the base class. Bodies at 0x58DDC0..0x58E560 plus the four folded 4-byte getters.
 

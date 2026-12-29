@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "../../Core/IBase.h"
+#include "../../Core/Ids.h"
 #include "IFileSystem.h"                // dice::hfe::NoCaseStringCompare, io::FileInfo, IFileSystem
 
 namespace dice {
@@ -171,12 +172,7 @@ private:
 // do not define it here.
 extern FileChangeManager* fileChangeManager;
 
-// Filesystem-change IDs belong to dice::hfe::io; keep namespace declarations consistent.
-extern const unsigned int IID_IFileChangeManager;       // 2985214972u
-extern const unsigned int IID_IFileChangeListener;      // 1014715647u
-extern const unsigned int IID_IDirectoryChangeListener; // 3032597244u
-extern const unsigned int IID_IDirectoryChangeNotifier; // 1193638398u
-extern const unsigned int CID_FileChangeManager;        //  862549759u
+// Filesystem-change IDs are provided by Core/Ids.h.
 
 } // namespace io
 } // namespace hfe

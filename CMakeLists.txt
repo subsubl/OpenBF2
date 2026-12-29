@@ -1797,3 +1797,33 @@ if(BUILD_TESTING AND MSVC)
     )
     set_property(TARGET bf2_run_checks PROPERTY FOLDER "Checks")
 endif()
+
+if(BF2_BUILD_LINUX)
+    add_executable(bf2_linux_client EXCLUDE_FROM_ALL
+        $<TARGET_OBJECTS:bf2_client_objects>
+        $<TARGET_OBJECTS:bf2_zlib_objects>
+        $<TARGET_OBJECTS:bf2_tinyxml_objects>
+        $<TARGET_OBJECTS:bf2_gamespy_objects>
+        $<TARGET_OBJECTS:bf2_gamespy_sb_objects>
+        $<TARGET_OBJECTS:bf2_gamespy_gp_objects>
+        $<TARGET_OBJECTS:bf2_gamespy_cdkeyc_objects>
+    )
+    set_target_properties(bf2_linux_client PROPERTIES
+        LINKER_LANGUAGE CXX
+        OUTPUT_NAME bf2_client
+        RUNTIME_OUTPUT_DIRECTORY "${BF2_DEDICATED_OUTPUT_DIR}"
+        BUILD_RPATH "\$ORIGIN;/media/ator/Tera/OpenBF2_dev/dxvk_native_x64/usr/lib"
+        INSTALL_RPATH "\$ORIGIN;/media/ator/Tera/OpenBF2_dev/dxvk_native_x64/usr/lib"
+    )
+    bf2_configure_cpp_target(bf2_linux_client)
+    bf2_set_image(bf2_linux_client 0)
+    target_link_libraries(bf2_linux_client PRIVATE
+        Threads::Threads ${CMAKE_DL_LIBS} m ${CURSES_LIBRARIES} SDL2
+        "/media/ator/Tera/OpenBF2_dev/dxvk_native_x64/usr/lib/libdxvk_d3d9.so"
+    )
+    if(TARGET dice_py)
+        target_link_libraries(bf2_linux_client PRIVATE dice_py)
+    elseif(EXISTS "${BF2_DICE_PY_LIB}")
+        target_link_libraries(bf2_linux_client PRIVATE "${BF2_DICE_PY_LIB}")
+    endif()
+endif()
