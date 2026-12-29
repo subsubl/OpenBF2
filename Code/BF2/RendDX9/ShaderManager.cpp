@@ -730,6 +730,12 @@ unsigned long shaderManagerEffectFlags(void* shaderManager)
     return sm ? sm->flags84 : 0u;
 }
 
+bool shaderManagerDisableStateManager(void* shaderManager)
+{
+    ShaderManager* sm = static_cast<ShaderManager*>(shaderManager);
+    return sm && sm->disableStateManagerA4 != 0;
+}
+
 // The device the compiler passes as pDevice: g_Renderer's base object at +0x0C.
 void* renderDevice()
 {
@@ -909,14 +915,13 @@ void shaderManagerCommitCurrentEffects()
     if (sm->rawEffectA0)
     {
         void* fx = reinterpret_cast<void*>(sm->rawEffectA0);
-        reinterpret_cast<CommitFn>((*static_cast<void***>(fx))[0x104 / 4])(fx);
+        ::renddx9abi::d3dxSlot<CommitFn>(fx, 0x104)(fx);
     }
     if (sm->currentEffect98)
     {
-        void* fx = *reinterpret_cast<void**>(
-            static_cast<unsigned char*>(sm->currentEffect98) + 0x08);
+        void* fx = effectD3dxHandle(sm->currentEffect98);
         if (fx)
-            reinterpret_cast<CommitFn>((*static_cast<void***>(fx))[0x104 / 4])(fx);
+            ::renddx9abi::d3dxSlot<CommitFn>(fx, 0x104)(fx);
     }
     if (sm->statesEffect9C)
     {

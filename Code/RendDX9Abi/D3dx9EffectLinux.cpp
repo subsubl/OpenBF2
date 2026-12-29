@@ -1257,20 +1257,57 @@ public:
     HRESULT STDMETHODCALLTYPE BeginPass(UINT passIdx) override
     {
         const ParsedTechnique* t = resolveTech(m_currentTech);
-        if (!t || passIdx >= t->passes.size() || !m_device) return E_FAIL;
+        if (!t || passIdx >= t->passes.size() || (!m_stateManager && !m_device)) return E_FAIL;
         m_activePass = static_cast<int>(passIdx);
         const ParsedPass& p = t->passes[passIdx];
-        m_device->SetVertexShader(p.vs);
-        m_device->SetPixelShader(p.ps);
-        for (const auto& rs : p.renderStates)
-            m_device->SetRenderState(rs.state, rs.value);
-        for (const auto& ss : p.samplerStates)
-            m_device->SetSamplerState(ss.stage, ss.type, ss.value);
-        for (const auto& tb : p.textures)
+
+        static int s_bpLog = 0;
+        static int s_devDiag = -1;
+        if (s_devDiag < 0)
         {
-            auto it = m_params.find(toLowerAscii(tb.paramName));
-            if (it != m_params.end() && it->second.texture)
-                m_device->SetTexture(tb.stage, it->second.texture);
+            const char* v = std::getenv("BF2_DEV_DIAG");
+            s_devDiag = (v && v[0] && v[0] != '0') ? 1 : 0;
+        }
+        if (s_devDiag && s_bpLog < 8)
+        {
+            ++s_bpLog;
+            std::fprintf(stderr, "[vkd3d-fx] BeginPass #%d tech=%s pass=%u sm=%p vs=%p ps=%p rs=%zu ss=%zu tex=%zu vsC=%zu psC=%zu\n",
+                         s_bpLog, t->name.c_str(), passIdx, static_cast<void*>(m_stateManager),
+                         static_cast<void*>(p.vs), static_cast<void*>(p.ps),
+                         p.renderStates.size(), p.samplerStates.size(), p.textures.size(),
+                         p.vsConstants.size(), p.psConstants.size());
+            std::fflush(stderr);
+        }
+
+        if (m_stateManager)
+        {
+            m_stateManager->SetVertexShader(p.vs);
+            m_stateManager->SetPixelShader(p.ps);
+            for (const auto& rs : p.renderStates)
+                m_stateManager->SetRenderState(rs.state, rs.value);
+            for (const auto& ss : p.samplerStates)
+                m_stateManager->SetSamplerState(ss.stage, ss.type, ss.value);
+            for (const auto& tb : p.textures)
+            {
+                auto it = m_params.find(toLowerAscii(tb.paramName));
+                if (it != m_params.end() && it->second.texture)
+                    m_stateManager->SetTexture(tb.stage, it->second.texture);
+            }
+        }
+        else
+        {
+            m_device->SetVertexShader(p.vs);
+            m_device->SetPixelShader(p.ps);
+            for (const auto& rs : p.renderStates)
+                m_device->SetRenderState(rs.state, rs.value);
+            for (const auto& ss : p.samplerStates)
+                m_device->SetSamplerState(ss.stage, ss.type, ss.value);
+            for (const auto& tb : p.textures)
+            {
+                auto it = m_params.find(toLowerAscii(tb.paramName));
+                if (it != m_params.end() && it->second.texture)
+                    m_device->SetTexture(tb.stage, it->second.texture);
+            }
         }
         applyConstants(p);
         return S_OK;
@@ -1392,7 +1429,10 @@ private:
             if (b.registerSet == 3) // D3DXRS_SAMPLER
             {
                 if (slot.texture)
-                    m_device->SetTexture(b.registerIndex, slot.texture);
+                {
+                    if (m_stateManager) m_stateManager->SetTexture(b.registerIndex, slot.texture);
+                    else m_device->SetTexture(b.registerIndex, slot.texture);
+                }
             }
             else if (b.registerSet == 2 && !slot.data.empty()) // D3DXRS_FLOAT4
             {
@@ -1400,10 +1440,16 @@ private:
                 {
                     float padded[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
                     std::memcpy(padded, slot.data.data(), slot.data.size());
-                    if (isVertex)
-                        m_device->SetVertexShaderConstantF(b.registerIndex, padded, 1);
+                    if (m_stateManager)
+                    {
+                        if (isVertex) m_stateManager->SetVertexShaderConstantF(b.registerIndex, padded, 1);
+                        else          m_stateManager->SetPixelShaderConstantF(b.registerIndex, padded, 1);
+                    }
                     else
-                        m_device->SetPixelShaderConstantF(b.registerIndex, padded, 1);
+                    {
+                        if (isVertex) m_device->SetVertexShaderConstantF(b.registerIndex, padded, 1);
+                        else          m_device->SetPixelShaderConstantF(b.registerIndex, padded, 1);
+                    }
                 }
                 else
                 {
@@ -1412,10 +1458,16 @@ private:
                     if (count > 0)
                     {
                         const float* fdata = reinterpret_cast<const float*>(slot.data.data());
-                        if (isVertex)
-                            m_device->SetVertexShaderConstantF(b.registerIndex, fdata, count);
+                        if (m_stateManager)
+                        {
+                            if (isVertex) m_stateManager->SetVertexShaderConstantF(b.registerIndex, fdata, count);
+                            else          m_stateManager->SetPixelShaderConstantF(b.registerIndex, fdata, count);
+                        }
                         else
-                            m_device->SetPixelShaderConstantF(b.registerIndex, fdata, count);
+                        {
+                            if (isVertex) m_device->SetVertexShaderConstantF(b.registerIndex, fdata, count);
+                            else          m_device->SetPixelShaderConstantF(b.registerIndex, fdata, count);
+                        }
                     }
                 }
             }

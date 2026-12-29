@@ -31,6 +31,7 @@ namespace dx9rend {
 extern void* g_shaderManager;   // ShaderManager.cpp
 extern void* g_stateManager;    // StateManager.cpp - dword_1023B984
 void shaderManagerSetCurrentEffect(void* effect);
+bool shaderManagerDisableStateManager(void* shaderManager);
 void vertexDeclarationBind(void* wrapper);          // BufferManager.cpp - sub_100147C0
 void* vertexDeclarationCreate(const void* elements);
 void vertexDeclarationRelease(void* wrapper);        // inline decrement + 10014790
@@ -381,7 +382,7 @@ bool Effect::bind(void* d3dxEffect)
     // through ID3DXEffect::SetStateManager (fx vtbl +0x11C). From here on, every state a pass sets
     // routes through dword_1023B984 instead of the device.
     if (g_shaderManager
-        && !*(static_cast<unsigned char*>(g_shaderManager) + 0xA4)
+        && !shaderManagerDisableStateManager(g_shaderManager)
         && g_stateManager)
     {
         ::renddx9abi::d3dxSlot< ::renddx9abi::D3dxSetStateManagerFn>(d3dxEffect, 0x11C)(
