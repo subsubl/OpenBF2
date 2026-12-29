@@ -600,6 +600,9 @@ target_compile_definitions(bf2_client_objects PRIVATE
 )
 if(BF2_BUILD_LINUX)
     target_compile_definitions(bf2_client_objects PRIVATE _LINUX)
+    if(EXISTS "/usr/include/SDL2")
+        target_include_directories(bf2_client_objects PRIVATE "/usr/include/SDL2")
+    endif()
 endif()
 target_include_directories(bf2_client_objects PRIVATE
     ${BF2_PYTHON_INCLUDE_DIRS}

@@ -2,7 +2,150 @@
 
 #include "BF2Window.h"
 
-#if !DEDICATED
+#if !DEDICATED && !defined(_WIN32)
+
+#include "BF2Engine.h"
+#include "../../Core/EventManager.h"
+#include "../IEventListener.h"
+#include "../Utility/Vars.h"
+#include <SDL.h>
+
+namespace dice {
+namespace hfe {
+
+Window* mainWindow = 0;
+
+Window::Window()
+    : m_hwnd(0)
+    , m_width(0)
+    , m_height(0)
+    , m_fullscreen(false)
+    , m_hasFocus(true)
+    , m_visible(true)
+    , m_hideCursor(false)
+{
+    mainWindow = this;
+}
+
+Window::~Window()
+{
+    if (m_hwnd)
+    {
+        SDL_DestroyWindow(static_cast<SDL_Window*>(m_hwnd));
+        m_hwnd = 0;
+    }
+    mainWindow = 0;
+}
+
+bool Window::create(const std::string& title, int width, int height, bool fullscreen,
+                    bool hideCursor, int /*iconId*/, int x, int y)
+{
+    if (m_hwnd)
+        destroy();
+
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
+        return false;
+
+    const int posX = (x == -1) ? SDL_WINDOWPOS_CENTERED : x;
+    const int posY = (y == -1) ? SDL_WINDOWPOS_CENTERED : y;
+    Uint32 flags = SDL_WINDOW_VULKAN | SDL_WINDOW_SHOWN;
+    if (fullscreen)
+        flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+
+    SDL_Window* win = SDL_CreateWindow(title.c_str(), posX, posY, width, height, flags);
+    if (!win)
+        return false;
+
+    m_hwnd = reinterpret_cast<HWND>(win);
+    m_title = title;
+    m_width = width;
+    m_height = height;
+    m_fullscreen = fullscreen;
+    m_hideCursor = hideCursor;
+    m_visible = true;
+    m_hasFocus = true;
+    if (hideCursor)
+        SDL_ShowCursor(SDL_DISABLE);
+    return true;
+}
+
+bool Window::isCreated() const                 { return m_hwnd != 0; }
+bool Window::getHasFocus() const               { return m_hasFocus; }
+const std::string& Window::getTitle() const    { return m_title; }
+int  Window::getWidth() const                  { return m_width; }
+int  Window::getHeight() const                 { return m_height; }
+bool Window::unresolved18() const              { return true; }
+
+void Window::destroy()
+{
+    if (m_hwnd)
+    {
+        SDL_DestroyWindow(static_cast<SDL_Window*>(m_hwnd));
+        m_hwnd = 0;
+    }
+}
+
+void Window::show(bool visible)
+{
+    if (!m_hwnd) return;
+    SDL_Window* win = static_cast<SDL_Window*>(m_hwnd);
+    if (visible) SDL_ShowWindow(win);
+    else         SDL_HideWindow(win);
+    m_visible = visible;
+}
+
+bool Window::getVisible() const                { return m_visible; }
+bool Window::getFullscreen() const             { return m_fullscreen; }
+HWND Window::getHwnd() const                   { return m_hwnd; }
+
+void Window::addMessageHandler(MessageHandler handler)
+{
+    m_handlers.push_back(handler);
+}
+
+void Window::removeMessageHandler(MessageHandler handler)
+{
+    m_handlers.remove(handler);
+}
+
+LRESULT CALLBACK Window::wndProc(HWND, UINT, WPARAM, LPARAM)
+{
+    return 0;
+}
+
+BF2Window::BF2Window() : Window() {}
+BF2Window::~BF2Window() {}
+
+bool BF2Window::createFromSettings(const std::string& title, int width, int height,
+                                   bool fullscreen, bool hideCursor, int iconId)
+{
+    const int y = *Vars::getInt("opt-window-y", -1);
+    const int x = *Vars::getInt("opt-window-x", -1);
+    return Window::create(title, width, height, fullscreen, hideCursor, iconId, x, y);
+}
+
+void BF2Window::setHwnd(HWND hwnd) { m_hwnd = hwnd; }
+
+void BF2Window::resizeClient(int width, int height)
+{
+    m_width = width;
+    m_height = height;
+    if (m_hwnd)
+        SDL_SetWindowSize(static_cast<SDL_Window*>(m_hwnd), width, height);
+}
+
+void BF2Window::toggleFullscreenStyle()
+{
+    m_fullscreen = !m_fullscreen;
+    if (m_hwnd)
+        SDL_SetWindowFullscreen(static_cast<SDL_Window*>(m_hwnd),
+                                m_fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+}
+
+} // namespace hfe
+} // namespace dice
+
+#elif !DEDICATED && defined(_WIN32)
 
 #include "BF2Engine.h"                              // menuLogic - the active menu (Window::wndProc)
 #include "../../Core/EventManager.h"                // eventManager->postEvent on WM_ACTIVATEAPP

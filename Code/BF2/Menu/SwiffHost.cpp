@@ -2090,7 +2090,11 @@ void SwiffHost::setFlagEA8(bool value)                        { m_flagEA8 = valu
 bool SwiffHost::setBusy(int busy)
 {
     m_busy = busy;
+#ifdef _WIN32
     return UpdateWindow(bf2Engine->window->getHwnd()) != 0;
+#else
+    return true;
+#endif
 }
 void SwiffHost::clearBusy()                                   { m_busy = 0; }
 int  SwiffHost::getBusy()                                     { return m_busy; }
