@@ -594,8 +594,11 @@ bool Effect::readDeclaration(void* technique, void** out)
         m_d3dxEffect, technique, "Declaration");
     if (!annotation) return false;
     D3dxParameterDescView desc;
+    std::memset(&desc, 0, sizeof(desc));
     ::renddx9abi::d3dxSlot< ::renddx9abi::D3dxGetParameterDescFn>(m_d3dxEffect, 0x10)(
         m_d3dxEffect, annotation, &desc);
+    if (!desc.elements)
+        return false;
     int* values = new int[desc.elements];
     ::renddx9abi::d3dxSlot< ::renddx9abi::D3dxGetIntArrayFn>(m_d3dxEffect, 0x74)(
         m_d3dxEffect, annotation, values, desc.elements);

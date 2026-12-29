@@ -261,6 +261,90 @@ struct TextureBind
     std::string paramName;
 };
 
+struct ConstantBinding
+{
+    std::string nameLower;
+    uint16_t registerSet = 0;   // 0=BOOL, 1=INT4, 2=FLOAT4, 3=SAMPLER
+    uint16_t registerIndex = 0;
+    uint16_t registerCount = 0;
+};
+
+inline uint32_t readU32LE(const unsigned char* p)
+{
+    return static_cast<uint32_t>(p[0])
+         | (static_cast<uint32_t>(p[1]) << 8)
+         | (static_cast<uint32_t>(p[2]) << 16)
+         | (static_cast<uint32_t>(p[3]) << 24);
+}
+
+inline uint16_t readU16LE(const unsigned char* p)
+{
+    return static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
+}
+
+void parseD3dbcCtab(const std::vector<unsigned char>& bc, std::vector<ConstantBinding>& out)
+{
+    out.clear();
+    if (bc.size() < 8)
+        return;
+
+    const size_t wordCountTotal = bc.size() / 4;
+    const unsigned char* raw = bc.data();
+    size_t i = 1; // skip version token
+    while (i < wordCountTotal)
+    {
+        const uint32_t tok = readU32LE(raw + i * 4);
+        if (tok == 0x0000FFFFu) // end token
+            break;
+
+        const uint32_t opcode = tok & 0xFFFFu;
+        if (opcode == 0xFFFEu) // comment token
+        {
+            const uint32_t cWords = (tok >> 16) & 0x7FFFu;
+            if (i + 1 + cWords > wordCountTotal)
+                break;
+            if (cWords >= 8 && readU32LE(raw + (i + 1) * 4) == 0x42415443u) // "CTAB"
+            {
+                const unsigned char* ctab = raw + (i + 2) * 4;
+                const size_t ctabSize = static_cast<size_t>(cWords - 1) * 4;
+                if (ctabSize >= 28)
+                {
+                    const uint32_t numConsts = readU32LE(ctab + 12);
+                    const uint32_t infoOff = readU32LE(ctab + 16);
+                    for (uint32_t c = 0; c < numConsts; ++c)
+                    {
+                        const size_t entryOff = static_cast<size_t>(infoOff) + static_cast<size_t>(c) * 20;
+                        if (entryOff + 20 > ctabSize)
+                            break;
+                        const uint32_t nameOff = readU32LE(ctab + entryOff);
+                        if (nameOff >= ctabSize)
+                            continue;
+                        const char* namePtr = reinterpret_cast<const char*>(ctab + nameOff);
+                        const size_t maxLen = ctabSize - nameOff;
+                        const size_t nameLen = strnlen(namePtr, maxLen);
+                        if (nameLen == 0)
+                            continue;
+
+                        ConstantBinding b;
+                        b.nameLower = toLowerAscii(std::string(namePtr, nameLen));
+                        b.registerSet = readU16LE(ctab + entryOff + 4);
+                        b.registerIndex = readU16LE(ctab + entryOff + 6);
+                        b.registerCount = readU16LE(ctab + entryOff + 8);
+                        out.push_back(std::move(b));
+                    }
+                }
+                return;
+            }
+            i += 1 + cWords;
+            continue;
+        }
+
+        // Non-comment token: skip using instruction length (SM2/3 bits 24..27).
+        const uint32_t instWords = (tok >> 24) & 0xFu;
+        i += 1 + instWords;
+    }
+}
+
 struct ParsedPass
 {
     std::string name;
@@ -270,6 +354,8 @@ struct ParsedPass
     std::string psEntry;
     IDirect3DVertexShader9* vs = 0;
     IDirect3DPixelShader9* ps = 0;
+    std::vector<ConstantBinding> vsConstants;
+    std::vector<ConstantBinding> psConstants;
     std::vector<StateEntry> renderStates;
     std::vector<SamplerStateEntry> samplerStates;
     std::vector<TextureBind> textures;
@@ -543,16 +629,26 @@ int vkd3dOpenInclude(const char* filename, bool local, const char* parentData,
                                  filename, parentData, &data, &bytes);
     if (FAILED(hr) || !data)
         return VKD3D_ERROR;
-    out->code = data;
+    char* copy = static_cast<char*>(std::malloc(static_cast<size_t>(bytes) + 2));
+    if (!copy)
+    {
+        inc->Close(data);
+        return VKD3D_ERROR;
+    }
+    std::memcpy(copy, data, bytes);
+    copy[bytes] = '\0';
+    copy[bytes + 1] = '\0';
+    inc->Close(data);
+    out->code = copy;
     out->size = bytes;
     return VKD3D_OK;
 }
 
-void vkd3dCloseInclude(const struct vkd3d_shader_code* code, void* context)
+void vkd3dCloseInclude(const struct vkd3d_shader_code* code, void* /*context*/)
 {
-    if (!context || !code || !code->code)
+    if (!code || !code->code)
         return;
-    static_cast<ID3DXInclude*>(context)->Close(code->code);
+    std::free(const_cast<void*>(code->code));
 }
 
 bool compileStageToD3dbc(const std::string& hlsl, const std::string& profile,
@@ -667,10 +763,20 @@ public:
         desc->Techniques = static_cast<UINT>(m_techs.size());
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE GetParameterDesc(D3DXHANDLE, D3DXPARAMETER_DESC* desc) override
+    HRESULT STDMETHODCALLTYPE GetParameterDesc(D3DXHANDLE h, D3DXPARAMETER_DESC* desc) override
     {
         if (!desc) return E_INVALIDARG;
         std::memset(desc, 0, sizeof(*desc));
+        if (const ParsedAnnotation* a = findAnnotation(h))
+        {
+            desc->Name = a->name.c_str();
+            desc->Class = D3DXPC_SCALAR;
+            desc->Type = D3DXPT_INT;
+            desc->Rows = 1;
+            desc->Columns = 1;
+            desc->Elements = static_cast<UINT>(a->intValues.size());
+            desc->Bytes = static_cast<UINT>(a->intValues.size() * sizeof(int));
+        }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetTechniqueDesc(D3DXHANDLE h, D3DXTECHNIQUE_DESC* desc) override
@@ -878,6 +984,7 @@ public:
     {
         const ParsedTechnique* t = resolveTech(m_currentTech);
         if (!t || passIdx >= t->passes.size() || !m_device) return E_FAIL;
+        m_activePass = static_cast<int>(passIdx);
         const ParsedPass& p = t->passes[passIdx];
         m_device->SetVertexShader(p.vs);
         m_device->SetPixelShader(p.ps);
@@ -891,10 +998,24 @@ public:
             if (it != m_params.end() && it->second.texture)
                 m_device->SetTexture(tb.stage, it->second.texture);
         }
+        applyConstants(p);
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE CommitChanges() override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE EndPass() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE CommitChanges() override
+    {
+        if (m_activePass >= 0 && m_device)
+        {
+            const ParsedTechnique* t = resolveTech(m_currentTech);
+            if (t && static_cast<size_t>(m_activePass) < t->passes.size())
+                applyConstants(t->passes[static_cast<size_t>(m_activePass)]);
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE EndPass() override
+    {
+        m_activePass = -1;
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE End() override { return S_OK; }
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** dev) override
     {
@@ -965,6 +1086,20 @@ private:
         return it->first.c_str();
     }
 
+    const ParsedAnnotation* findAnnotation(D3DXHANDLE h) const
+    {
+        if (!h) return 0;
+        for (const auto& t : m_techs)
+        {
+            for (const auto& a : t.annotations)
+            {
+                if (h == reinterpret_cast<D3DXHANDLE>(&a))
+                    return &a;
+            }
+        }
+        return 0;
+    }
+
     ParamSlot* findParam(D3DXHANDLE h)
     {
         if (!h) return 0;
@@ -972,10 +1107,59 @@ private:
         return (it != m_params.end()) ? &it->second : 0;
     }
 
+    void applyConstantList(const std::vector<ConstantBinding>& list, bool isVertex)
+    {
+        for (const auto& b : list)
+        {
+            auto it = m_params.find(b.nameLower);
+            if (it == m_params.end())
+                continue;
+            const ParamSlot& slot = it->second;
+            if (b.registerSet == 3) // D3DXRS_SAMPLER
+            {
+                if (slot.texture)
+                    m_device->SetTexture(b.registerIndex, slot.texture);
+            }
+            else if (b.registerSet == 2 && !slot.data.empty()) // D3DXRS_FLOAT4
+            {
+                if (slot.data.size() < 16)
+                {
+                    float padded[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+                    std::memcpy(padded, slot.data.data(), slot.data.size());
+                    if (isVertex)
+                        m_device->SetVertexShaderConstantF(b.registerIndex, padded, 1);
+                    else
+                        m_device->SetPixelShaderConstantF(b.registerIndex, padded, 1);
+                }
+                else
+                {
+                    const UINT availRegs = static_cast<UINT>(slot.data.size() / 16);
+                    const UINT count = std::min<UINT>(b.registerCount ? b.registerCount : availRegs, availRegs);
+                    if (count > 0)
+                    {
+                        const float* fdata = reinterpret_cast<const float*>(slot.data.data());
+                        if (isVertex)
+                            m_device->SetVertexShaderConstantF(b.registerIndex, fdata, count);
+                        else
+                            m_device->SetPixelShaderConstantF(b.registerIndex, fdata, count);
+                    }
+                }
+            }
+        }
+    }
+
+    void applyConstants(const ParsedPass& p)
+    {
+        if (!m_device) return;
+        applyConstantList(p.vsConstants, true);
+        applyConstantList(p.psConstants, false);
+    }
+
     long m_refCount = 1;
     IDirect3DDevice9* m_device = 0;
     ID3DXEffectStateManager* m_stateManager = 0;
     D3DXHANDLE m_currentTech = 0;
+    int m_activePass = -1;
     std::vector<ParsedTechnique> m_techs;
     std::map<std::string, ParamSlot> m_params;
     std::vector<std::string> m_paramNames;
@@ -1082,9 +1266,43 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
     replaceAll("ps_1_2", "ps_2_0");
     replaceAll("ps_1_3", "ps_2_0");
     replaceAll("ps_1_4", "ps_2_0");
+    // Strip legacy profile prefix inside register(vs_2_0, c12) -> register(c12),
+    // tolerating whitespace emitted by vkd3d_shader_preprocess (e.g. `register ( vs_2_0 , c12 )`).
+    {
+        size_t pos = 0;
+        while ((pos = hlsl.find("register", pos)) != std::string::npos)
+        {
+            const bool prevOk = (pos == 0) || !isIdentChar(hlsl[pos - 1]);
+            if (!prevOk || (pos + 8 < hlsl.size() && isIdentChar(hlsl[pos + 8])))
+            {
+                pos += 8;
+                continue;
+            }
+            size_t p = pos + 8;
+            while (p < hlsl.size() && std::isspace(static_cast<unsigned char>(hlsl[p]))) ++p;
+            if (p >= hlsl.size() || hlsl[p] != '(') { pos = p; continue; }
+            size_t openParen = p++;
+            while (p < hlsl.size() && std::isspace(static_cast<unsigned char>(hlsl[p]))) ++p;
+            size_t tokStart = p;
+            while (p < hlsl.size() && isIdentChar(hlsl[p])) ++p;
+            std::string tok = toLowerAscii(hlsl.substr(tokStart, p - tokStart));
+            if (tok.size() >= 6 && (tok.compare(0, 3, "vs_") == 0 || tok.compare(0, 3, "ps_") == 0))
+            {
+                while (p < hlsl.size() && std::isspace(static_cast<unsigned char>(hlsl[p]))) ++p;
+                if (p < hlsl.size() && hlsl[p] == ',')
+                {
+                    hlsl.erase(openParen + 1, (p + 1) - (openParen + 1));
+                    pos = openParen + 1;
+                    continue;
+                }
+            }
+            pos = p;
+        }
+    }
 
     int vsOk = 0, vsFail = 0, psOk = 0, psFail = 0;
     int validTechs = 0;
+    size_t ctabTotal = 0;
     for (auto& t : techs)
     {
         bool anyPassOk = false;
@@ -1096,6 +1314,8 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
                 if (compileStageToD3dbc(hlsl, p.vsProfile, p.vsEntry, bc) &&
                     SUCCEEDED(device->CreateVertexShader(reinterpret_cast<const DWORD*>(bc.data()), &p.vs)))
                 {
+                    parseD3dbcCtab(bc, p.vsConstants);
+                    ctabTotal += p.vsConstants.size();
                     ++vsOk;
                     anyPassOk = true;
                 }
@@ -1110,6 +1330,8 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
                 if (compileStageToD3dbc(hlsl, p.psProfile, p.psEntry, bc) &&
                     SUCCEEDED(device->CreatePixelShader(reinterpret_cast<const DWORD*>(bc.data()), &p.ps)))
                 {
+                    parseD3dbcCtab(bc, p.psConstants);
+                    ctabTotal += p.psConstants.size();
                     ++psOk;
                     anyPassOk = true;
                 }
@@ -1125,8 +1347,8 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
 
     static int s_fxIdx = 0;
     const int idx = ++s_fxIdx;
-    std::fprintf(stderr, "[vkd3d-d3dbc #%02d] techs=%zu (valid=%d) vs=%d/%d ps=%d/%d\n",
-                 idx, techs.size(), validTechs, vsOk, vsOk + vsFail, psOk, psOk + psFail);
+    std::fprintf(stderr, "[vkd3d-d3dbc #%02d] techs=%zu (valid=%d) vs=%d/%d ps=%d/%d ctab=%zu\n",
+                 idx, techs.size(), validTechs, vsOk, vsOk + vsFail, psOk, psOk + psFail, ctabTotal);
     std::fflush(stderr);
 
     if (validTechs == 0)
