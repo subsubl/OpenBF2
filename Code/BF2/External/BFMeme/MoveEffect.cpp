@@ -95,6 +95,8 @@ bool MoveEffect::drawTexture(System* system, int texture, Quad* quad,
     return drawn;
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MoveEffect) == 12, "PE MoveEffect allocation");
+#endif
 } }
 #endif

@@ -204,6 +204,7 @@ std::wstring formatString(const wchar_t* fmt, ...)
     static wchar_t buffer[4096];
     va_list args;
     va_start(args, fmt);
+#ifdef _WIN32
     const int count = _vsnwprintf(buffer, 0xFFF, fmt, args);
     va_end(args);
     if (count == -1)
@@ -211,6 +212,15 @@ std::wstring formatString(const wchar_t* fmt, ...)
             L"WARNING: The original message was too long for formatString(). \n");
     else
         buffer[count] = 0;
+#else
+    const int count = vswprintf(buffer, 0xFFF, fmt, args);
+    va_end(args);
+    if (count < 0)
+        swprintf(buffer, 0xFFF, L"%ls",
+            L"WARNING: The original message was too long for formatString(). \n");
+    else
+        buffer[count] = 0;
+#endif
     return std::wstring(buffer);
 }
 #endif

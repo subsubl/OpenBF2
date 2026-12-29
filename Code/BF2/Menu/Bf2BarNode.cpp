@@ -223,8 +223,10 @@ void Bf2BarNode::paintSelf(System* system, const NodeState* state,
     drawContextTexture(context, system, m_texture, &quad);
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2BarNode) == 144, "native Bf2BarNode storage");
 static_assert(sizeof(ClassTypeDescriptor<Bf2BarNode, Bf2PictureNode>) == 16,
     "Bf2BarNode metadata");
+#endif
 } }
 #endif

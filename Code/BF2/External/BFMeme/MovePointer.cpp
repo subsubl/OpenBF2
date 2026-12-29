@@ -15,23 +15,31 @@ namespace {
 float moveOffset(float value, float start, float origin)
 {
     float result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld value
         fsub start
         fadd origin
         fstp result
     }
+#else
+    result = (value - start) + origin;
+#endif
     return result;
 }
 float outlineThickness(float dimension) // 82B6D9..82B6EF and three repeated arms
 {
     float result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld1
         fsub dimension
         fadd dimension
         fstp result
     }
+#else
+    result = (1.0f - dimension) + dimension;
+#endif
     return result;
 }
 TransformNode* asTransform(Node* node)
@@ -215,6 +223,8 @@ bool MovePointer::event2(System* system, int, int) // 82B940; no enabled guard
     }
     return true;
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MovePointer) == 64, "Native x86 MovePointer layout");
+#endif
 } }
 #endif

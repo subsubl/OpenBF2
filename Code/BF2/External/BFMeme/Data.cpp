@@ -46,6 +46,7 @@ void formatStringDataFloat(float value, char* output, int digits)
         *cursor++ = '-';
         magnitude = -magnitude;
     }
+#if defined(_MSC_VER) && defined(_M_IX86)
     unsigned short oldControl, truncControl;
     __int64 whole;
     int integral;
@@ -63,6 +64,9 @@ void formatStringDataFloat(float value, char* output, int digits)
         mov eax, dword ptr whole
         mov integral, eax
     }
+#else
+    int integral = static_cast<int>(magnitude);
+#endif
     int remaining = integral;
     if (remaining == 0) {
         *cursor++ = '0';
@@ -76,6 +80,7 @@ void formatStringDataFloat(float value, char* output, int digits)
         while (length != 0) *cursor++ = reverse[--length];
     }
     *cursor++ = '.';
+#if defined(_MSC_VER) && defined(_M_IX86)
     const double ten = 10.0;
     int digit;
     __asm {
@@ -99,6 +104,15 @@ void formatStringDataFloat(float value, char* output, int digits)
         fstp st(0)
         mov cursor, edi
     }
+#else
+    double frac = magnitude - static_cast<double>(integral);
+    for (int i = 0; i < digits; ++i) {
+        frac *= 10.0;
+        const int digit = static_cast<int>(frac);
+        *cursor++ = static_cast<char>(digit + '0');
+        frac -= static_cast<double>(digit);
+    }
+#endif
     *cursor = 0;
 }
 

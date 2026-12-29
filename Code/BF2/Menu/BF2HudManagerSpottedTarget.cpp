@@ -54,18 +54,24 @@ public:
             && world::getRootParent(object) == object;
     }
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(SpottedRayPredicator)==16 && sizeof(SpottedPcoPredicator)==16,
               "native client spotted-query predicate storage");
+#endif
 
 float multiplyAdd(float value, float factor, float translation)
 {
     float result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld value
         fmul factor
         fadd translation
         fstp result
     }
+#else
+    result = value * factor + translation;
+#endif
     return result;
 }
 
@@ -77,6 +83,7 @@ float targetDistance(const Vec3& from, const Vec3& to, float scale, bool storeX)
     const float toX=to.x, toY=to.y, toZ=to.z;
     float x, result;
     if (storeX) {
+#if defined(_MSC_VER) && defined(_M_IX86)
         __asm {
             fld toX
             fsub fromX
@@ -97,7 +104,14 @@ float targetDistance(const Vec3& from, const Vec3& to, float scale, bool storeX)
             fmul scale
             fstp result
         }
+#else
+        x = toX - fromX;
+        const float dz = toZ - fromZ;
+        const float dy = toY - fromY;
+        result = std::sqrt(dz * dz + x * x + dy * dy) * scale;
+#endif
     } else {
+#if defined(_MSC_VER) && defined(_M_IX86)
         __asm {
             fld toZ
             fsub fromZ
@@ -114,6 +128,12 @@ float targetDistance(const Vec3& from, const Vec3& to, float scale, bool storeX)
             fmul scale
             fstp result
         }
+#else
+        const float dz = toZ - fromZ;
+        const float dx = toX - fromX;
+        const float dy = toY - fromY;
+        result = std::sqrt(dz * dz + dx * dx + dy * dy) * scale;
+#endif
     }
     return result;
 }
@@ -126,6 +146,7 @@ void pullHitTowardOrigin(const Vec3& hit, const Vec3& origin, Vec3& output)
     const float hx=hit.x, hy=hit.y, hz=hit.z;
     const float ox=origin.x, oy=origin.y, oz=origin.z;
     const float bias=0.2f;
+#if defined(_MSC_VER) && defined(_M_IX86)
     float dy, dz, magnitude, scale, offsetX;
     float* result=&output.x;
     __asm {
@@ -169,6 +190,18 @@ void pullHitTowardOrigin(const Vec3& hit, const Vec3& origin, Vec3& output)
         fstp dword ptr [edx+8]
     pullDone:
     }
+#else
+    const float dx = hx - ox;
+    const float dy = hy - oy;
+    const float dz = hz - oz;
+    const float magnitude = std::sqrt(dz * dz + dy * dy + dx * dx);
+    if (magnitude > bias) {
+        const float scale = bias / magnitude;
+        output.x = hx - dx * scale;
+        output.y = hy - dy * scale;
+        output.z = hz - dz * scale;
+    }
+#endif
 }
 }
 

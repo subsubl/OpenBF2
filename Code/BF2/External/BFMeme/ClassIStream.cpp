@@ -188,7 +188,9 @@ bool readObject(System* system, Object*& value, IStream* input)
         + static_cast<unsigned long>(start))); // Return ignored; signed backward skip is possible.
     return true;
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ForwardingIStream) == 16, "forwarding input layout");
 static_assert(sizeof(ClassIStream) == 0x814, "class input dictionary layout");
+#endif
 } }
 #endif

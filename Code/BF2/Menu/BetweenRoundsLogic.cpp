@@ -1,7 +1,9 @@
 // Handles input and presentation for the between-rounds menu.
 #include "../Core/BuildConfig.h"
 #if !DEDICATED
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include "BetweenRoundsLogic.h"
 #include "IMenuTeamManager.h"
 #include "ISwiffHost.h"

@@ -33,7 +33,9 @@ bool ColorEffect::drawTexture(System* system, int texture, Quad* quad, RenderCon
     for (auto& corner : quad->corners) corner.color = m_color;
     return Effect::drawTexture(system, texture, quad, context);
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ColorEffect) == 20, "Native x86 ColorEffect layout");
+#endif
 } }
 #endif
 

@@ -2340,6 +2340,8 @@ bool Bf2HudBuilder::setSliderNodeChild(std::string name)
     return false;
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2HudBuilder) == 0x8c, "native x86 HUD builder; retail0x9C uses larger strings");
+#endif
 } } }
 #endif

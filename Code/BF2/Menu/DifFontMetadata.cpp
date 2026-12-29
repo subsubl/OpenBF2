@@ -163,7 +163,9 @@ int DifFontMetadata::resolutionForWidth(int& width)
     default: width = 800; return 2;
     }
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(DifGlyph) == 32, "eight-word scalar glyph record");
 static_assert(sizeof(DifFontMetadata) == 100, "native x86 STL metadata");
+#endif
 } } }
 #endif

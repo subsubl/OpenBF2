@@ -38,6 +38,7 @@ bool streamPair(hfe::Vec2& value, Stream* stream, const char* first, const char*
 float decodedState(float value) // float stores in838F40 and82D340
 {
     float result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld value
         ftst
@@ -50,6 +51,9 @@ float decodedState(float value) // float stores in838F40 and82D340
     decoded:
         fstp result
     }
+#else
+    result = (value < 0.0f) ? -(value + 1.0f) : value;
+#endif
     return result;
 }
 float stateRate(const NodeState& state) // 838F40 ->82BD30; System/Node receivers unused
@@ -63,6 +67,7 @@ float stateRate(const NodeState& state) // 838F40 ->82BD30; System/Node receiver
 bool sumNotLess(float first, float second, float limit) // 82D49E..4BB, unordered passes
 {
     bool result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld first
         fadd second
@@ -71,6 +76,9 @@ bool sumNotLess(float first, float second, float limit) // 82D49E..4BB, unordere
         test ah, 5
         setp result
     }
+#else
+    result = ((first + second) > limit);
+#endif
     return result;
 }
 }
@@ -154,7 +162,9 @@ void TransformNode::reset() // 82D560; Node's real+C4 dispatch remains a named f
     if (m_child) m_child->reset();
     Node::reset();
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(TransformNode) == 36, "native x86 TransformNode storage");
 static_assert(sizeof(TransformNodeTypeDescriptor) == 16, "native TransformNode metadata");
+#endif
 } }
 #endif

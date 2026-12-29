@@ -15,7 +15,9 @@ public:
 protected:
     int m_texture;                                       // +08, signed texture handle
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(PictureNode)==12, "native PictureNode prefix storage");
+#endif
 } }
 #endif
 #endif

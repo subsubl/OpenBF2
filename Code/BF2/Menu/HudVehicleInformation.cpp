@@ -36,7 +36,9 @@
 #include <new>
 #include <cstring>
 #include <cwchar>
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 namespace dice { namespace hfe { extern ClassManager* classManager; extern IBase* squadManager; } }
 namespace dice { namespace hfe { namespace hud {
@@ -541,7 +543,11 @@ bool registerVehicleFloat(meme::System* system, float* value,
         return true;
     }
     const std::string caption = formatString("Failed to register: %s in %s", name.c_str(), container.c_str());
+#ifdef _WIN32
     MessageBoxA(nullptr, "Error RegisterData", caption.c_str(), 0); // 785860, retail text/caption
+#else
+    std::fprintf(stderr, "Error RegisterData: %s\n", caption.c_str());
+#endif
     return false;
 }
 HudBlinker* makeVehicleBlinker(float* source, bool* output)
@@ -689,6 +695,7 @@ void HudVehicleInformation::setMouseLook(bool active)
         const float tolerance = 0.01f;
         const float first = m_playerAngle, second = m_vehicleAngle;
         bool aligned;
+#if defined(_MSC_VER) && defined(_M_IX86)
         __asm {
             fld first
             fsub second
@@ -698,6 +705,9 @@ void HudVehicleInformation::setMouseLook(bool active)
             test ah, 41h
             setnp aligned
         }
+#else
+        aligned = (std::fabs(first - second) <= tolerance);
+#endif
         if (aligned) m_guiIndex = m_field0a4;
     }
 }

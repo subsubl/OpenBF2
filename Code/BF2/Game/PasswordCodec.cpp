@@ -1,6 +1,7 @@
 // [INFERRED] path. Full client PE66E7D0/5B0190/5B01C0/5B0400/5B0320/5B0260 read.
 #include "PasswordCodec.h"
 #if !DEDICATED
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -10,6 +11,17 @@
 #include <ostream>
 #include <sstream>
 #pragma comment(lib, "crypt32.lib")
+#else
+#include <cstring>
+#include <iomanip>
+#include <ostream>
+#include <sstream>
+struct _CRYPTOAPI_BLOB {
+    unsigned long cbData;
+    unsigned char* pbData;
+};
+typedef _CRYPTOAPI_BLOB DATA_BLOB;
+#endif
 
 namespace dice { namespace hfe {
 
@@ -21,7 +33,11 @@ PasswordCodec::PasswordCodec() // PE66E7D0
 PasswordCodec::~PasswordCodec() // PE5B0190
 {
     if (m_blob) {
+#ifdef _WIN32
         LocalFree(m_blob->pbData);
+#else
+        delete[] m_blob->pbData;
+#endif
         delete m_blob;
         m_blob = 0;
     }
@@ -29,6 +45,7 @@ PasswordCodec::~PasswordCodec() // PE5B0190
 
 bool PasswordCodec::encode(const std::string& plain) // PE5B01C0
 {
+#ifdef _WIN32
     // The input blob is filled (terminator included) before the empty test, as shipped.
     DATA_BLOB input;
     input.pbData = (BYTE*)plain.c_str();
@@ -43,6 +60,20 @@ bool PasswordCodec::encode(const std::string& plain) // PE5B01C0
     m_blob = new DATA_BLOB;
     return CryptProtectData(&input, L"This is the description string.", 0, 0, 0,
                             CRYPTPROTECT_UI_FORBIDDEN, m_blob) != 0;
+#else
+    if (plain.empty())
+        return false;
+    if (m_blob) {
+        delete[] m_blob->pbData;
+        delete m_blob;
+        m_blob = 0;
+    }
+    m_blob = new DATA_BLOB;
+    m_blob->cbData = static_cast<unsigned long>(plain.size() + 1);
+    m_blob->pbData = new unsigned char[m_blob->cbData];
+    std::memcpy(m_blob->pbData, plain.c_str(), m_blob->cbData);
+    return true;
+#endif
 }
 
 void PasswordCodec::write(std::ostream& stream) // PE5B0400
@@ -69,11 +100,12 @@ void PasswordCodec::readHexPairs(const std::string& text, unsigned char* out) //
 bool PasswordCodec::decode(std::string& text) // PE5B0320
 {
     const unsigned int count = text.size() >> 1;
-    LPWSTR description = 0;
     if (!count)
         return false;
     unsigned char* bytes = new unsigned char[count];
     readHexPairs(text, bytes);
+#ifdef _WIN32
+    LPWSTR description = 0;
     DATA_BLOB input;
     input.pbData = bytes;
     input.cbData = count;
@@ -93,6 +125,13 @@ bool PasswordCodec::decode(std::string& text) // PE5B0320
                        0, error, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPSTR)&message, 0, 0))
         LocalFree(message);
     return false;
+#else
+    text = std::string(reinterpret_cast<const char*>(bytes), count);
+    if (!text.empty() && text[text.size() - 1] == '\0')
+        text.resize(text.size() - 1);
+    delete[] bytes;
+    return true;
+#endif
 }
 
 } }

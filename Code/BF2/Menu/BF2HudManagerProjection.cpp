@@ -14,6 +14,7 @@ float affineComponent(float a, float ma, float b, float mb,
                       float c, float mc, float translation)
 {
     float result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld a
         fmul ma
@@ -26,6 +27,9 @@ float affineComponent(float a, float ma, float b, float mb,
         fadd translation
         fstp result
     }
+#else
+    result = a * ma + b * mb + c * mc + translation;
+#endif
     return result;
 }
 
@@ -45,11 +49,15 @@ Vec3 affineInOrder(const Mat4& matrix, const Vec3& point, int first, int second,
 float screenCoordinate(float numerator, float denominator)
 {
     float result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld numerator
         fdiv denominator
         fstp result
     }
+#else
+    result = numerator / denominator;
+#endif
     return result;
 }
 
@@ -64,6 +72,7 @@ void projectToScreen(const Vec3& clip, float halfWidth, float height, Vec3& resu
     }
     const float x = clip.x, y = clip.y, z = clip.z;
     float outputX, outputY, outputZ;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld height
         fmul half
@@ -80,6 +89,11 @@ void projectToScreen(const Vec3& clip, float halfWidth, float height, Vec3& resu
         fstp outputY
         fstp outputZ
     }
+#else
+    outputZ = 1.0f / z;
+    outputX = x * outputZ * halfWidth;
+    outputY = -(height * half) * y * outputZ;
+#endif
     result.x = outputX;
     result.y = outputY;
     result.z = outputZ;

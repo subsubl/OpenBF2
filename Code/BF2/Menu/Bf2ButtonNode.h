@@ -67,7 +67,9 @@ protected:
     std::uint32_t m_fieldb4, m_fieldb8;                  // [UNRESOLVED], never written
     bool m_fieldbc;                                      // +BC [UNRESOLVED] role, ctor false
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2ButtonNode) == 192, "native Bf2ButtonNode storage");
+#endif
 } }
 #endif
 #endif

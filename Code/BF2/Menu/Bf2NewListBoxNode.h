@@ -70,7 +70,9 @@ protected:
     friend struct Bf2NewListBoxNodeFixture;
     char* m_name;                                        // retail+12C, owned clone
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2NewListBoxNode) == 300, "native Bf2NewListBoxNode storage");
+#endif
 } }
 #endif
 #endif

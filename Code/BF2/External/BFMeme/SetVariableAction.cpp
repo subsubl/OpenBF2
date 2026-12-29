@@ -16,7 +16,9 @@ DataMethodTable captureDataMethods(Data* data)
 { return *reinterpret_cast<DataMethodTable const*>(data); }
 void callCapturedSetFloat(DataMethodTable methods, Data* receiver, System* system, float value)
 { reinterpret_cast<DataSetFloatMethod>(methods[0x4C / 4])(receiver, system, value); }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(void*) == 4, "PE Data dispatch is x86");
+#endif
 }
 SetVariableAction::SetVariableAction() : m_variable(nullptr), m_data(nullptr) {}
 SetVariableAction::~SetVariableAction() {}
@@ -47,6 +49,8 @@ bool SetVariableAction::execute(System* system, const Rect*, const NodeState*, c
     }
     return false; // The destination setter's result is discarded in retail.
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(SetVariableAction) == 12, "client SetVariableAction");
+#endif
 } }
 #endif

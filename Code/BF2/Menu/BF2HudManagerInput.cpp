@@ -11,6 +11,7 @@ namespace dice { namespace hfe { namespace hud {
 namespace {
 float centeredInputOrigin(float origin, float dimension)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     const float half = 0.5f;
     float result;
     __asm {
@@ -20,11 +21,15 @@ float centeredInputOrigin(float origin, float dimension)
         fstp result
     }
     return result;
+#else
+    return origin - dimension * 0.5f;
+#endif
 }
 
 void moveInputPointer(float* position, float x, float y, int sensitivity,
                       bool absolute, float width, float height)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     const float half = 0.5f;
     if (absolute) {
         __asm {
@@ -52,10 +57,21 @@ void moveInputPointer(float* position, float x, float y, int sensitivity,
             fstp dword ptr [eax+4]
         }
     }
+#else
+    if (absolute) {
+        position[0] = x * width * 0.5f;
+        position[1] = y * height * 0.5f;
+    } else {
+        const float s = static_cast<float>(sensitivity);
+        position[0] += x * s;
+        position[1] += y * s;
+    }
+#endif
 }
 
 void clampInputCoordinate(float& value, float origin, float extent)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     float* const valuePtr = &value;
     // Keep the unrounded upper-bound sum and the shipped unordered comparisons.
     __asm {
@@ -81,6 +97,10 @@ void clampInputCoordinate(float& value, float origin, float extent)
         fstp st(0)
     clamp_done:
     }
+#else
+    if (value < origin) value = origin;
+    else if (value > origin + extent) value = origin + extent;
+#endif
 }
 }
 

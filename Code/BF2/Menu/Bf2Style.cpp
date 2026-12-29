@@ -368,9 +368,11 @@ void Bf2CenterAlignedStyle::drawText(System* system, Data* data, int elementInde
     }
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2Style) == 44, "native Bf2Style storage");
 static_assert(sizeof(Bf2RightAlignedStyle) == 44, "right-aligned adds no storage");
 static_assert(sizeof(Bf2CenterAlignedStyle) == 44, "centre-aligned adds no storage");
 static_assert(sizeof(ClassTypeDescriptor<Bf2Style, Style>) == 16, "Bf2Style metadata");
+#endif
 } }
 #endif

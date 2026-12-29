@@ -3,6 +3,7 @@
 // See IO/Input/FALCON_DEVICE_STATUS.md. The matching stock DLL supplies all bodies.
 #ifndef EXTERNAL_NOVINTHFX_ABI_H
 #define EXTERNAL_NOVINTHFX_ABI_H
+#ifdef _WIN32
 #include <windows.h>
 namespace NovintHFX {
 struct ApplicationData {
@@ -40,6 +41,33 @@ private:
 // PE IAT 0x87F788: a single IAT load supplies this, i.e. the exported object's
 // address. This is neither a pointer variable nor a callable Haptics() function.
 extern "C" __declspec(dllimport) NovintHFX::HapticsSystem Haptics;
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(NovintHFX::ApplicationData::mouse_settings) == 28, "SDK ABI");
 static_assert(sizeof(NovintHFX::ApplicationData) == 32, "x86 SDK ABI");
+#endif
+#else
+namespace NovintHFX {
+struct ApplicationData {
+    struct mouse_settings { mouse_settings() {} };
+    void* window = nullptr;
+    mouse_settings mouse;
+};
+class Device {
+public:
+    void InputUpdate() {}
+    void GetButtonData(int*, int*, int*) const {}
+    void GetToolPosition(double* const) const {}
+};
+class HapticsSystem {
+public:
+    bool AttachApplication(ApplicationData&) { return false; }
+    void RecountConnectedDevices() {}
+    int ConnectedDeviceCount() const { return 0; }
+    bool RunDevice(Device**, int) { return false; }
+    void StartMouse(Device*) {}
+    bool StopRunningDevice(Device**) { return false; }
+    int InputUpdate() { return 0; }
+};
+}
+#endif
 #endif

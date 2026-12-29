@@ -15,7 +15,9 @@
 #include "../Scene/Object/PlayerManager.h"
 #include "../External/BFMeme/Data.h"
 #include "../External/BFMeme/System.h"
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <new>
 namespace dice { namespace hfe { namespace world { extern IBase* scoreManager; } } }
 namespace dice { namespace hfe { namespace hud {
@@ -36,7 +38,11 @@ bool registerBoolData(meme::System* system, bool* value,
         return true;
     }
     const std::string caption = formatString("Failed to register: %s in %s", name.c_str(), container.c_str());
+#ifdef _WIN32
     MessageBoxA(0, "Error RegisterData", caption.c_str(), 0); // caption/text ordering is retail
+#else
+    std::fprintf(stderr, "Error RegisterData: %s\n", caption.c_str());
+#endif
     return false;
 }
 bool __fastcall executeConsoleCommand(const std::string& command)

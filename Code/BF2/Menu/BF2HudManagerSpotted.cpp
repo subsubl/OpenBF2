@@ -11,7 +11,9 @@
 #include "../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include <cfloat>
 #include <cmath>
+#ifdef _WIN32
 #include <windows.h>
+#endif
 namespace dice { namespace hfe { namespace hud {
 namespace {
 bool invalidSpottedPosition(const Vec3& position) // complete Vec3 comparison53C200
@@ -58,6 +60,7 @@ void BF2HudManager::sendSpottedMessage(bool announce, world::VehicleType type)
                 }
             }
             if (occupant && occupant->getIsManDown()) {
+#ifdef _WIN32
                 // Shipped BF2142-install check. The opened handle is leaked and
                 // this arm bypasses spam filtering and radio announcement.
                 HKEY installedKey;
@@ -68,6 +71,7 @@ void BF2HudManager::sendSpottedMessage(bool announce, world::VehicleType type)
                         game->sendSpottedMessage(local, m_field1e4,
                             Vec2{m_field1e8.x, m_field1e8.z}, type);
                 }
+#endif
                 cacheMouseInput(true);
                 return;
             }

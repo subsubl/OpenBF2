@@ -36,8 +36,10 @@ struct MarkerQuad
     int texture;                        // +24 handle; 0 means nothing is drawn
     std::uint32_t field28;              // +28 never written and never read
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MarkerTarget) == 8, "retail MarkerTarget list payload");
 static_assert(sizeof(MarkerQuad) == 44, "retail MarkerQuad list payload");
+#endif
 
 class Bf2ObjectMarkerNode : public Node {
 public:
@@ -125,7 +127,9 @@ private:
                     System* system, const Rect* clip, RenderContext* context);
 };
 // Retail is 0x1CC; the four containers lose four bytes each on this toolchain.
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2ObjectMarkerNode) == 444, "native Bf2ObjectMarkerNode storage");
+#endif
 
 // an eight-byte zeroed .data block whose address is the default value
 // of every m_names entry. The destructor compares against it before releasing a

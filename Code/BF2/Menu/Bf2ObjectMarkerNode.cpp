@@ -629,7 +629,9 @@ namespace {
 TypeDescriptor* const registeredBf2ObjectMarkerNodeType = Bf2ObjectMarkerNode::getClassType();
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2ObjectMarkerNodeTypeDescriptor) == 16, "client BF2 marker metadata");
 static_assert(sizeof(Bf2ObjectMarkerNode) == 444, "native Bf2ObjectMarkerNode storage");
+#endif
 } }
 #endif

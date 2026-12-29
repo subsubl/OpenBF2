@@ -137,6 +137,8 @@ bool BfEditNode::onEvent1(System*, const Rect*, const NodeState*, int, int, int)
     std::fflush(stderr);
     std::abort();
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BfEditNode) == 80, "native BfEditNode storage");
+#endif
 } }
 #endif

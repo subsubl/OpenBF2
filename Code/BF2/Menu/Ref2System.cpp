@@ -44,8 +44,10 @@ private:
     static int instanceCount;
 };
 int Ref2SystemTypeDescriptor::instanceCount = 0;
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Ref2SystemTypeDescriptor) == 16,
               "Ref2System metadata stores its counter separately");
+#endif
 
 // A20F78 is a plain dword whose bit zero is set before construction. Retail has no lock and no
 // exception rollback here; avoid the compiler's C++11 thread-safe function-static guard.
@@ -405,7 +407,9 @@ void Ref2System::endPaint()
     static_cast<dx9rend::IRenderer*>(m_renderer)->setRenderView(m_previousRenderView);
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(io::GameInput) == 0x140, "BF2 client GameInput stride");
+#endif
 
 } } }
 #endif

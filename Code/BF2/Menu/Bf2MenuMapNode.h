@@ -46,7 +46,9 @@ struct MapIconRecord
           rotation(other.rotation), texture(other.texture),
           clampToVisibleMap(other.clampToVisibleMap) {}
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MapIconRecord) == 0x2C, "retail map icon record");
+#endif
 // Order-line record ending in its drawable icon. [INFERRED] Field names.
 struct MapLineRecord
 {
@@ -62,7 +64,9 @@ struct MapLineRecord
     hfe::Vec2 b;                 // +1C end, map space
     MapIconRecord line;          // +24 the connecting line's icon (map_Line)
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MapLineRecord) == 0x50, "retail order-line record");
+#endif
 struct MapTimedMarker
 {
     int texture;                // +00
@@ -80,7 +84,9 @@ struct MapTimedMarker
 
     MapTimedMarker() : size{0.0f, 0.0f}, position{0.0f, 0.0f} {}
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MapTimedMarker) == 0x34, "retail timed map marker");
+#endif
 struct MapField09ec { std::uint32_t words[2]; };     // 8-byte list value;7771D0 allocates the16-byte node
 struct MapVehicleDrop {
     bool active;

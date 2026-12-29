@@ -123,6 +123,8 @@ bool IStream::readShortString(System*, char* buffer, int capacity, const char*)
     buffer[length] = 0; // equality is allowed above: caller needs space for the terminator
     return true;
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(IStream) == 8, "BFMeme input stream layout");
+#endif
 } }
 #endif

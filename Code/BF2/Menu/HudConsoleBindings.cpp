@@ -95,7 +95,11 @@ public:
         case Availability::Scoreboard: return hudManager->getScoreboard() != nullptr;
         case Availability::VoteMap: return hudManager->getVoteMap() != nullptr;
         }
+#ifdef _MSC_VER
         __assume(0); // all constructor-supplied enum values covered
+#else
+        __builtin_unreachable();
+#endif
     }
 
     std::string getObjectDeltaAsString() const override { return "No Delta"; }
@@ -1425,6 +1429,7 @@ public:
         float argument;
         // Preserve FLD before the flag and fstp before getBuilder, including
         // the x87 behavior for a signaling NaN or nondefault exception mask.
+#if defined(_MSC_VER) && defined(_M_IX86)
         __asm {
             mov eax, input
             fld dword ptr [eax]
@@ -1432,6 +1437,10 @@ public:
             mov byte ptr [eax], 1
             fstp argument
         }
+#else
+        argument = *input;
+        *returnFlag = true;
+#endif
         m_result = (hudManager->getBuilder()->*Method)(argument);
     }
     void setArgFromString(int index, const std::string& value) override

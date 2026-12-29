@@ -448,9 +448,14 @@ void GeneralSettings::setDefaults()
     m_maxBots = 64;
     m_maxBotsIncludeHumans = false;
     m_botSkill = 0.5f;
+#ifdef _WIN32
     __time32_t now;
     _time32(&now);                                // : the 32-bit CRT time
     m_lastAwardsCheckDate = static_cast<int>(now);
+#else
+    std::time_t now = std::time(nullptr);
+    m_lastAwardsCheckDate = static_cast<int>(now);
+#endif
     m_autoReady = false;
     m_connectionType = 5;
     m_lcdDisplayModes = false;

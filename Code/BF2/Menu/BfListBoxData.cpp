@@ -19,6 +19,7 @@ namespace {
 // expression helper is not a separately attested retail function.
 int truncateListWidth(double value)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     unsigned short original, truncating;
     int result;
     __asm {
@@ -32,6 +33,9 @@ int truncateListWidth(double value)
         fldcw original
     }
     return result;
+#else
+    return static_cast<int>(value);
+#endif
 }
 }
 ListBoxData::ListBoxData(const char* name) : Data(name), m_row(0) {}
@@ -689,6 +693,7 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
             system->getGlyphMetrics(character, m_node->m_fonts[mode], &metrics);
             ++index;
             // Keep all three additions on x87 until the single float store.
+#if defined(_MSC_VER) && defined(_M_IX86)
             __asm {
                 lea eax, metrics
                 fld dword ptr [eax+8]
@@ -697,6 +702,9 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
                 fadd width
                 fstp width
             }
+#else
+            width = width + metrics.leftBearing + metrics.width + metrics.rightBearing;
+#endif
         }
         if (index >= 250) break;
         float imageX = 0;

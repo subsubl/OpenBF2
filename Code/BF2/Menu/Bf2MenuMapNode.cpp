@@ -5320,7 +5320,9 @@ bool Bf2MenuMapNode::onEvent1(System* system, const Rect*, const NodeState*,
     }
     return false;
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2MenuMapNodeTypeDescriptor) == 16, "client BF2 map metadata");
+#endif
 
 // Stores the minimap position, requests recentering and returns true.
 bool Bf2MenuMapNode::setMiniPosForHud(float x, float y)

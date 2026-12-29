@@ -44,6 +44,7 @@ int voteMinutes(float seconds)
     // PE7876C7 materializes the float product before ceil(float)->double463930;
     // the final x87 conversion truncates and preserves the caller's control word.
     const float fraction = 0.01666666753590107f;
+#if defined(_MSC_VER) && defined(_M_IX86)
     float minutes;
     __asm {
         fld seconds
@@ -62,6 +63,9 @@ int voteMinutes(float seconds)
         fldcw saved
     }
     return result;
+#else
+    return static_cast<int>(std::ceil(static_cast<double>(seconds * fraction)));
+#endif
 }
 }
 

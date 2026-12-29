@@ -35,6 +35,7 @@ public:
 float decodedState(float value) // 7D2FBD..7D2FFC /838F40, binary32 store
 {
     float result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld value
         ftst
@@ -47,6 +48,9 @@ float decodedState(float value) // 7D2FBD..7D2FFC /838F40, binary32 store
     decoded:
         fstp result
     }
+#else
+    result = (value < 0.0f) ? -(value + 1.0f) : value;
+#endif
     return result;
 }
 float stateRate(const NodeState& state) // 838F40 ->82BD30; unused receivers
@@ -60,6 +64,7 @@ float stateRate(const NodeState& state) // 838F40 ->82BD30; unused receivers
 bool sumNotLess(float first, float second, float limit)
 {
     bool result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld first
         fadd second
@@ -68,12 +73,16 @@ bool sumNotLess(float first, float second, float limit)
         test ah, 5
         setp result
     }
+#else
+    result = ((first + second) > limit);
+#endif
     return result;
 }
 bool stateEnabled(float value) // 7D3230..7D325E; no float spill before comparison
 {
     const float one = 1.0f;
     bool result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld value
         ftst
@@ -89,6 +98,10 @@ bool stateEnabled(float value) // 7D3230..7D325E; no float spill before comparis
         test ah, 5
         setp result
     }
+#else
+    const float decoded = (value < 0.0f) ? -(value + 1.0f) : value;
+    result = (decoded > one);
+#endif
     return result;
 }
 }
@@ -194,6 +207,8 @@ bool BfTransformNode::updateSelf(System* system, const NodeState*, const Rect*, 
     sampleData(system);
     return true;
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BfTransformNode) == 80, "client BfTransformNode layout");
+#endif
 } }
 #endif

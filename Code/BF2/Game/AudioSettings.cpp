@@ -7,7 +7,11 @@
 #include "../Core/Ids.h"
 #include "../Core/SmartItf.h"         // classManager
 #include "../Sound/BfSound.h"
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
+#endif
 #include <new>
 #include <ostream>
 #include <sstream>
@@ -18,6 +22,7 @@ namespace {
 // rounding to the next four megabytes, and the actual C++ exception fallback.
 int physicalMemoryMegabytes()
 {
+#ifdef _WIN32
     try {
         MEMORYSTATUS status;
         GlobalMemoryStatus(&status);
@@ -28,6 +33,18 @@ int physicalMemoryMegabytes()
     } catch (...) {
         return 256;
     }
+#else
+    long pages = sysconf(_SC_PHYS_PAGES);
+    long pageSize = sysconf(_SC_PAGESIZE);
+    if (pages > 0 && pageSize > 0) {
+        long long bytes = static_cast<long long>(pages) * static_cast<long long>(pageSize);
+        int megabytes = static_cast<int>(bytes >> 20);
+        const int remainder = megabytes % 4;
+        if (remainder) megabytes += 4 - remainder;
+        return megabytes > 0 ? megabytes : 256;
+    }
+    return 256;
+#endif
 }
 
 // [INFERRED] Table names. Provider codes pair software/hardware/creative rows

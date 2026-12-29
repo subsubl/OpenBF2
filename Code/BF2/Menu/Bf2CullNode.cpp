@@ -44,7 +44,7 @@ char* cloneCullNodeName(const char* name)
 // Names are [INFERRED]. Typed float storage avoids any cross-build field offset.
 void decreaseCullFade(float& current, float delta, float duration)
 {
-#ifdef __clang__
+#if defined(__clang__) || !defined(_MSC_VER) || !defined(_M_IX86)
     current -= delta / duration;
     if (current < 0.0f)
         current = 0.0f;
@@ -67,7 +67,7 @@ void decreaseCullFade(float& current, float delta, float duration)
 }
 void increaseCullFade(float& current, float delta, float duration)
 {
-#ifdef __clang__
+#if defined(__clang__) || !defined(_MSC_VER) || !defined(_M_IX86)
     current += delta / duration;
     if (current > 1.0f)
         current = 1.0f;
@@ -185,7 +185,9 @@ bool Bf2CullNode::update(System* system, const NodeState* state,
     m_previousVisibility = visible;
     return true;
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2CullNodeTypeDescriptor) == 16, "client Bf2CullNode metadata");
 static_assert(sizeof(Bf2CullNode) == 32, "client Bf2CullNode storage");
+#endif
 } }
 #endif

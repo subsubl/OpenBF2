@@ -22,6 +22,7 @@ namespace {
 int floorToInt(double value)
 {
     const double floored = std::floor(value);
+#if defined(_MSC_VER) && defined(_M_IX86)
     unsigned short original, truncating;
     int result;
     __asm {
@@ -35,6 +36,9 @@ int floorToInt(double value)
         fldcw original
     }
     return result;
+#else
+    return static_cast<int>(floored);
+#endif
 }
 int floorFloatToInt(float value) { return floorToInt(static_cast<double>(value)); }
 }
@@ -1015,6 +1019,8 @@ bool BfNewListBoxNode::onEvent3(System*, const Rect*, const NodeState*, int, int
     std::fflush(stderr);
     std::abort();
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BfNewListBoxNode) == 296, "native BfNewListBoxNode storage");
+#endif
 } }
 #endif

@@ -44,7 +44,9 @@ protected:
     int m_borderLeft, m_borderRight, m_borderTop, m_borderBottom; // +40..4C; fild in7ACAB0
     float m_borderRed, m_borderGreen, m_borderBlue, m_borderAlpha; // +50..5C
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2PictureNode)==96, "native Bf2PictureNode storage");
+#endif
 
 // 87FB54, the shared empty literal the constructor stores at +28. Bf2BarNode's
 // indexed setter compares its argument against this address, so both classes

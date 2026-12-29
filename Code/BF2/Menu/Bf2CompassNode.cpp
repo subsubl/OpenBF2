@@ -155,8 +155,10 @@ void Bf2CompassNode::paintSelf(System* system, const NodeState* state,
     }
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2CompassNode) == 196, "native Bf2CompassNode storage");
 static_assert(sizeof(ClassTypeDescriptor<Bf2CompassNode, Bf2BarNode>) == 16,
     "Bf2CompassNode metadata");
+#endif
 } }
 #endif

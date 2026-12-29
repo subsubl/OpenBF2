@@ -75,6 +75,7 @@ Quad::Quad(const Rect* bounds, const Rect* clipping, const Color* color)
 void rotateQuad(Quad* quad, const float center[2], float radians)
 {
     float cosine, sine;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld radians
         fcos
@@ -83,6 +84,10 @@ void rotateQuad(Quad* quad, const float center[2], float radians)
         fsin
         fstp sine
     }
+#else
+    cosine = std::cos(radians);
+    sine = std::sin(radians);
+#endif
     for (unsigned int i = 0; i < 4; ++i) {
         const float dx = quad->corners[i].x - center[0];
         const float dy = quad->corners[i].y - center[1];
@@ -127,7 +132,9 @@ void setQuadBounds(Quad* quad, float x, float y, float width, float height)
     quad->corners[3].z = z;
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(QuadCorner) == 32, "retail quad corner stride");
 static_assert(sizeof(Quad) == 192, "retail QuadDrawer request size");
+#endif
 } }
 #endif

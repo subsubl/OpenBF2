@@ -110,6 +110,8 @@ bool writeObject(System* system, Object*& value, OStream* output)
     return true;
 }
 // Descriptor is intentionally unpublished while deeper dependencies stay open.
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(OStream) == 4, "BFMeme output stream layout");
+#endif
 } }
 #endif

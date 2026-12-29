@@ -11,6 +11,7 @@ namespace dice { namespace hfe { namespace hud {
 namespace {
 float centerPointer(float center, float dimension)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     const float half=0.5f;
     float result;
     __asm {
@@ -20,15 +21,22 @@ float centerPointer(float center, float dimension)
         fstp result
     }
     return result;
+#else
+    return center - dimension * 0.5f;
+#endif
 }
 float pointerDimension(int dimension) // 751200 fild and two equal float stores
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     float result;
     __asm {
         fild dimension
         fstp result
     }
     return result;
+#else
+    return static_cast<float>(dimension);
+#endif
 }
 }
 void BF2HudManager::enablePointer(int texture, int mode)

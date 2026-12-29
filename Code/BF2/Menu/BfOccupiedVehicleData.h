@@ -24,7 +24,9 @@ private:
     // Do not enlarge this array or silently repair the allocation.
     int m_textures[7]; // PE+14..2F; native+10..2B
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BfOccupiedVehicleData) == 44, "native x86 Data/map/seven handles");
+#endif
 } }
 #endif
 #endif

@@ -40,7 +40,9 @@
 #include "../External/BFMeme/Data.h"
 #include "../External/BFMeme/System.h"
 #include "../External/BFMeme/Pointer.h"
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <cmath>
 #include <cstring>
 #include <cwchar>                                     // wcscmp / wcslen - the wide updateString
@@ -1057,6 +1059,7 @@ float armorAbilityRatio(float hitPoints, float maximum, float previous, bool ble
 {
     const float half = 0.5f;
     float result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld hitPoints
         fdiv maximum
@@ -1067,6 +1070,10 @@ float armorAbilityRatio(float hitPoints, float maximum, float previous, bool ble
     armor_no_blend:
         fstp result
     }
+#else
+    result = hitPoints / maximum;
+    if (blend) result = (result + previous) * half;
+#endif
     return result;
 }
 float ammoAbilityRatio(int status, float previous, bool blend)
@@ -1074,6 +1081,7 @@ float ammoAbilityRatio(int status, float previous, bool blend)
     const float scale = 0.06666667014360428f; // PE934BB0, bits3D888889
     const float half = 0.5f;
     float result;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fild status
         fmul scale
@@ -1084,6 +1092,10 @@ float ammoAbilityRatio(int status, float previous, bool blend)
     ammo_no_blend:
         fstp result
     }
+#else
+    result = static_cast<float>(status) * scale;
+    if (blend) result = (result + previous) * half;
+#endif
     return result;
 }
 const char repairAbilityIcon[] = "Ingame/Player/Bars/abilitybar_smallRepairIcon.tga";
@@ -1273,7 +1285,11 @@ bool registerReference(meme::System* system, Value* value,
         return true; // The registration result is discarded.
     }
     const std::string caption = formatString("Failed to register: %s in %s", name.c_str(), container.c_str());
+#ifdef _WIN32
     MessageBoxA(0, "Error RegisterData", caption.c_str(), 0); // Retail text/caption order.
+#else
+    std::fprintf(stderr, "Error RegisterData: %s\n", caption.c_str());
+#endif
     return false;
 }
 }

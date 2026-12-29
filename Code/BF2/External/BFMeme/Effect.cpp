@@ -52,7 +52,9 @@ bool Effect::drawTexture(System* system, int texture, Quad* quad,
 }
 TypeDescriptor* getEffectClassType() { return Effect::getClassType(); }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Effect) == 4, "PE Effect allocation");
 static_assert(sizeof(RenderContext) == 28, "seven-word Effect context");
+#endif
 } }
 #endif

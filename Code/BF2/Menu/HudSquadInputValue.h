@@ -15,7 +15,9 @@ private:
     std::uint32_t m_untouched;           // +0, never written
     int m_value;                         // +4, the retail word holds 4E30C0(K, value)
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(HudSquadInputValue) == 8, "native input-event value");
+#endif
 } } }
 #endif
 #endif

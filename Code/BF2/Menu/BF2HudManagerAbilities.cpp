@@ -36,6 +36,7 @@ bool hasAbilityPosition(const Vec2& position)
     const float epsilon = FLT_EPSILON;
     const Vec2* const posPtr = &position;
     bool valid;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         mov ecx, posPtr
         fld dword ptr [ecx+4]
@@ -50,6 +51,9 @@ bool hasAbilityPosition(const Vec2& position)
         test ah, 41h
         setp valid
     }
+#else
+    valid = (std::fabs(position.y - sentinel) + std::fabs(position.x - sentinel)) > epsilon;
+#endif
     return valid;
 }
 
@@ -58,7 +62,7 @@ bool hasAbilityPosition(const Vec2& position)
 void beginSupplyCooldown(double now, const float& duration, float& remaining,
                          bool& reloading, float& deadline)
 {
-#ifdef __clang__
+#if defined(__clang__) || !defined(_MSC_VER) || !defined(_M_IX86)
     remaining = duration;
     reloading = true;
     deadline = static_cast<float>(now + duration);
@@ -81,7 +85,7 @@ void beginSupplyCooldown(double now, const float& duration, float& remaining,
 void beginVehicleCooldown(double now, const float& duration, float& remaining,
                           float& deadline, bool& reloading)
 {
-#ifdef __clang__
+#if defined(__clang__) || !defined(_MSC_VER) || !defined(_M_IX86)
     remaining = duration;
     deadline = static_cast<float>(now + duration);
     reloading = true;

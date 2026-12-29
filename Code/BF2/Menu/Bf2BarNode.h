@@ -39,7 +39,9 @@ protected:
     float* m_value;                 // +88, defaults to a shared zero float
     int m_direction;                // +8C, 0 up, 1 down, 2 left, 3 right
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2BarNode) == 144, "native Bf2BarNode storage");
+#endif
 } }
 #endif
 #endif

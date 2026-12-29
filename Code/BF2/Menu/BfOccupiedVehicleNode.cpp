@@ -138,7 +138,9 @@ TypeDescriptor* const registeredBfOccupiedVehicleNodeType =
     BfOccupiedVehicleNode::getClassType();
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BfOccupiedVehicleNodeTypeDescriptor) == 16, "client BF2 occupied metadata");
 static_assert(sizeof(BfOccupiedVehicleNode) == 44, "native BfOccupiedVehicleNode storage");
+#endif
 } }
 #endif

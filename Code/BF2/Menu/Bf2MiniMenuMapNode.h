@@ -79,7 +79,9 @@ protected:
     // World time of the last update. The constructor leaves it unset, so update must precede meaningful paint timing.
     double m_lastUpdateTime;                                             // retail +C80
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2MiniMenuMapNode) == 3008, "native Bf2MiniMenuMapNode storage");
+#endif
 } }
 #endif
 #endif

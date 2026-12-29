@@ -33,7 +33,9 @@ protected:
     friend struct Bf2EditNodeFixture;
     char* m_name;                                        // +50, owned clone
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2EditNode) == 84, "native Bf2EditNode storage");
+#endif
 } }
 #endif
 #endif

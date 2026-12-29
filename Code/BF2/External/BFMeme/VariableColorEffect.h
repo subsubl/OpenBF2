@@ -24,7 +24,9 @@ protected:
     Data* m_blue;                                         // +0C
     Data* m_alpha;                                        // +10
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(VariableColorEffect) == 20, "client VariableColorEffect");
+#endif
 } }
 #endif
 #endif

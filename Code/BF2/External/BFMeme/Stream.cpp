@@ -94,7 +94,9 @@ bool createObject(System* system, Object*& value, TypeDescriptor* type)
     deletion.streamObject(system, value, "Object", nullptr); // ignored result
     return false;
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Stream) == 4, "BFMeme stream prefix");
 static_assert(sizeof(DeletionStream) == 8, "BFMeme deletion visitor");
+#endif
 } }
 #endif

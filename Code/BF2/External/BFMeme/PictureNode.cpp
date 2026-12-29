@@ -28,7 +28,9 @@ public:
     int getInstanceCount() override { return pictureNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(PictureNode); }
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(PictureNodeTypeDescriptor) == 16, "PictureNode metadata storage");
+#endif
 }
 
 PictureNode::PictureNode(int texture) : Node(), m_texture(texture) {}

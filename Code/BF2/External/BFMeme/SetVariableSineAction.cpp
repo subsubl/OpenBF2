@@ -1,5 +1,6 @@
 // [INFERRED] path. Complete table94D000, metadata94CD6C, constructor8330D0,
 // factory/eager and all differing instructions read. No runtime math shim.
+#include <cmath>
 #include "SetVariableSineAction.h"
 #if !DEDICATED
 #include "Data.h"
@@ -18,6 +19,7 @@ bool chooseSineValue(float current, float target, float delta, float speed,
     const float angle = 1.57075f;                        // 94CB68, bytes56 0E C9 3F
     float rounded;
     bool changed = false;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld target
         fld current
@@ -90,6 +92,25 @@ bool chooseSineValue(float current, float target, float delta, float speed,
         fstp st(0)
     done:
     }
+#else
+    if (current < target) {
+        const float diff = target - current;
+        const float step = (diff < braking)
+            ? std::cos(angle - (diff / braking) * angle) * speed * delta
+            : delta * speed;
+        rounded = current + step;
+        if (rounded > target) rounded = target;
+        changed = true;
+    } else if (current > target) {
+        const float diff = current - target;
+        const float step = (diff < braking)
+            ? std::cos(angle - (diff / braking) * angle) * speed * delta
+            : delta * speed;
+        rounded = current - step;
+        if (rounded < target) rounded = target;
+        changed = true;
+    }
+#endif
     if (changed) value = rounded;
     return changed;
 }
@@ -127,8 +148,10 @@ bool SetVariableSineAction::execute(System* system, const Rect*, const NodeState
     }
     return false;
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(SetVariableSineAction) == 20, "client SetVariableSineAction");
 static_assert(sizeof(ClassTypeDescriptor<SetVariableSineAction, SetVariableSoftAction>) == 16,
               "SetVariableSineAction metadata");
+#endif
 } }
 #endif

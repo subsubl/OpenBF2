@@ -57,7 +57,9 @@ private:
     int m_squadTextures[10];       // ctor 0
     meme::BfListBoxData* m_data;   // +5C, created by registerData, never deleted
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(HudVoip) == 0x60, "retail and native HudVoip storage");
+#endif
 } } }
 #endif
 #endif

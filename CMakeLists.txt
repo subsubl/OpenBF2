@@ -598,6 +598,9 @@ target_compile_definitions(bf2_client_objects PRIVATE
     BF2_PLUGIN_ABI_NATIVE=1
     _ITERATOR_DEBUG_LEVEL=0
 )
+if(BF2_BUILD_LINUX)
+    target_compile_definitions(bf2_client_objects PRIVATE _LINUX)
+endif()
 target_include_directories(bf2_client_objects PRIVATE
     ${BF2_PYTHON_INCLUDE_DIRS}
     "${BF2_EXTERNAL_ROOT}/zlib-1.2.3"

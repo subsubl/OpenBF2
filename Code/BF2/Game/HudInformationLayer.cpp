@@ -902,7 +902,9 @@ void HudInformationLayer::update(float dt)
 
 HudInformationLayer::HudInformationLayer() : m_refCount(1), m_nextId(0)
 {
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(sizeof(State) == 0x518, "Non-STL x86 suffix changed");
+#endif
     m_state.field88 = false;
     m_state.FriendlyTicketBleed = 0;
     m_state.field90 = false;

@@ -30,6 +30,7 @@
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Core/System.h"
 #include "../Core/SettingsRepostitory.h"
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -44,6 +45,7 @@ namespace {
 // rounding. Inclusive expiry uses ordered <=0; icon expiry uses ordered <0.
 bool subtractTimer(float& timer, float delta, bool inclusive)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     float* const timerPtr = &timer;
     bool expired;
     __asm {
@@ -65,9 +67,14 @@ bool subtractTimer(float& timer, float delta, bool inclusive)
     expiry_done:
     }
     return expired;
+#else
+    timer -= delta;
+    return inclusive ? (timer <= 0.0f) : (timer < 0.0f);
+#endif
 }
 bool addDemoTimer(float& timer, float delta)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     const float threshold = 10.0f;
     float* const timerPtr = &timer;
     bool due;
@@ -82,6 +89,10 @@ bool addDemoTimer(float& timer, float delta)
         setz due
     }
     return due;
+#else
+    timer += delta;
+    return timer >= 10.0f;
+#endif
 }
 std::string requestInUseMessage(int type)
 {
@@ -322,6 +333,7 @@ void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
     float heading;
     if (player->getIsAlive()) {
         const float x = direction.x, z = direction.z;
+#if defined(_MSC_VER) && defined(_M_IX86)
         __asm {
             fld x
             fld z
@@ -338,8 +350,14 @@ void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
             fmul scaleZ
             fstp position.y
         }
+#else
+        heading = std::atan2(x, z);
+        position.x = (cameraX + worldX * half) * scaleX;
+        position.y = (cameraZ + worldZ * half) * scaleZ;
+#endif
     } else {
         heading = 0.0f;
+#if defined(_MSC_VER) && defined(_M_IX86)
         __asm {
             fld worldX
             fmul half
@@ -350,6 +368,10 @@ void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
             fmul scaleZ
             fstp position.y
         }
+#else
+        position.x = (worldX * half) * scaleX;
+        position.y = (worldZ * half) * scaleZ;
+#endif
     }
     hudMap->setPlayerPosition(position, heading);
 }

@@ -16,6 +16,7 @@ bool chooseSoftValue(float current, float target, float delta, float speed, floa
 {
     float rounded;
     bool changed = false;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld target
         fld current
@@ -57,6 +58,17 @@ bool chooseSoftValue(float current, float target, float delta, float speed, floa
         fstp st(0)
     done:
     }
+#else
+    if (current < target) {
+        rounded = current + delta * speed;
+        if (rounded > target) rounded = target;
+        changed = true;
+    } else if (current > target) {
+        rounded = current - delta * speed;
+        if (rounded < target) rounded = target;
+        changed = true;
+    }
+#endif
     if (changed) value = rounded;
     return changed;
 }
@@ -93,8 +105,10 @@ bool SetVariableSoftAction::execute(System* system, const Rect*, const NodeState
     }
     return false;
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(SetVariableSoftAction) == 16, "client SetVariableSoftAction");
 static_assert(sizeof(ClassTypeDescriptor<SetVariableSoftAction, SetVariableAction>) == 16,
               "SetVariableSoftAction metadata");
+#endif
 } }
 #endif

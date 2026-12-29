@@ -21,6 +21,7 @@ namespace {
 // method. Keep the x87 subtraction, truncation and saved rounding control.
 int chatSecondsRemaining(double deadline, double now)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     unsigned short original, truncating;
     int result;
     __asm {
@@ -35,6 +36,9 @@ int chatSecondsRemaining(double deadline, double now)
         fldcw original
     }
     return result;
+#else
+    return static_cast<int>(deadline - now);
+#endif
 }
 
 // Identical spam-display arms in sendSayAll7B36C4 and sendSayTeam7B3926.

@@ -42,7 +42,9 @@ private:
     static int instanceCount;
 };
 int SystemTypeDescriptor::instanceCount = 0;
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(SystemTypeDescriptor) == 16, "System metadata stores its counter separately");
+#endif
 
 // A3970C is a plain dword whose bit zero is set before construction. Retail has no lock and no
 // exception rollback here; avoid the compiler's C++11 thread-safe function-static guard.
@@ -255,7 +257,9 @@ public:
 private:
     NodeInputEvent m_event;
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(EventNodeVisitor) == 28, "client generic event visitor");
+#endif
 
 Node* castMenuNode(Object* object)
 {
@@ -355,9 +359,11 @@ void systemPrintf(System* system, const char* format, ...)
     }
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Object) == 4, "BF2 client Object prefix size");
 static_assert(sizeof(OStream) == 4, "Ref2System embeds a four-byte OStream");
 static_assert(sizeof(System) == 0x58, "System has no STL-dependent members");
+#endif
 
 } }
 #endif

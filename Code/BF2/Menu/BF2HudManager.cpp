@@ -70,6 +70,7 @@ bool commanderWaitRemaining(double last, double cooldown, double now, double& re
     const double minutesPerSecond = 1.0 / 60.0;
     double value;
     bool denied;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld now
         fsub last
@@ -86,12 +87,17 @@ bool commanderWaitRemaining(double last, double cooldown, double now, double& re
         fstp st(0)
     wait_done:
     }
+#else
+    value = cooldown - (now - last) * minutesPerSecond;
+    denied = (value > 0.0);
+#endif
     if (denied) remaining = value;
     return denied;
 }
 int commanderWaitInteger(double remaining)
 {
     const double rounded = std::ceil(remaining);
+#if defined(_MSC_VER) && defined(_M_IX86)
     unsigned short original, truncating;
     int result;
     __asm {
@@ -105,6 +111,9 @@ int commanderWaitInteger(double remaining)
         fldcw original
     }
     return result;
+#else
+    return static_cast<int>(rounded);
+#endif
 }
 }
 

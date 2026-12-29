@@ -245,8 +245,10 @@ void Bf2PictureNode::paintSelf(System* system, const NodeState* state,
         context->effect->setColor(saved.r, saved.g, saved.b, saved.a);
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2PictureNode) == 96, "native Bf2PictureNode storage");
 static_assert(sizeof(ClassTypeDescriptor<Bf2PictureNode, PictureNode>) == 16,
     "Bf2PictureNode metadata");
+#endif
 } }
 #endif

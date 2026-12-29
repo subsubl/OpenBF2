@@ -71,6 +71,7 @@ namespace {
 // subtraction before its separate float store, not the rounded remaining field.
 void updateCooldown(float deadline, double now, float duration, float& remaining, float& fraction)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     float* remainingValue = &remaining;
     float* fractionValue = &fraction;
     __asm {
@@ -82,6 +83,10 @@ void updateCooldown(float deadline, double now, float duration, float& remaining
         mov eax, fractionValue
         fstp dword ptr [eax]
     }
+#else
+    remaining = static_cast<float>(deadline - now);
+    fraction = remaining / duration;
+#endif
 }
 }
 HudCommander::HudCommander(meme::System* system)

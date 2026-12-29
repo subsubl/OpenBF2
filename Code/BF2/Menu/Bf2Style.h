@@ -32,7 +32,9 @@ protected:
     float m_shadowOffsetX;          // +24
     float m_shadowOffsetY;          // +28
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2Style) == 44, "native Bf2Style storage");
+#endif
 
 // 7D1CE0 / table939250. Walks the string backwards from its last character,
 // decreasing the pen, so the text ends at the right edge of the bounds.

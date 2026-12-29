@@ -31,6 +31,7 @@ public:
 // native mulss does not reproduce that case. Both operands are loaded afresh.
 void multiplyAlpha(float* alpha, const float* factor)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         mov edx, factor
         mov eax, alpha
@@ -38,6 +39,9 @@ void multiplyAlpha(float* alpha, const float* factor)
         fmul dword ptr [eax]
         fstp dword ptr [eax]
     }
+#else
+    *alpha *= *factor;
+#endif
 }
 }
 
@@ -70,6 +74,8 @@ bool AlphaFadeEffect::drawTexture(System* system, int texture, Quad* quad,
     return Effect::drawTexture(system, texture, quad, context);
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(AlphaFadeEffect) == 4, "Native x86 AlphaFadeEffect allocation");
+#endif
 } }
 #endif

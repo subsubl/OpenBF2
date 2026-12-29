@@ -116,8 +116,10 @@ bool saveNamedObject(System* system, Object*& value)
     }
     return true;
 }
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ForwardingOStream) == 8, "forwarding stream layout");
 static_assert(sizeof(MemoryOStream) == 16, "memory stream layout");
 static_assert(sizeof(ClassOStream) == 0x81C, "class output dictionary layout");
+#endif
 } }
 #endif

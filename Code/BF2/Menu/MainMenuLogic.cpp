@@ -1,7 +1,9 @@
 // Client main-menu lifecycle and input handling. [INFERRED] Source placement.
 #include "../Core/BuildConfig.h"
 #if !DEDICATED
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include "MainMenuLogic.h"
 #include "IMenuTeamManager.h"
 #include "ISwiffHost.h"
@@ -286,6 +288,7 @@ bool MainMenuLogic::handleClipboardShortcut(char character)
 {
     if (!GetAsyncKeyState(VK_CONTROL) || (GetAsyncKeyState(VK_CONTROL) && GetAsyncKeyState(VK_MENU)))
         return false;
+#ifdef _WIN32
     if (character != 'v')
     {
         if (character == 'c' || character == 'x')
@@ -330,6 +333,9 @@ bool MainMenuLogic::handleClipboardShortcut(char character)
         }
     }
     CloseClipboard();
+#else
+    (void)character;
+#endif
     return true;
 }
 

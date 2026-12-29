@@ -78,8 +78,10 @@ bool Bf2ColorEffect::drawTexture(System* system, int texture, Quad* quad,
     return Effect::drawTexture(system, texture, quad, context);
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2ColorEffect) == 48, "native Bf2ColorEffect storage");
 static_assert(sizeof(ClassTypeDescriptor<Bf2ColorEffect, ColorEffect>) == 16,
     "Bf2ColorEffect metadata");
+#endif
 } }
 #endif

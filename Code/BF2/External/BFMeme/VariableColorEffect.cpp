@@ -61,7 +61,9 @@ bool VariableColorEffect::drawTexture(System* system, int texture, Quad* quad,
     return Effect::drawTexture(system, texture, quad, context);
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ClassTypeDescriptor<VariableColorEffect, Effect>) == 16,
               "VariableColorEffect metadata storage");
+#endif
 } }
 #endif

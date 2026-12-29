@@ -34,7 +34,9 @@ protected:
     bool m_wrapEnabled;             // +C1
     unsigned char m_paddingc2[2];   // untouched
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2CompassNode) == 196, "native Bf2CompassNode storage");
+#endif
 } }
 #endif
 #endif

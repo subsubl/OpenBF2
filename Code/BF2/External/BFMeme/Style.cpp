@@ -199,8 +199,10 @@ void Style::positionGlyphInt(Rect* output, const GlyphMetrics* metrics,
     *y = static_cast<int>(floatY);
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Style) == 24, "PE Style allocation");
 static_assert(sizeof(GlyphMetrics) == 20, "five scalar glyph metrics");
 static_assert(sizeof(Rect) == 20, "five scalar drawing bounds");
+#endif
 } }
 #endif

@@ -32,7 +32,9 @@ protected:
     int m_field28;                    // +28, cleared by the constructor, else unread
     float m_disabledBinding;          // +2C, -1 so every default binding is inactive
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Bf2ColorEffect) == 48, "native Bf2ColorEffect storage");
+#endif
 } }
 #endif
 #endif
