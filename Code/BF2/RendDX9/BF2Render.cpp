@@ -28,6 +28,7 @@
 #include "../Geom/HemiMapManager/HemiMapDependencies.h"
 #include "../Geom/Overgrowth/OverGrowth.h"
 #include "../Geom/UndergrowthSystem.h"
+#include "../Geom/SkyDome.h"
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/Terrain.h"
 #include "../Geom/ObjectDrawer.h"
@@ -459,6 +460,16 @@ private:
     double       m_frameStartTime;       // +0x8A0
     double       m_frameWallTime;        // +0x8A8
     char         m_tail2b[0x8E0 - 0x8B0];// +0x8B0 .. +0x8DF   [FRONTIER] unread
+public:
+#if defined(_M_IX86) || defined(__i386__)
+    inline unsigned char* rawBase() { return reinterpret_cast<unsigned char*>(this); }
+    inline const unsigned char* rawBase() const { return reinterpret_cast<const unsigned char*>(this); }
+#else
+    alignas(16) unsigned char m_x64RawTail[0x1200];
+    void*        m_x64FrameTimer;
+    inline unsigned char* rawBase() { return m_x64RawTail; }
+    inline const unsigned char* rawBase() const { return m_x64RawTail; }
+#endif
 };
 
 #if defined(_M_IX86) || defined(__i386__)
@@ -499,7 +510,12 @@ namespace {
 template <typename T>
 inline T& rendererField(void* base, unsigned int offset)
 {
+#if defined(_M_IX86) || defined(__i386__)
     return *reinterpret_cast<T*>(static_cast<unsigned char*>(base) + offset);
+#else
+    return *reinterpret_cast<T*>(
+        reinterpret_cast<Renderer*>(base)->rawBase() + offset * 2u);
+#endif
 }
 
 
@@ -591,13 +607,13 @@ void __fastcall renderer_handleECCoreEvent(void* self, void* /*edx, unused*/,
     // carving a member out of an m_tail block removes it from that block's zeroing loop, which has
     // already cost this file one fault (see m_objectDrawer).
     case 10:
-        rendererField<unsigned int >(self, 0x354) = 0;
-        rendererField<unsigned int >(self, 0x358) = 0;
-        rendererField<unsigned char>(self, 0x350) = 1;
+        rendererField<unsigned int >(renderer, 0x88C) = 0;
+        rendererField<unsigned int >(renderer, 0x890) = 0;
+        rendererField<unsigned char>(renderer, 0x888) = 1;
         return;
 
     case 11:
-        rendererField<unsigned char>(self, 0x350) = 0;
+        rendererField<unsigned char>(renderer, 0x888) = 0;
         return;
 
     // Unloads renderer state, environment/hemi maps, vegetation, and particle systems.
@@ -722,7 +738,15 @@ void createRendererPathResources(void* base)
     dx9rend::textureManagerSwapManaged(oldManaged);
 }
 
-void __fastcall renderer_renderPathActivated(void* listener, void*, int path)
+#if defined(_M_IX86) || defined(__i386__)
+#define BF2_RDR_THIS void* listener, void*
+#define BF2_RDR_ARGS void* listener, void*,
+#else
+#define BF2_RDR_THIS void* listener
+#define BF2_RDR_ARGS void* listener,
+#endif
+
+void __fastcall renderer_renderPathActivated(BF2_RDR_ARGS int path)
 {
 #if defined(_M_IX86) || defined(__i386__)
     unsigned char* const base = static_cast<unsigned char*>(listener) - 0x540;
@@ -749,7 +773,7 @@ void __fastcall renderer_renderPathActivated(void* listener, void*, int path)
     createRendererPathResources(base);
 }
 
-void __fastcall renderer_renderPathDeactivated(void* listener, void*)
+void __fastcall renderer_renderPathDeactivated(BF2_RDR_THIS)
 {
 #if defined(_M_IX86) || defined(__i386__)
     releaseRendererPathResources(static_cast<unsigned char*>(listener) - 0x540);
@@ -759,13 +783,13 @@ void __fastcall renderer_renderPathDeactivated(void* listener, void*)
 #endif
 }
 
-void __fastcall renderer_renderPathNull(void*, void*) {}
-void __fastcall renderer_renderPathNullWithPath(void*, void*, int) {}
-int __fastcall renderer_getCurrentRenderPath(void* listener, void*)
+void __fastcall renderer_renderPathNull(BF2_RDR_THIS) { (void)listener; }
+void __fastcall renderer_renderPathNullWithPath(BF2_RDR_ARGS int) { (void)listener; }
+int __fastcall renderer_getCurrentRenderPath(BF2_RDR_THIS)
 {
     return *reinterpret_cast<int*>(static_cast<unsigned char*>(listener) + sizeof(void*));
 }
-void* __fastcall renderer_getRenderPathName(void*, void*, void* out)
+void* __fastcall renderer_getRenderPathName(BF2_RDR_ARGS void* out)
 {
     RD9_FRONTIER_AT("dice::hfe::dx9rend::Renderer::getRenderPathListenerName", out, 0x14);
     return out;
@@ -796,7 +820,7 @@ void rendererReloadOverlayTexture(unsigned char* base)
 
 // Releases overlay texture, then render-path resources on device loss.
 // StateManager's higher-priority listener has already released its surface references.
-void __fastcall renderer_onDeviceLost(void* listener, void*)
+void __fastcall renderer_onDeviceLost(BF2_RDR_THIS)
 {
 #if defined(_M_IX86) || defined(__i386__)
     unsigned char* const base = static_cast<unsigned char*>(listener) - 0x53C;
@@ -810,7 +834,7 @@ void __fastcall renderer_onDeviceLost(void* listener, void*)
 
 // Reacquires back/depth surfaces, rebuilds path resources, and reloads the overlay.
 // LightManager restores its own shadow resources; D3D acquisition results are unchecked.
-void __fastcall renderer_onDeviceReset(void* listener, void*)
+void __fastcall renderer_onDeviceReset(BF2_RDR_THIS)
 {
 #if defined(_M_IX86) || defined(__i386__)
     unsigned char* const base = static_cast<unsigned char*>(listener) - 0x53C;
@@ -830,7 +854,7 @@ void __fastcall renderer_onDeviceReset(void* listener, void*)
 }
 
 // 0x10027FC0 - `ret`.
-void __fastcall renderer_onDeviceDestroy(void*, void*) {}
+void __fastcall renderer_onDeviceDestroy(BF2_RDR_THIS) { (void)listener; }
 
 void* const kRendererDeviceLostVtable[3] =
 {
@@ -903,9 +927,13 @@ Renderer::Renderer()
 
     // Initialize per-frame subsystem enable flags and state.
     {
-        unsigned char* self = reinterpret_cast<unsigned char*>(this);
-        unsigned int*  dw   = reinterpret_cast<unsigned int*>(this);
-        float*         fl   = reinterpret_cast<float*>(this);
+#if !defined(_M_IX86) && !defined(__i386__)
+        ::memset(m_x64RawTail, 0, sizeof(m_x64RawTail));
+        m_x64FrameTimer = 0;
+#endif
+        unsigned char* self = rawBase();
+        unsigned int*  dw   = reinterpret_cast<unsigned int*>(rawBase());
+        float*         fl   = reinterpret_cast<float*>(rawBase());
 
         self[1440] = 1;              // clear the frame at the world pass's end (flags 2, z-only)
         self[1441] = 1;              // post-production requires its active() query
@@ -939,7 +967,7 @@ Renderer::Renderer()
 #if defined(_M_IX86) || defined(__i386__)
             dw[375] = reinterpret_cast<unsigned int>(timer);
 #else
-            (void)timer;
+            m_x64FrameTimer = timer;
 #endif
         }
 
@@ -1728,8 +1756,8 @@ bool cameraIsUnderWater()
 
 void Renderer::update(double time)
 {
-    unsigned char* self = reinterpret_cast<unsigned char*>(this);
-    unsigned int*  dw   = reinterpret_cast<unsigned int*>(this);
+    unsigned char* self = rawBase();
+    unsigned int*  dw   = reinterpret_cast<unsigned int*>(rawBase());
 
     ++dw[65];
     *reinterpret_cast<double*>(self + 1512) = time;
@@ -1743,9 +1771,13 @@ void Renderer::update(double time)
 
     if (geom::g_SkyDome)
     {
+#if defined(_M_IX86) || defined(__i386__)
         typedef void (__fastcall* Fn)(void*, void*, float);
         reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_SkyDome))[4])(
             geom::g_SkyDome, 0, timeF);
+#else
+        static_cast<geom::SkyDome*>(geom::g_SkyDome)->update(timeF);
+#endif
     }
     else
         noteOnce(1u, "SkyDome::update");
@@ -1790,7 +1822,7 @@ void Renderer::update(double time)
 
 void Renderer::hudManagerFramePrep(float timeF)
 {
-    unsigned char* self = reinterpret_cast<unsigned char*>(this);
+    unsigned char* self = rawBase();
     void* hud = m_hudManager;
     if (!hud)
         return;
@@ -1865,9 +1897,9 @@ void Renderer::roadQueuePass()
 
 void Renderer::geometryStreamTick()
 {
-    unsigned char* self = reinterpret_cast<unsigned char*>(this);
-    unsigned int*  dw   = reinterpret_cast<unsigned int*>(this);
-    float*         fl   = reinterpret_cast<float*>(this);
+    unsigned char* self = rawBase();
+    unsigned int*  dw   = reinterpret_cast<unsigned int*>(rawBase());
+    float*         fl   = reinterpret_cast<float*>(rawBase());
 
     if (fl[465] <= 0.00000011920929f)
         return;
@@ -1923,10 +1955,10 @@ void Renderer::geometryStreamTick()
 
 bool Renderer::renderFrame(double time, float deltaTime)
 {
-    unsigned char* self = reinterpret_cast<unsigned char*>(this);
-    unsigned int*  dw   = reinterpret_cast<unsigned int*>(this);
-    float*         fl   = reinterpret_cast<float*>(this);
-    double*        dbl  = reinterpret_cast<double*>(this);
+    unsigned char* self = rawBase();
+    unsigned int*  dw   = reinterpret_cast<unsigned int*>(rawBase());
+    float*         fl   = reinterpret_cast<float*>(rawBase());
+    double*        dbl  = reinterpret_cast<double*>(rawBase());
     const float    timeF = static_cast<float>(time);
 
     // BF2Render.cpp:991 - the state-manager sanity check.
@@ -1946,10 +1978,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
     // The view setup: near planes, the second view's far, its matrix from the first view, the
     // camera into the (withheld) constant block, the frame timer.
-    viewSetNearPlane(getRenderView(),    fl[356]);
-    viewSetNearPlane(getRenderViewDup(), fl[356]);
-    viewSetNearPlane(getRenderView2(),   fl[357]);
-    viewSetFarPlane(getRenderView2(),    fl[358] - fl[357]);
+    viewSetNearPlane(getRenderView(),    m_f590);
+    viewSetNearPlane(getRenderViewDup(), m_f590);
+    viewSetNearPlane(getRenderView2(),   m_near);
+    viewSetFarPlane(getRenderView2(),    m_far - m_near);
     viewSetViewMatrix(getRenderView2(),  viewGetMatrixPtr(getRenderViewDup()));
     if (g_raShaderConstants)
     {
@@ -1963,7 +1995,12 @@ bool Renderer::renderFrame(double time, float deltaTime)
             static_cast<unsigned char*>(g_raShaderConstants) + 96);
         cam[0] = src[12]; cam[1] = src[13]; cam[2] = src[14];
     }
+#if defined(_M_IX86) || defined(__i386__)
     frameTimerTick(reinterpret_cast<void*>(dw[375]));
+#else
+    if (m_x64FrameTimer)
+        frameTimerTick(m_x64FrameTimer);
+#endif
 
     const double presentGate = time;
 
@@ -2877,6 +2914,21 @@ bool rendererGetDrawHud()
 void rendererSetDrawHud(bool on)
 {
     static_cast<unsigned char*>(g_rendererBase)[1713] = on;
+}
+
+IDirect3DSurface9* rendererBackBufferSurface()
+{
+    return g_rendererBase ? rendererField<IDirect3DSurface9*>(g_rendererBase, 0x76C) : 0;
+}
+
+IDirect3DSurface9* rendererDepthStencilSurface()
+{
+    return g_rendererBase ? rendererField<IDirect3DSurface9*>(g_rendererBase, 0x770) : 0;
+}
+
+EngineTexture* rendererTarget0Texture()
+{
+    return g_rendererBase ? rendererField<EngineTexture*>(g_rendererBase, 0x7D4) : 0;
 }
 
 void rendererCaptureHemiState(HemiRenderState& state)

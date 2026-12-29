@@ -69,6 +69,9 @@ namespace {
 struct RaShaderConstants
 {
     unsigned int words[0xAFC / 4];
+#if !defined(_M_IX86) && !defined(__i386__)
+    alignas(16) unsigned char x64TexBuf[0x1600];
+#endif
 };
 
 #if defined(_M_IX86) || defined(__i386__)
@@ -258,8 +261,13 @@ inline unsigned int floatWord(float f)
 void setTextureRecord(RaShaderConstants* constants, unsigned int holderOffset,
                       IDirect3DBaseTexture9* texture)
 {
+#if defined(_M_IX86) || defined(__i386__)
     IDirect3DBaseTexture9** const field = reinterpret_cast<IDirect3DBaseTexture9**>(
         reinterpret_cast<unsigned char*>(constants) + holderOffset + 4);
+#else
+    IDirect3DBaseTexture9** const field = reinterpret_cast<IDirect3DBaseTexture9**>(
+        constants->x64TexBuf + holderOffset * 2u + sizeof(void*));
+#endif
     if (*field == texture)
         return;
     if (*field)
@@ -272,8 +280,13 @@ void setTextureRecord(RaShaderConstants* constants, unsigned int holderOffset,
 void setEngineTextureRecord(RaShaderConstants* constants, unsigned int holderOffset,
                             EngineTexture* texture)
 {
+#if defined(_M_IX86) || defined(__i386__)
     EngineTexture** const field = reinterpret_cast<EngineTexture**>(
         reinterpret_cast<unsigned char*>(constants) + holderOffset + 4);
+#else
+    EngineTexture** const field = reinterpret_cast<EngineTexture**>(
+        constants->x64TexBuf + holderOffset * 2u + sizeof(void*));
+#endif
     if (*field == texture)
         return;
     if (*field && !--(*field)->refCount)
@@ -1187,6 +1200,9 @@ void* createRaShaderConstants(IDirect3DDevice9* device)
         g_raShaderConstants = 0;
         return 0;
     }
+#if !defined(_M_IX86) && !defined(__i386__)
+    ::memset(storage, 0, sizeof(RaShaderConstants));
+#endif
 
     RaShaderConstants* const constants = constructRaShaderConstants(storage, device);
     g_raShaderConstants = constants;

@@ -116,6 +116,15 @@ extern "C" HRESULT WINAPI D3DXCreateBox(
 #pragma comment(linker, "/alternatename:_D3DXCreateCylinder@32=_D3DXCreateCylinder")
 #pragma comment(linker, "/alternatename:_D3DXCreateBox@24=_D3DXCreateBox")
 
+#if !defined(_M_IX86) && !defined(__i386__)
+namespace dice { namespace hfe { namespace dx9rend {
+struct EngineTexture;
+IDirect3DSurface9* rendererBackBufferSurface();
+IDirect3DSurface9* rendererDepthStencilSurface();
+EngineTexture*     rendererTarget0Texture();
+} } }
+#endif
+
 // [PLATFORM] RendDX9 uses D3DX view/projection builders; the dedicated ELF counterparts
 // are empty. Mat4 and Vec3 supply the compatible float storage for these imports.
 struct D3DXMATRIX;
@@ -691,11 +700,15 @@ void setRenderTargetTexture(unsigned int index, dx9rend::EngineTexture* texture)
         surface = dx9rend::textureGetLevelSurface(texture, 0, 0x7FFFFFFFu);
     else if (index == 0)
     {
+#if defined(_M_IX86) || defined(__i386__)
         unsigned char* const renderer =
             static_cast<unsigned char*>(dx9rend::g_rendererBase);
         surface = *reinterpret_cast<IDirect3DSurface9**>(renderer + 0x0F4);
         if (!surface)
             surface = *reinterpret_cast<IDirect3DSurface9**>(renderer + 0x76C);
+#else
+        surface = dx9rend::rendererBackBufferSurface();
+#endif
         if (surface)
             surface->AddRef();
     }
@@ -709,8 +722,14 @@ void setLightManagerDepthStencil(IDirect3DSurface9* surface)
     // PE 0x100057A0 substitutes Renderer +0x770 when passed null; this is not equivalent to
     // handing a literal null to StateManager +0x64.
     if (!surface)
+    {
+#if defined(_M_IX86) || defined(__i386__)
         surface = *reinterpret_cast<IDirect3DSurface9**>(
             static_cast<unsigned char*>(dx9rend::g_rendererBase) + 0x770);
+#else
+        surface = dx9rend::rendererDepthStencilSurface();
+#endif
+    }
     dx9rend::stateManagerSetDepthStencilSurface(surface);
 }
 
@@ -718,9 +737,13 @@ void restoreRendererTarget0()
 {
     // PE 0x10028070 first restores Renderer +0x7D4's EngineTexture. Only a null texture takes
     // the generic 0x10005920 back-buffer fallback used by setRenderTargetTexture(0, 0).
+#if defined(_M_IX86) || defined(__i386__)
     dx9rend::EngineTexture* const texture =
         *reinterpret_cast<dx9rend::EngineTexture**>(
             static_cast<unsigned char*>(dx9rend::g_rendererBase) + 0x7D4);
+#else
+    dx9rend::EngineTexture* const texture = dx9rend::rendererTarget0Texture();
+#endif
     setRenderTargetTexture(0, texture);
 }
 

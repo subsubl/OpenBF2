@@ -245,6 +245,7 @@ struct SwapChainVec
 
 void swapChainVectorPushBack(void* base, IDirect3DSwapChain9* chain)
 {
+#if defined(_M_IX86) || defined(__i386__)
     SwapChainVec* v = reinterpret_cast<SwapChainVec*>(
         static_cast<unsigned char*>(base) + 0xE0);
 
@@ -277,9 +278,18 @@ void swapChainVectorPushBack(void* base, IDirect3DSwapChain9* chain)
     // base+0xF0 - the current swap-chain index present indexes by. The base ctor leaves it 0; make
     // that explicit so present's chains[index] lands on the primary chain regardless.
     *reinterpret_cast<unsigned int*>(static_cast<unsigned char*>(base) + 0xF0) = 0;
+#else
+    (void)base;
+    (void)chain;
+#endif
 }
 
 } // anonymous namespace
+
+IDirect3DSwapChain9* primarySwapChain()
+{
+    return g_primarySwapChain;
+}
 
 
 // Frees the renderer's deep copies of host display-mode ranges.

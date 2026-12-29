@@ -16,14 +16,26 @@ namespace dx9rend {
 
 extern void* g_rendererBase;    // dword_1023B970 - RendDX9Init.cpp
 extern void* g_stateManager;    // dword_1023B984 - StateManager.cpp
+IDirect3DSwapChain9* primarySwapChain(); // RendDX9Init.cpp
 void flushRenderTargetsSeam();  // StateManager.cpp - sub_10026240, run before a Clear
 
 namespace {
 
 inline unsigned char* base() { return static_cast<unsigned char*>(g_rendererBase); }
+inline RendDX9Base* rb() { return reinterpret_cast<RendDX9Base*>(g_rendererBase); }
 inline IDirect3DDevice9* device()
 {
-    return *reinterpret_cast<IDirect3DDevice9**>(base() + 0x0C);
+    return rb()->device;
+}
+inline IDirect3DSwapChain9* activeSwapChain(unsigned char* b)
+{
+#if defined(_M_IX86) || defined(__i386__)
+    IDirect3DSwapChain9** chains = *reinterpret_cast<IDirect3DSwapChain9***>(b + 228);
+    return chains[*reinterpret_cast<unsigned int*>(b + 240)];
+#else
+    (void)b;
+    return primarySwapChain();
+#endif
 }
 
 
@@ -76,25 +88,25 @@ unsigned char statsSwapEnabled(unsigned char value)
 bool rendererPresent(unsigned int mode)
 {
     unsigned char* b = base();
-    if (b[257])
+    RendDX9Base* r = rb();
+    if (r->framePresented)
         return false;
     if (mode == 3)
     {
-        b[257] = 1;
+        r->framePresented = 1;
         return true;
     }
     if (mode == 2)
-        mode = b[940];
+        mode = r->presentAsync;
 
-    IDirect3DSwapChain9** chains = *reinterpret_cast<IDirect3DSwapChain9***>(b + 228);
-    IDirect3DSwapChain9* chain = chains[*reinterpret_cast<unsigned int*>(b + 240)];
+    IDirect3DSwapChain9* chain = activeSwapChain(b);
 
     HRESULT hr = chain->Present(0, 0, 0, 0, mode);
     while (hr)
     {
         if (hr == static_cast<HRESULT>(0x88760868))            // D3DERR_DEVICELOST
         {
-            b[256] = 0;                                         // 0x10005C55, then falls through
+            r->inScene = 0;                                     // 0x10005C55, then falls through
             handleLostDevice(b);                                // result discarded
             return false;
         }
@@ -105,7 +117,7 @@ bool rendererPresent(unsigned int mode)
         }
         if (hr == static_cast<HRESULT>(0x8876021C))            // D3DERR_WASSTILLDRAWING
         {
-            if (!b[941])
+            if (!r->presentSpinIfBusy)
                 return false;
         }
         else if (hr != static_cast<HRESULT>(0x8876086C)        // D3DERR_INVALIDCALL
@@ -115,14 +127,13 @@ bool rendererPresent(unsigned int mode)
             ::renddx9abi::logf("RendDX9Draw.cpp:200 Present returned unknown error.  hr=0x%08X",
                                static_cast<unsigned int>(hr));
         }
-        chains = *reinterpret_cast<IDirect3DSwapChain9***>(b + 228);
-        chain  = chains[*reinterpret_cast<unsigned int*>(b + 240)];
+        chain  = activeSwapChain(b);
         hr = chain->Present(0, 0, 0, 0, mode);
         if (!hr)
             break;
     }
 
-    b[257] = 1;
+    r->framePresented = 1;
     return true;
 }
 
@@ -133,11 +144,12 @@ bool rendererPresent(unsigned int mode)
 bool rendererBeginScene(const unsigned int* clearRgb, bool doClear)
 {
     unsigned char* b = base();
-    if (!b[257])
+    RendDX9Base* r = rb();
+    if (!r->framePresented)
     {
         if (!rendererPresent(2))
             return false;
-        b[257] = 1;
+        r->framePresented = 1;
     }
 
     statsBeginFrame();
@@ -147,7 +159,11 @@ bool rendererBeginScene(const unsigned int* clearRgb, bool doClear)
         ::renddx9abi::logf("RendDX9Draw.cpp:86 Failed to begin scene");
         return false;
     }
+#if defined(_M_IX86) || defined(__i386__)
     ++*reinterpret_cast<unsigned int*>(b + 260);
+#else
+    (void)b;
+#endif
 
     if (doClear)
     {
@@ -157,14 +173,18 @@ bool rendererBeginScene(const unsigned int* clearRgb, bool doClear)
                    | ((clearRgb[1] & 0xFF) << 8)
                    | ((clearRgb[0] & 0xFF) << 16);
         else
+            colour = 0;
+#if defined(_M_IX86) || defined(__i386__)
+        if (!clearRgb)
             colour = (*reinterpret_cast<unsigned int*>(b + 920) & 0xFF)
                    | (static_cast<unsigned int>(b[916]) << 8)
                    | (static_cast<unsigned int>(b[912]) << 16);
+#endif
         flushRenderTargetsSeam();
         device()->Clear(0, 0, 7, colour, 1.0f, 0);
     }
 
-    b[256] = 1;
+    r->inScene = 1;
     return true;
 }
 
@@ -176,8 +196,8 @@ void* g_endSceneOverlayHook = 0;
 
 bool rendererEndScene()
 {
-    unsigned char* b = base();
-    if (!b[256])
+    RendDX9Base* r = rb();
+    if (!r->inScene)
         return false;
 
     if (g_endSceneOverlayHook)
@@ -190,20 +210,27 @@ bool rendererEndScene()
     if (device()->EndScene() < 0)
     {
         ::renddx9abi::logf("RendDX9Draw.cpp:130 Failed to end scene: FrameInProgress %u",
-                           static_cast<unsigned int>(b[256]));
+                           static_cast<unsigned int>(r->inScene));
         return false;
     }
 
+#if defined(_M_IX86) || defined(__i386__)
+    unsigned char* b = base();
     const bool wantReset = b[1000] != 0;
-    b[257] = 0;
-    b[256] = 0;
+#else
+    const bool wantReset = false;
+#endif
+    r->framePresented = 0;
+    r->inScene = 0;
     if (wantReset)
     {
+#if defined(_M_IX86) || defined(__i386__)
         // sub_10005200 - the screenshot capture (see the corrected note above). Unwritten; only a
         // screenshot request (0x10004F89) sets base+0x3E8.
         RD9_FRONTIER_AT("dice::hfe::dx9rend::RendDX9 - the screenshot capture "
                         "(sub_10005200)", b, 0xCC);
         b[1000] = 0;
+#endif
     }
     return true;
 }

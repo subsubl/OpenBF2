@@ -810,6 +810,7 @@ int __stdcall smSetVertexDeclaration(StateManager* self, void* decl)
 // higher indices overlap the dirty bytes.
 int __stdcall smSetRenderTarget(StateManager* self, unsigned int index, IDirect3DSurface9* surface)
 {
+#if defined(_M_IX86) || defined(__i386__)
     IDirect3DSurface9** value =
         reinterpret_cast<IDirect3DSurface9**>(reinterpret_cast<unsigned char*>(self)
                                               + 0x1E90 + 4u * index);
@@ -823,6 +824,20 @@ int __stdcall smSetRenderTarget(StateManager* self, unsigned int index, IDirect3
             surface->AddRef();
         *dirtyByte = 1;
     }
+#else
+    if (index == 0)
+    {
+        if (self->renderTarget != surface)
+        {
+            if (self->renderTarget)
+                self->renderTarget->Release();
+            self->renderTarget = surface;
+            if (surface)
+                surface->AddRef();
+            self->renderTargetDirty = 1;
+        }
+    }
+#endif
     return 0;
 }
 
