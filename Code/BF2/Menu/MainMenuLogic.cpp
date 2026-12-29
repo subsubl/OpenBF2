@@ -246,19 +246,19 @@ void MainMenuLogic::endFrame()
 // The GameInput argument is unused. [CHOSEN] Returns true; the caller ignores the result.
 bool MainMenuLogic::handleInput(io::GameInput&)
 {
-    io::IKeyboardDevice* keyboard = static_cast<io::IKeyboardDevice*>(
-        static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFKeyboard));
-    if (!keyboard)
-        return false;
+    io::IKeyboardDevice* keyboard = io::inputDeviceManager
+        ? static_cast<io::IKeyboardDevice*>(
+            static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFKeyboard))
+        : 0;
     const char character = popMenuKey();
     bool releaseSweep = false;
     switch (static_cast<unsigned char>(character))
     {
-    case 8:    m_player->notifyKeyState(14, 1);  releaseSweep = true; break;     // DIK_BACK
-    case 0x7F: m_player->notifyKeyState(211, 1); releaseSweep = true; break;     // DIK_DELETE
-    case 9:    m_player->notifyKeyState(15, 1);  releaseSweep = true; break;     // DIK_TAB
+    case 8:    m_player->notifyKeyState(14, 1);  if (!keyboard) m_player->notifyKeyState(14, 0);  releaseSweep = true; break;     // DIK_BACK
+    case 0x7F: m_player->notifyKeyState(211, 1); if (!keyboard) m_player->notifyKeyState(211, 0); releaseSweep = true; break;     // DIK_DELETE
+    case 9:    m_player->notifyKeyState(15, 1);  if (!keyboard) m_player->notifyKeyState(15, 0);  releaseSweep = true; break;     // DIK_TAB
     case 0xD:
-    case 0xA:  m_player->notifyKeyState(28, 1);  releaseSweep = true; break;     // DIK_RETURN
+    case 0xA:  m_player->notifyKeyState(28, 1);  if (!keyboard) m_player->notifyKeyState(28, 0);  releaseSweep = true; break;     // DIK_RETURN
     default:   break;
     }
     if (!releaseSweep)
@@ -271,6 +271,8 @@ bool MainMenuLogic::handleInput(io::GameInput&)
             releaseSweep = true;
         }
     }
+    if (!keyboard)
+        return true;
     if (releaseSweep)
     {
         for (unsigned int key = 1; key < 0xFF; ++key)
