@@ -966,25 +966,28 @@ const ::renddx9abi::HostString& __fastcall videoOptions_getDynamicOption(BF2_VO_
     VideoOptions* vo = static_cast<VideoOptions*>(self);
     vc71::vector_layout* list = (index == 0) ? &vo->aaList : &vo->resList;
     const ::vc71::string* begin = reinterpret_cast<const ::vc71::string*>(list->first);
+    const ::vc71::string* end   = reinterpret_cast<const ::vc71::string*>(list->last);
     const int sel = (index == 0) ? vo->minusOneD8 : vo->minusOneDC;
 #if BF2_PLUGIN_ABI_NATIVE
     const int slot = (index == 0) ? 0 : 1;
+    if (!begin || sel < 0 || begin + sel >= end)
+    {
+        s_nativeOption[slot].clear();
+        return s_nativeOption[slot];
+    }
     s_nativeOption[slot] = (begin + sel)->c_str();
     return s_nativeOption[slot];
 #else
     return begin[sel];
 #endif
 }
-// +0x24, sub_1000ED70 - store a float, clamped to [0.5, 1.0], at this+0x100. Its exact role is
-// [UNRESOLVED] (aspect/gamma-ish); applyQualityPreset feeds it 0.75 / 0.9 / 1.0. The shipped body
-// passes the value as the dword bit pattern (1061158912 == 0x3F400000 == 0.75f, etc.), which is the
-// same four stack bytes as passing the float, so this takes a plain float.
+// +0x24, sub_1000ED70 - store a float, clamped to [0.5, 1.0], at dynFloat.
 void __fastcall videoOptions_setViewDistanceScale(BF2_VO_ARGS float value)
 {
     float v = value;
     if (v < 0.5f)      v = 0.5f;
     else if (v > 1.0f) v = 1.0f;
-    *reinterpret_cast<float*>(reinterpret_cast<unsigned char*>(self) + 0x100) = v;
+    static_cast<VideoOptions*>(self)->dynFloat = v;
 }
 // +0x28, sub_10011340 - return the +0x100 float (the value slot +0x24 clamps and stores).
 // The PE is one `fld dword ptr [ecx+100h]`; BF2.exe consumes it with an `fstp dword`, matching
