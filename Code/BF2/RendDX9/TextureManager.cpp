@@ -728,6 +728,8 @@ EngineTexture* TextureManager::create2DOrVolumeTexture(unsigned int w, unsigned 
 
     // the volume arm - and, after a double-OOM give-up, the arm the shipped body reaches with
     // texVol NULL, where this QI dereferences it. See the function comment.
+    if (!texVol)
+        return 0;
     desc[5] = 4;                                           // D3DRTYPE_VOLUMETEXTURE
     texVol->QueryInterface(kIID_BaseTexture9, reinterpret_cast<void**>(&base));
     textureAttach(tex, base, desc);
