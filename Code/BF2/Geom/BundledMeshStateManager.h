@@ -72,11 +72,13 @@ public:
     union { vc71::string m_texturePrefix; };                 // +1C
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BundledMeshState) == 0x40, "Bundled state allocation");
 static_assert(offsetof(BundledMeshState, m_textures) == 0x24, "Bundled texture vector");
 static_assert(offsetof(BundledMeshState, m_animated) == 0x34, "Bundled feature block");
 static_assert(sizeof(BundledMeshStateManager) == 0x38, "Bundled manager allocation");
 static_assert(offsetof(BundledMeshStateManager, m_texturePrefix) == 0x1C, "Bundled prefix");
+#endif
 
 extern BundledMeshStateManager* g_bundledMeshStateManager;    // dword_102597F4
 // Template ctor 0x100EA631 and dtor 0x100EA828 own the singleton references.

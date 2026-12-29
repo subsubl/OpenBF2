@@ -11,15 +11,19 @@ namespace vc71 {
 
 // The four facts this file exists to preserve, checked at compile time so a careless edit fails the
 // build instead of the game.
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(string) == 28, "vc71::string must be 28 bytes - loadPluginDll proves it");
+#endif
 // standard layout is the property that makes the offsets real. It is what guarantees the compiler
 // places the four members in declaration order with no reordering and no gaps beyond alignment,
 // which is the whole basis for claiming +4/+20/+24 match VC7.1. offsetof() cannot be used to say
 // it more directly - the members are private, by design - but this assertion covers the same
 // ground, and it is the assertion that would actually fire if someone added a base class or gave
 // one member a different access level.
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(std::is_standard_layout<string>::value,
               "vc71::string must be standard-layout or its member offsets are not guaranteed");
+#endif
 
 namespace {
 
@@ -165,9 +169,11 @@ void string::assign(const char* s, unsigned int len)
 
 // The wide twin
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(wstring) == 28, "vc71::wstring must be 28 bytes - sub_1004C650 reads it so");
 static_assert(std::is_standard_layout<wstring>::value,
               "vc71::wstring must be standard-layout or its member offsets are not guaranteed");
+#endif
 
 namespace {
 

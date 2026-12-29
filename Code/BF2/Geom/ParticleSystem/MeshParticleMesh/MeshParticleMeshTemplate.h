@@ -55,10 +55,12 @@ struct MeshParticleMeshMaterial
     unsigned int      vertexCount;    // +0x14
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MeshParticleMeshLod) == 72, "readLods / the instance stride by 72 (0x38E38E39 >> 4)");
 static_assert(offsetof(MeshParticleMeshLod, renderKind) == 0x40, "readMaterials writes lod +0x40");
 static_assert(offsetof(MeshParticleMeshLod, hasAlphaTest) == 0x44, "readMaterials writes lod +0x44");
 static_assert(sizeof(MeshParticleMeshMaterial) == 24, "the destructor and the draw divide by 24");
+#endif
 
 
 // Shared mesh-particle effect state, initialized on demand by material loading.
@@ -84,8 +86,10 @@ struct MeshParticleMeshEffectState
 
 #if defined(_M_IX86)
 static_assert(offsetof(MeshParticleMeshEffectState, effect) == 0x1025BEE0 - 0x1025BEDC, "effect");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(MeshParticleMeshEffectState, oneBoneSkinning) == 0x1025BF10 - 0x1025BEDC,
               "the fourteen statics keep their retail spacing");
+#endif
 #endif
 
 extern MeshParticleMeshEffectState g_meshParticleMeshEffectState;
@@ -132,12 +136,14 @@ public:
 
 #if defined(_M_IX86)
 static_assert(offsetof(MeshParticleMeshTemplate, m_refCount) == 0xC8, "refcount +0xC8 (0x100EEA10)");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(MeshParticleMeshTemplate, m_materials) == 0xCC, "material tree +0xCC");
 static_assert(offsetof(MeshParticleMeshTemplate, m_instances) == 0xDC, "instance set +0xDC");
 static_assert(offsetof(MeshParticleMeshTemplate, m_geoms) == 0xE8, "lod tree +0xE8");
 static_assert(offsetof(MeshParticleMeshTemplate, m_dwordF8) == 0xF8, "slot +0xF0's array at +0xF8");
 static_assert(offsetof(MeshParticleMeshTemplate, m_isDecal) == 0x160, "setName's byte +0x160");
 static_assert(sizeof(MeshParticleMeshTemplate) == 0x164, "RefFactory 0x100B07D2 allocates 0x164");
+#endif
 #endif
 
 // the factory registered under "dice.hfe.geom.GeometryTemplate.MeshParticleMesh".

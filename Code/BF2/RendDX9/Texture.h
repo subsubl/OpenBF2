@@ -50,9 +50,11 @@ struct EngineTexture
     unsigned char          pad79[3];      // +0x79  unwritten in the original
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(EngineTexture) == 0x7C,
               "every allocation site pushes 0x7C - getTexture 0x1001942C, the create paths, "
               "TextureManager_loadTextureFromFile's header probe is a DIFFERENT 0x7C");
+#endif
 
 // The 32-byte lock record textureLock returns and textureUnlock consumes (sub_10014BA0's `new 0x20`):
 //     +0x00 w  +0x04 h  +0x08 max(d,1)  +0x0C bpp  +0x10 mip  +0x14 face  +0x18 pBits  +0x1C staging
@@ -68,7 +70,9 @@ struct TextureLockRecord
     IDirect3DSurface9* staging;    // +0x1C  default-pool path only, else 0
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(TextureLockRecord) == 0x20, "sub_10014BA0 allocates 0x20");
+#endif
 
 // Texture.cpp - all bodies read in full from the addresses in their comments.
 EngineTexture*     textureCtor(void* storage);

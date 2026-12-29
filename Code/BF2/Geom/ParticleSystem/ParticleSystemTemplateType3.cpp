@@ -28,7 +28,9 @@ namespace {
 // VC7.1 string. The two strings are host strings in their original 28-byte spans (+0x6C..+0x87 and
 // +0x16C..+0x187), exactly as the type-0/1/2/4 descriptors carry theirs, so every later offset is kept.
 using ParticleHostString = ::renddx9abi::HostString;
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleHostString) <= 28, "particle host string exceeds its reserved span");
+#endif
 
 inline unsigned&      U (void* p, unsigned off) { return *reinterpret_cast<unsigned*>(static_cast<char*>(p) + off); }
 inline float&         F (void* p, unsigned off) { return *reinterpret_cast<float*>(static_cast<char*>(p) + off); }

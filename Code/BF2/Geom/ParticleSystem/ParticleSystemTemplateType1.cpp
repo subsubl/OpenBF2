@@ -35,7 +35,9 @@ namespace {
 // descriptor interface; retail passes the VC7.1 string. Each object owns its host strings in the
 // original 28-byte reserved spans; every later offset is retained.
 using ParticleHostString = ::renddx9abi::HostString;
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleHostString) <= 28, "particle host string exceeds its reserved span");
+#endif
 
 inline unsigned&      U (void* p, unsigned off) { return *reinterpret_cast<unsigned*>(static_cast<char*>(p) + off); }
 inline float&         F (void* p, unsigned off) { return *reinterpret_cast<float*>(static_cast<char*>(p) + off); }

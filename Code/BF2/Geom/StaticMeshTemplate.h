@@ -39,7 +39,9 @@ struct StaticMeshLod
     unsigned int  mergedVertexCount;    // +0x64  the merge: sum of the lod's material vertex counts
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(StaticMeshLod) == 0x68, "readLods divides by 104 and memsets 0x68");
+#endif
 
 
 // StaticMeshGeom - 32 bytes: the lod records and the lod switch distances of one geom.
@@ -51,7 +53,9 @@ struct StaticMeshGeom
     vc71::vector_layout lodDistances;  // +0x10  vector<float>
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(StaticMeshGeom) == 0x20, "the geom vector divides by 32");
+#endif
 
 
 // ShaderMaterial - the 0x4C-byte record StaticMeshStateManager::createMaterial (0x101A9270)
@@ -72,7 +76,9 @@ struct ShaderMaterial
     unsigned int  textureCount;  // +0x48
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ShaderMaterial) == 0x4C, "createMaterial allocates 0x4C");
+#endif
 
 // Releases through the material's five-slot interface (+0x08), not the texture-wrapper ABI.
 int shaderMaterialRelease(ShaderMaterial* material);   // the record's own vtable slot +0x08
@@ -125,7 +131,9 @@ public:
     vc71::map_layout    m_map1F8;            // +0x1F8  40-byte nodes (0x1011B560)
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(StaticMeshMaterial) == 0x204, "every material walk steps by 516");
+#endif
 
 // Shared resize/destruction helpers for nested geometry, LOD, and material containers.
 void staticMeshFloatVectorResize(vc71::vector_layout& v, unsigned int count, float value);
@@ -179,8 +187,10 @@ public:
     StaticMeshTemplate* m_template;       // +0x34
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(StaticMeshStateManager) == 0x38,
               "StaticMeshRenderer's constructor pushes 0x38 for this object (PE 0x10122194)");
+#endif
 
 extern StaticMeshStateManager* g_staticMeshStateManager;   // dword_102651C0
 
@@ -321,7 +331,9 @@ public:
     vc71::vector_layout m_occluderGroups;       // +0x2BC  48-byte elements
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(StaticMeshTemplate) == 0x2CC, "RefFactory_geom_GeometryTemplate_StaticMesh allocates 0x2CC");
+#endif
 
 // Accessors used across translation units (SkyDome reads the first geom's first lod's first
 // material the way the PE does: m_materials.first -> [0].first -> [0]).

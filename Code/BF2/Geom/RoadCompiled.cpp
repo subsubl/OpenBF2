@@ -73,7 +73,9 @@ struct RoadCompiledVertex
     float alpha;         // +0x1C
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RoadCompiledVertex) == 32, "loadMesh creates the buffer with stride 0x20");
+#endif
 
 // Renderer +0x6A4, `drawRoads` - VideoOptions::apply's terrain-quality arm writes it (0 at quality 1,
 // 1 at 2 and 3) and renderFrame's road block tests it. addToRenderQueue reads it through g_Renderer
@@ -224,12 +226,21 @@ void __fastcall rg_setTransform(void* self, void*, const Mat4* transform)
 
 // +0x68, 0x10082D30 - `add ecx, 4; jmp std::string::operator=`: the subobject's own name string
 // (object +0x08). The shared body StaticMesh's +0x68 is; it answers the string.
+#if defined(_MSC_VER) && !defined(_WIN64)
 vc71::string* __fastcall rg_setName(void* self, void*, const vc71::string& value)
 {
     vc71::string& name = static_cast<GeometryInstanceData*>(self)->m_name;
     name = value;
     return &name;
 }
+#else
+std::string* __fastcall rg_setName(void* self, void*, const vc71::string& value)
+{
+    std::string& name = static_cast<GeometryInstanceData*>(self)->m_name;
+    name = value.c_str();
+    return &name;
+}
+#endif
 
 void* const kRoadGeometryVtable[62] =
 {

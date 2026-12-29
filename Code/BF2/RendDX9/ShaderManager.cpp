@@ -155,8 +155,10 @@ struct ShaderManager
     unsigned char padA5[3];
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ShaderManager) == 0xA8,
               "initializeD3DSubsystems allocates 168 for it - RendDX9Init.cpp:293");
+#endif
 
 void* g_shaderManager = 0;   // dword_1023B97C
 
@@ -519,7 +521,9 @@ struct EffectSubNode
     unsigned char  pad1A[2];
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(EffectSubNode) == 0x1C, "the +0x9C map's node is 0x1C bytes");
+#endif
 
 EffectSubNode* effectSubNext(EffectSubNode* node)
 {

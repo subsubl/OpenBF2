@@ -261,7 +261,9 @@ IBase* __fastcall createRoadTemplate(unsigned int iid, IBase* outer)
     if (outer)
         return 0;
 
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(sizeof(RoadTemplate) <= 0x88, "the shipped 0x88-byte block must hold the object");
+#endif
     void* const storage = ::renddx9abi::engineAlloc(0x88);
     RoadTemplate* self = 0;
     if (storage)

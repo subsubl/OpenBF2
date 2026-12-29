@@ -364,7 +364,9 @@ struct Instance
     unsigned int words[0x60 / 4];
     unsigned char* bytes() { return reinterpret_cast<unsigned char*>(words); }
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Instance) == 0x60, "100D19E0 divides by 0x60");
+#endif
 
 // sub_1015E930 (103 B, read in full). The sixteen transform floats are zeroed and the diagonal set
 // to 1.0 (+0x40, +0x2C, +0x18, +0x04 - the identity), then the tail; +0x54 is left as it was.

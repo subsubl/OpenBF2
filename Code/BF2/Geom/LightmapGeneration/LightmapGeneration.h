@@ -308,6 +308,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(LightInfo) == 100, "a light record is 100 bytes - see the /100 at 0x100A7150");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(LightInfo, source) == 0x14, "light source at +0x14");
 static_assert(offsetof(LightInfo, direction) == 0x18, "light direction at +0x18");
 static_assert(offsetof(LightInfo, maxOccluders) == 0x3C, "occluder cap at +0x3C");
@@ -335,6 +336,7 @@ static_assert(offsetof(LightmapGeneration, m_lightmapFormat) == 0x124, "+0x124 -
 static_assert(offsetof(LightmapGeneration, m_logPath) == 0x12C, "+0x12C");
 static_assert(offsetof(LightmapGeneration, m_waterSunIntensity) == 0x148, "+0x148");
 static_assert(sizeof(LightmapGeneration) == 0x14C, "the creator allocates 0x14C - see 0x100A870F");
+#endif
 #endif
 
 // The singleton the creator makes; the terrain sampler's lightmap writer reads its format.

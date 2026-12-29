@@ -54,8 +54,10 @@ struct HostFileInfoList {
         engineFree(head);
     }
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(HostFileInfo) == 64, "retail FileInfo ABI");
 static_assert(sizeof(HostFileInfoList) == 12, "retail list ABI");
+#endif
 }
 #endif
 
@@ -132,8 +134,10 @@ private:
     int           m_defaultTexturePriority; // +0x10  ctor: 0 - see defaultPriority() above
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ResourceManager) == 0x14,
               "initializeD3DSubsystems allocates 20 - see the push 14h at 0x1000B4D0");
+#endif
 
 ResourceManager::ResourceManager()
     : m_ready(0), m_dword08(0), m_reservedSurface(0), m_defaultTexturePriority(0)

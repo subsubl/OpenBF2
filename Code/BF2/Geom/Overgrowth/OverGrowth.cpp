@@ -249,7 +249,9 @@ struct GeometryPair
 private:
     GeometryPair& operator=(const GeometryPair&);
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(GeometryPair) == 0xA0, "10160BA0 divides by 0xA0");
+#endif
 
 // sub_101607F0 (47 B, read in full): destroy [first, last) of the geometry vector.
 void destroyGeometryPairs(unsigned char* first, unsigned char* last)

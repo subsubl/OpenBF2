@@ -246,6 +246,7 @@ struct DecalObjectLayoutCheck
 {
 #if defined(_M_IX86)
     static_assert(sizeof(DecalVertex) == 0x14, "the decal vertex stride is 20 (lea [n+n*4]*4)");
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(offsetof(DecalVertex, u) == 0x0C, "u at +0x0C");
     static_assert(offsetof(DecalVertex, v) == 0x10, "v at +0x10");
     static_assert(sizeof(DecalFace) == 8, "the collision face stride is 8 ([face*8])");
@@ -264,7 +265,9 @@ struct DecalObjectLayoutCheck
     static_assert(offsetof(DecalRecord, normal) == 0x44, "+0x44");
     static_assert(offsetof(DecalRecord, vertices) == 0x50, "+0x50");
     static_assert(offsetof(DecalRecord, vertexCount) == 0x54, "+0x54");
+#endif
 
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(sizeof(DecalObject) == 0x44, "createClient allocates 0x44");
     static_assert(offsetof(DecalObject, m_active) == 0x04, "+0x04");
     static_assert(offsetof(DecalObject, m_capacity) == 0x08, "+0x08");
@@ -284,6 +287,7 @@ struct DecalObjectLayoutCheck
     static_assert(offsetof(DecalObject, m_insert) == 0x38, "+0x38");
     static_assert(offsetof(DecalObject, m_oldest) == 0x3C, "+0x3C");
     static_assert(offsetof(DecalObject, m_mask) == 0x40, "+0x40");
+#endif
 #endif
 };
 

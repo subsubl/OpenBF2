@@ -103,7 +103,7 @@ static void psmCtorTrigPair(unsigned int index, short& sine, short& cosine)
     unsigned short truncateControl;
     short sineValue;
     short cosineValue;
-#if defined(_M_IX86)
+#if defined(_M_IX86) && defined(_MSC_VER)
     __asm {
         fild index
         fmul step
@@ -124,7 +124,10 @@ static void psmCtorTrigPair(unsigned int index, short& sine, short& cosine)
         fldcw originalControl
     }
 #else
-#error Particle renderer reconstruction requires the supported MSVC x86 target.
+    (void)originalControl; (void)truncateControl;
+    const float angle = static_cast<float>(index) * step;
+    sineValue = static_cast<short>(std::sin(angle) * amplitude);
+    cosineValue = static_cast<short>(std::cos(angle) * amplitude);
 #endif
     sine = sineValue;
     cosine = cosineValue;
@@ -239,7 +242,9 @@ public:
     }
     void onDeviceDestroy() override {}
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(PsmTrailDeviceListener) == 4, "TrailRenderer's listener is one vptr");
+#endif
 
 static void psmConstructTrailRenderer(unsigned char* renderer)
 {

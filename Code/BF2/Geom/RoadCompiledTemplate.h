@@ -108,6 +108,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(offsetof(RoadCompiledTemplate, m_refCount) == 0x0C, "refCount at +0x0C");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RoadCompiledTemplate, m_loaded) == 0x10, "loaded at +0x10");
 static_assert(offsetof(RoadCompiledTemplate, m_instances) == 0x14, "instance list at +0x14");
 static_assert(offsetof(RoadCompiledTemplate, m_name) == 0x20, "name at +0x20");
@@ -118,6 +119,7 @@ static_assert(offsetof(RoadCompiledTemplate, m_blendFactor) == 0x60, "blend fact
 static_assert(offsetof(RoadCompiledTemplate, m_fadeOff) == 0x64, "fade-off at +0x64");
 static_assert(offsetof(RoadCompiledTemplate, m_priority) == 0x6C, "priority at +0x6C");
 static_assert(sizeof(RoadCompiledTemplate) == 0x70, "the factory 0x100B09DC allocates 0x70");
+#endif
 #endif
 
 // The reflection id getClassId answers and the Object.geometry.* rows test (0x100B12F0).

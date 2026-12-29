@@ -80,8 +80,10 @@ struct DecalGpuVertex
     float        alpha;                                // +0x28
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(DecalVertex) == 0x14, "0x101A9FC0 strides the source by 0x14");
 static_assert(sizeof(DecalGpuVertex) == 0x2C, "0x101A9FBD strides the buffer by 0x2C");
+#endif
 
 DecalManager* decalManager()
 {

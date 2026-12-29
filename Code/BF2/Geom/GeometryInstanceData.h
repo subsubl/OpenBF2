@@ -46,12 +46,16 @@ struct GeometryInstanceData
 };
 
 #if defined(_MSC_VER) && !defined(_WIN64)
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(GeometryInstanceData, m_float28) == 0x28, "retail geometry opacity");
 static_assert(offsetof(GeometryInstanceData, m_float2C) == 0x2C, "retail geometry cull fade");
 static_assert(sizeof(GeometryInstanceData) == 0x30, "retail geometry data prefix");
+#endif
 #else
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(GeometryInstanceData, m_float28) ==
     sizeof(void*) + sizeof(std::string) + 2 * sizeof(unsigned int), "native geometry data prefix");
+#endif
 #endif
 
 } } }

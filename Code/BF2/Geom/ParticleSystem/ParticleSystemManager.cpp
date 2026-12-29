@@ -166,6 +166,7 @@ struct ParticleSystemManager
     /* +0x8CB4 */ void*                    m_textureAtlasHelper;
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(ParticleSystemManager, m_deltaTime) == 0x08,
               "ParticleSystemManager delta time moved");
 static_assert(offsetof(ParticleSystemManager, m_paused) == 0x0C,
@@ -206,6 +207,7 @@ static_assert(offsetof(ParticleSystemManager, m_textureAtlasHelper) == 0x8CB4,
               "ParticleSystemManager atlas helper moved");
 static_assert(sizeof(ParticleSystemManager) == kParticleSystemManagerSize,
               "ParticleSystemManager must retain its shipped 0x8CB8-byte size");
+#endif
 
 namespace {
 
@@ -566,6 +568,7 @@ void psmRecomputeDerivedSettings(ParticleSystemManager* self)
         // PE 100D3468..100D357A uses FST, not fstp: the products remain at the
         // caller's x87 precision even though rounded copies are published to the fields.
         // The inverse denominators reload the rounded base and subtract the retained product.
+#if defined(_MSC_VER) && defined(_M_IX86)
         __asm {
             fld lodScale
             fmul view
@@ -591,6 +594,16 @@ void psmRecomputeDerivedSettings(ParticleSystemManager* self)
             fstp dword ptr [edx]
             fstp st(0)
         }
+#else
+        const float bVal = lodScale * view;
+        *base = bVal;
+        const float nearVal = bVal * nearRatio;
+        *nearDistance = nearVal;
+        *inverseNear = one / (bVal - nearVal);
+        const float farVal = farRatio * bVal;
+        *farDistance = farVal;
+        *inverseFar = one / (bVal - farVal);
+#endif
     }
 
     if (!g_LightManager)
@@ -1106,6 +1119,7 @@ void __fastcall psm_onPathDraw(void* rawSelf, void*, bool firstPerson, bool seco
     float effective;
     // PE 100D49B9..100D49DA keeps both products at the current x87 precision and
     // selects 200 for unordered as well as <=200. Do not spill an intermediate to double.
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld rendererDistance
         fmul globalViewDistance
@@ -1120,6 +1134,10 @@ void __fastcall psm_onPathDraw(void* rawSelf, void*, bool firstPerson, bool seco
     psm_distance_selected:
         fstp effective
     }
+#else
+    const float computed = rendererDistance * globalViewDistance * distanceFactor;
+    effective = (computed > minimumDistance) ? computed : minimumDistance;
+#endif
     self->m_effectiveViewDistance = effective;
 
     bool underwater = psmCameraIsUnderWater();

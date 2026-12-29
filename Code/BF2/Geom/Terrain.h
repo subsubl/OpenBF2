@@ -587,6 +587,7 @@ public:
 
 #if defined(_M_IX86)
 static_assert(sizeof(Terrain) == 0x768, "RefFactory_geom_Terrain allocates 0x768 - see 0x100B0544");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(Terrain, m_renderPath) == 0x00C, "render path at +0x0C");
 static_assert(offsetof(Terrain, m_refCount) == 0x010, "Terrain::m_refCount at +0x10");
 static_assert(offsetof(Terrain, m_primaryWorldScale) == 0x014, "primary scale at +0x14");
@@ -669,6 +670,7 @@ static_assert(offsetof(TerrainDetailTexture, sideTiling) == 0x1C, "detail record
 static_assert(offsetof(TerrainDetailTexture, yOffset) == 0x24, "detail record y offset at +0x24 - see 0x101AFB56");
 static_assert(offsetof(TerrainDetailTexture, envMap) == 0x28, "detail record last file byte at +0x28");
 static_assert(sizeof(TerrainEnvMapRecord) == 0x14, "the envmap record is 0x14 bytes - see 0x100DA210");
+#endif
 #endif
 
 // The published singleton - ModuleGeom.cpp's g_Terrain (retail dword_1024B930), typed. Terrain

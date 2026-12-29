@@ -42,6 +42,7 @@ struct RaParamVector { void* vptr; vc71::vector_layout value; };
 
 #if defined(_M_IX86)
 static_assert(sizeof(RaParamFloat)  == 0x08, "float holder");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RaParamInt)    == 0x08, "int holder");
 static_assert(sizeof(RaParamRef)    == 0x08, "ref holder");
 static_assert(sizeof(RaParamVec3)   == 0x10, "vec3 holder");
@@ -49,6 +50,7 @@ static_assert(sizeof(RaParamVec4)   == 0x14, "vec4 holder");
 static_assert(sizeof(RaParamPair)   == 0x0C, "pair holder");
 static_assert(sizeof(RaParamMat4)   == 0x44, "mat4 holder");
 static_assert(sizeof(RaParamVector) == 0x14, "vector holder");
+#endif
 #endif
 
 // Technique lookup node. Its 24-byte layout is distinct from the shared 0x30-byte map node;
@@ -243,6 +245,7 @@ public:
 #if defined(_M_IX86)
 static_assert(sizeof(RaShader) == 0x178,
               "sub_10041C70 engine-allocates exactly 0x178 for it");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RaShader, m_instanceParameters) == 0x008, "instance array at +0x08");
 static_assert(offsetof(RaShader, m_globalParameters)   == 0x058, "global array at +0x58");
 static_assert(offsetof(RaShader, m_templateParameters) == 0x0A8, "template array at +0xA8");
@@ -253,6 +256,7 @@ static_assert(offsetof(RaShader, m_technique)   == 0x168, "technique handle at +
 static_assert(offsetof(RaShader, m_effect)      == 0x16C, "effect at +0x16C");
 static_assert(offsetof(RaShader, m_built)       == 0x170, "built flag at +0x170");
 static_assert(offsetof(RaShader, m_buildSerial) == 0x174, "build serial at +0x174");
+#endif
 #endif
 
 
@@ -436,7 +440,9 @@ struct RaLightRecord
 
 #if defined(_M_IX86)
 static_assert(sizeof(RaLightRecord) == 0x44, "sub_100D1460 allocates 0x44 for it");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RaLightRecord, invRangeSq) == 0x38, "the draw stores 1/r^2 at +0x38");
+#endif
 #endif
 
 // sub_10046540, PE 0x10046540.  Defined in RaShader.cpp beside the block constructors.
@@ -517,9 +523,11 @@ struct RenderQueueEntry
 
 #if defined(_M_IX86)
 static_assert(sizeof(RenderQueueEntry) == 0x140, "sub_100D13E0 allocates 0x140 per entry");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RenderQueueEntry, objectParameters) == 0x118, "entry+0x118");
 static_assert(offsetof(RenderQueueEntry, lightArray) == 0x11C, "entry+0x11C");
 static_assert(offsetof(RenderQueueEntry, shader) == 0x138, "entry+0x138");
+#endif
 #endif
 
 // RenderQueues.cpp - the pool's owner defines all three.

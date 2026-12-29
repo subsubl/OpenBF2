@@ -415,8 +415,10 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(int_map_node<int>) == 0x18, "sub_10131690/sub_1008A320 allocate 0x18");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(int_map_node<void*>) == 0x18, "a pointer-valued node is the same 0x18");
 static_assert(sizeof(int_map_layout<int>) == 12, "the VC7.1 std::map header is 12 bytes");
+#endif
 #endif
 
 } // namespace vc71

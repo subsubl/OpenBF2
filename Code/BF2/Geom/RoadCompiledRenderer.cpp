@@ -182,6 +182,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(offsetof(RoadCompiledRenderer, m_enabled) == 0x04, "enabled byte at +0x04");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RoadCompiledRenderer, m_name) == 0x08, "name at +0x08");
 static_assert(offsetof(RoadCompiledRenderer, m_listenerVptr) == 0x24,
               "renderFrame calls the listener at renderer+36 (BF2Render.cpp)");
@@ -204,6 +205,7 @@ static_assert(offsetof(RoadCompiledRenderer, m_fadeOut) == 0xB0,
               "renderFrame and roadQueuePass read the fade pair at +0xB0/+0xB4");
 static_assert(sizeof(RoadCompiledRenderer) == 0xB8,
               "RefFactory_geom_RoadCompiledRenderer allocates 0xB8 (0x100B0AA8)");
+#endif
 #endif
 
 namespace {

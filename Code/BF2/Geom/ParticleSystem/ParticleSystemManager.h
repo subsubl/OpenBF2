@@ -424,10 +424,12 @@ struct ParticleSystemInstanceList
 #if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleSystemInstanceList) == 16,
               "ParticleSystemManager's VC7.1 instance vector must remain 16 bytes");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(ParticleSystemInstanceList, first) == 4,
               "ParticleSystemManager's instance-vector begin pointer must remain at +4");
 static_assert(offsetof(ParticleSystemInstanceList, last) == 8,
               "ParticleSystemManager's instance-vector end pointer must remain at +8");
+#endif
 #endif
 
 // +0x3C consumes exactly 60 bytes. Names for the four pool counts and final two renderer knobs are
@@ -447,6 +449,7 @@ struct ParticleSystemSettings
     /* +0x38 */ int   qualityLevel;
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleSystemSettings) == 60,
               "ParticleSystemManager::applySettings consumes a 60-byte profile");
 static_assert(offsetof(ParticleSystemSettings, tierThresholds) == 0x10,
@@ -461,6 +464,7 @@ static_assert(offsetof(ParticleSystemSettings, shaderQuality) == 0x34,
               "particle shader-quality field moved");
 static_assert(offsetof(ParticleSystemSettings, qualityLevel) == 0x38,
               "particle quality-level field moved");
+#endif
 
 
 // Complete manager interface, RendDX9.dll vtable 0x10219978 (18 entries / 0x48 bytes).

@@ -650,7 +650,9 @@ struct RaShaderPeFileInfo
     unsigned int  times[6];      // +0x28  creation / last access / last write, low dword first
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RaShaderPeFileInfo) == 64, "the PE io::FileInfo the shipped frame reserves");
+#endif
 #endif
 
 bool fileManagerResolves(const vc71::string& path)

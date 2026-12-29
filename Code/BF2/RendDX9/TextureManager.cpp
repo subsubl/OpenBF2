@@ -179,7 +179,9 @@ struct MipClassRecord
     int           value;     // +4
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MipClassRecord) == 8, "the constructor strides this array by 8");
+#endif
 
 } // anonymous namespace
 
@@ -318,8 +320,10 @@ private:
     vc71::string      m_loadingFileName;  // +0xDC  the file mid-load
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(TextureManager) == 0xF8,
               "RendDX9Init.cpp:267 allocates 248 - see the bf_malloc at 0x1000B4E9");
+#endif
 
 namespace {
 
@@ -1248,7 +1252,9 @@ struct AtlasCache
     void*          hudManager;   // +0x28
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(AtlasCache) == 0x2C, "sub_10088EA0 allocates 0x2C for it");
+#endif
 
 void __fastcall ac_addRef(void* self, void*) { ++static_cast<AtlasCache*>(self)->refCount; }
 int  __fastcall ac_getRef(void* self, void*) { return static_cast<AtlasCache*>(self)->refCount; }

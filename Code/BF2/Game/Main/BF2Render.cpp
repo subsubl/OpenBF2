@@ -272,11 +272,7 @@ bool BF2Render::init()
     temporaryWindow.flags    = 4;
     classManager->registerSingleton(temporaryWindow);
 
-#ifdef _WIN32
     m_rendererDll = LoadLibraryBf("RendDX9.dll");
-#else
-    m_rendererDll = LoadLibraryBf("libRendDX9.so");
-#endif
     if (!m_rendererDll)
     {
         // Shipped behavior: failure returns without unregistering the temporary singleton. The

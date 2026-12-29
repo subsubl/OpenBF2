@@ -72,7 +72,9 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(RoadTemplateNameSetNode) == 0x2C, "the VC7.1 set<string> node is 44 bytes");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RoadTemplateNameSet) == 12, "the VC7.1 set header is 12 bytes");
+#endif
 #endif
 #endif
 

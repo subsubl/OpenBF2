@@ -140,6 +140,7 @@ struct DecalTemplateLayoutCheck
 {
 #if defined(_M_IX86) && !BF2_PLUGIN_ABI_NATIVE
     static_assert(sizeof(DecalTemplate) == 0xA8, "0x10124C81 allocates 0xA8");
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(offsetof(DecalTemplate, m_randomColorIntensity) == 0x04, "+0x04");
     static_assert(offsetof(DecalTemplate, m_color) == 0x08, "+0x08");
     static_assert(offsetof(DecalTemplate, m_size) == 0x18, "+0x18");
@@ -161,6 +162,7 @@ struct DecalTemplateLayoutCheck
     static_assert(offsetof(DecalTemplate, m_animationFrameCountX) == 0x98, "+0x98");
     static_assert(offsetof(DecalTemplate, m_frameCountXReciprocal) == 0x9C, "+0x9C");
     static_assert(offsetof(DecalTemplate, m_uvExtent) == 0xA0, "+0xA0");
+#endif
 #endif
 };
 

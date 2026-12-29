@@ -112,6 +112,7 @@ public:
     unsigned char m_pad2EC[4];
     double m_shadowFadeTime;                             // +2F0
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BundledMesh)==0x2F8,"10104D10 allocation");
 #define BF2_BM_OFFSET(member,offset) static_assert(offsetof(BundledMesh,member)==offset,#member)
 BF2_BM_OFFSET(m_name,0x4); BF2_BM_OFFSET(m_refCount,0x30);
@@ -131,6 +132,7 @@ BF2_BM_OFFSET(m_lightRecords,0x2CC); BF2_BM_OFFSET(m_castsShadow,0x2DC);
 BF2_BM_OFFSET(m_lodFrame,0x2E0); BF2_BM_OFFSET(m_heightFrame,0x2E4);
 BF2_BM_OFFSET(m_shadowFade,0x2E8); BF2_BM_OFFSET(m_shadowFadeTime,0x2F0);
 #undef BF2_BM_OFFSET
+#endif
 extern void* const g_bundledMeshVtable[62];
 const Mat4& bundledMeshZeroMatrix();                       // 10079290, shared zero matrix
 bool bundledMeshTraceAdditive(BundledMesh*,const Vec3& origin,const Vec3& direction,

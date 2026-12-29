@@ -97,8 +97,10 @@ private:
     BmList            m_lists[7]; // +0x0C .. +0x5F
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BufferManager) == 0x60,
               "initializeD3DSubsystems allocates 96 for it - see RendDX9Init.cpp:280");
+#endif
 
 
 // complete.
@@ -165,7 +167,9 @@ struct VertexBuffer
     unsigned int             stride;    // +0x28
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(VertexBuffer) == 0x2C, "createVertexBuffer allocates 0x2C - see 0x100120A0");
+#endif
 
 // Both buffer wrappers share this +4 reference-count getter.
 int   __fastcall vb_getRef(void* self, void*)
@@ -417,8 +421,10 @@ struct IndexBuffer
     D3DINDEXBUFFER_DESC     desc;       // +0x10 .. +0x23
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(IndexBuffer) == 0x24,
               "BufferManager::createIndexBuffer allocates 0x24 at PE 0x100121B0");
+#endif
 
 void indexBufferSetBuffer(IndexBuffer* self, IDirect3DIndexBuffer9* ib)
 {
@@ -564,8 +570,10 @@ struct DeclarationNode
     unsigned char      pad[2];
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(DeclarationNode) == 0x24,
               "BufferManager declaration-cache node is 0x24 bytes");
+#endif
 
 unsigned int declarationElementCount(const D3DVERTEXELEMENT9* elements)
 {

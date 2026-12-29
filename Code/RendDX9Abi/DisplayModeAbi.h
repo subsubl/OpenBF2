@@ -17,8 +17,10 @@ struct DisplayModeMultiSample
     unsigned int quality;
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(DisplayModeMultiSample) == 8,
               "the display-mode multisample record is two dwords");
+#endif
 
 #if BF2_PLUGIN_ABI_NATIVE
 
@@ -51,10 +53,12 @@ struct HostDisplayMode
 
 #if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(void*) == 4, "the native plugin boundary is x86-only");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(std::vector<unsigned int>) == 12,
               "native display-mode ABI requires the pinned release MSVC vector layout");
 static_assert(sizeof(HostDisplayMode) == 0x34,
               "native x86 carrier is scalars plus three 12-byte std::vectors");
+#endif
 #endif
 
 #else
@@ -76,8 +80,10 @@ struct HostDisplayMode
     /* 0x30 */ vc71::vector_layout windows;
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(HostDisplayMode) == 0x40,
               "BF2Render::init allocates the retail 0x40-byte carrier");
+#endif
 
 #endif
 

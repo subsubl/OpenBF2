@@ -86,8 +86,10 @@ private:
     void*         m_vertexDeclaration; // +0x40
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(FSMoviePlayer) == 0x44,
               "RefFactory_geom_FSMoviePlayer allocates 0x44 - see 0x1007D030");
+#endif
 
 namespace {
 
@@ -245,7 +247,9 @@ bool FSMoviePlayer::load(const vc71::string& path)
         return false;
 
     struct Vertex { float x, y, z; unsigned int colour; float u, v; };
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(sizeof(Vertex) == 24, "movie quad vertex stride");
+#endif
     static const Vertex vertices[] = {
         {-1.0f, -1.0f, 0.0f, 0xffffffffu, 0.0f, 1.0f},
         { 1.0f, -1.0f, 0.0f, 0xffffffffu, 1.0f, 1.0f},

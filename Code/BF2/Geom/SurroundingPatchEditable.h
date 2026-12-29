@@ -85,6 +85,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(SurroundingPatchEditable) == 0x2FC, "createSurroundingPatch allocates 0x2FC - see 0x101084F0");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(SurroundingPatchEditable, m_colormapEdit) == 0x168, "+0x168");
 static_assert(offsetof(SurroundingPatchEditable, m_colormap) == 0x16C, "+0x16C - init 0x101A4710");
 static_assert(offsetof(SurroundingPatchEditable, m_lightmap) == 0x170, "+0x170");
@@ -94,6 +95,7 @@ static_assert(offsetof(SurroundingPatchEditable, m_detailLayersEdit) == 0x1FC, "
 static_assert(offsetof(SurroundingPatchEditable, m_mergedLayers) == 0x278, "+0x278 - see 0x101A24A3");
 static_assert(offsetof(SurroundingPatchEditable, m_colormapReady) == 0x2FA, "+0x2FA - see 0x101A24C8");
 static_assert(offsetof(SurroundingPatchEditable, m_burnPass) == 0x2FB, "+0x2FB - see 0x101A21DF");
+#endif
 #endif
 
 } // namespace geom

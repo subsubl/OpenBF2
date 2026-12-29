@@ -151,6 +151,7 @@ struct DecalRendererLayoutCheck
 {
 #if defined(_M_IX86)
     static_assert(sizeof(DecalBatch) == 0x30, "0x101AC590 strides the batch vector by 0x30");
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(offsetof(DecalBatch, objects) == 0x10, "0x101AB9B6");
     static_assert(offsetof(DecalBatch, records) == 0x20, "0x101AB9C5");
     static_assert(sizeof(DecalRenderer) == 0x1FC, "DecalManager +0x94..+0x28F");
@@ -167,6 +168,7 @@ struct DecalRendererLayoutCheck
     static_assert(offsetof(DecalRenderer, m_shadowViewPorts) == 0x118, "+0x118");
     static_assert(offsetof(DecalRenderer, m_paramFadeDistanceAndInterval) == 0x1B8, "+0x1B8");
     static_assert(offsetof(DecalRenderer, m_paramWorldSpaceCamPos) == 0x1F8, "+0x1F8");
+#endif
 #endif
 };
 

@@ -42,10 +42,12 @@ public:
     unsigned int m_count;                                 // +14
     unsigned int m_limit;                                 // +18,ctor20
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(EnvMapObjectTemplate)==0x28,"101C4380 template allocation");
 static_assert(offsetof(EnvMapObjectTemplate,m_name)==0x0C,"template name offset");
 static_assert(sizeof(EnvMapObject)==0x1C,"101C4150 object allocation");
 static_assert(offsetof(EnvMapObject,m_entry)==0x0C,"entry pointer offset");
+#endif
 } } }
 #endif
 #endif

@@ -24,8 +24,15 @@ IBase* mainConsole                    = 0;
 ::renddx9abi::HostFileManager* fileManager = 0;
 IBase* fileChangeManager              = 0;
 IBase* bfGlobal_callback              = 0;
+#ifdef _WIN32
 IBase* bfGlobal_callbackData          = 0;
 IBase* debugOn                        = 0;
+#else
+// Avoids Itanium ABI symbol collision with Core/Debug.cpp's void**/bool* globals;
+// neither symbol is referenced outside this translation unit.
+static IBase* bfGlobal_callbackData   = 0;
+static IBase* debugOn                 = 0;
+#endif
 IBase* debugModules                   = 0;
 IBase* profilerClient                 = 0;
 class System;

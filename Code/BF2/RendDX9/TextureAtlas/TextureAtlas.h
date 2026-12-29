@@ -46,7 +46,9 @@ struct TextureAtlas
     vc71::map_layout entries;   // +0x08
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(TextureAtlas) == 0x14, "AtlasCache::loadAtlases allocates 0x14 per atlas");
+#endif
 
 TextureAtlas*      textureAtlasCtor(void* storage);
 void               textureAtlasDtor(TextureAtlas* atlas);

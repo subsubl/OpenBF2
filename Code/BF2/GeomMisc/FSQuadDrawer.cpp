@@ -79,8 +79,10 @@ struct DrawRecord
     unsigned int primitiveCount;
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(QuadVertex) == 24, "FSQuadDrawer creates a stride-24 vertex buffer");
 static_assert(sizeof(DrawRecord) == 16, "FSQuadDrawer cache draw records are four dwords");
+#endif
 
 inline unsigned char* cacheRaw(vc71::map_node* node)
 {
@@ -188,8 +190,10 @@ private:
     /* 0x0E0 */ dx9rend::EngineTexture* m_depthComplexityTexture; // set by path activation
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(FSQuadDrawer) == 0xE4,
               "ModuleGeomMisc::init allocates 228 bytes at PE 0x1007D0AF");
+#endif
 
 FSQuadDrawer::FSQuadDrawer()
 {

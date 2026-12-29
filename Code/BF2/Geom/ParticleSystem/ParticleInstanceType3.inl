@@ -249,7 +249,9 @@ public:
     world::IEffectController* getEffectController() const override { return at<world::IEffectController*>(0xC); }
     bool getWaterSide() const override { return false; }                               // 10083AF0 (t4)
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleInstanceType3)==0x220,"emitter instance PE 100D3E5D allocation / 10182110 layout");
+#endif
 
 // Factory case 3 (PE 100D3E5D): allocate 0x220 and construct; the caller's common tail at 100D3E03
 // writes byte +5 = 0 and appends to the master list, as for types 0/2/4.

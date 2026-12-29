@@ -125,6 +125,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(offsetof(EditorSpline, m_stepSize) == 0x08, "step at +0x08");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(EditorSpline, m_points) == 0x10, "control points at +0x10");
 static_assert(offsetof(EditorSpline, m_snapFlags) == 0x20, "snap flags at +0x20");
 static_assert(offsetof(EditorSpline, m_effect) == 0x24, "effect at +0x24");
@@ -141,6 +142,7 @@ static_assert(offsetof(EditorSpline, m_previousSample) == 0xA8, "previous sample
 static_assert(offsetof(EditorSpline, m_endState) == 0xB4, "end state at +0xB4");
 static_assert(offsetof(EditorSpline, m_name) == 0xB8, "name at +0xB8");
 static_assert(sizeof(EditorSpline) == 0xD4, "the factory 0x1007CEA0 allocates 0xD4");
+#endif
 #endif
 
 // RefFactory 0x1007CEA0 - published by ModuleGeomMisc::getClassList.

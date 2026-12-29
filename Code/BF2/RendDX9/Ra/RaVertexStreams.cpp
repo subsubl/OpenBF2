@@ -118,7 +118,9 @@ void raStreamRequirementsDestroy(RaStreamRequirements* r)
 }
 
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RaDeclarationBuilder) == 0x58, "sub_1004A270 zeroes +0x0C..+0x47 and a vector at +0x48");
+#endif
 
 // Clears the builder and refreshes packed descriptors/unpack constants from DEC3N support.
 void raDeclarationBuilderConstruct(RaDeclarationBuilder& b)

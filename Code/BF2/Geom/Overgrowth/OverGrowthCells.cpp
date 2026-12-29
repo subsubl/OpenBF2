@@ -75,7 +75,11 @@ template<class R, class... A> R dispatch(void* self, unsigned int offset, A... a
 
 // [TEMP] [CHOSEN, not recovered] Known-signature boundaries always report, flush and stop
 // (OverGrowth.cpp's house style); the stream's device-reset pair below is the only user.
+#ifdef _MSC_VER
 __declspec(noreturn) void unresolvedAt(const char* qualified)
+#else
+[[noreturn]] void unresolvedAt(const char* qualified)
+#endif
 {
     std::fprintf(stderr, "[FRONTIER] %s reached\n", qualified);
     std::fflush(stderr);
@@ -273,6 +277,7 @@ void setRotationY(Mat4& matrix, float degrees)
     const float radians = 0.01745329238474369f * degrees;
     float sine;
     float cosine;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm
     {
         fld radians
@@ -280,6 +285,10 @@ void setRotationY(Mat4& matrix, float degrees)
         fstp cosine
         fstp sine
     }
+#else
+    sine = std::sin(radians);
+    cosine = std::cos(radians);
+#endif
     for (unsigned int i = 0; i < 16; ++i)
         matrix.m[i] = 0.0f;
     matrix.m[0] = 1.0f;

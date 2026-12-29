@@ -389,8 +389,10 @@ struct DeviceLostResetList
 #if defined(_M_IX86)
 static_assert(sizeof(DeviceLostResetNode) == 0x10,
               "DeviceLostResetListenerList node layout drift");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(DeviceLostResetList) == 0x10,
               "DeviceLostResetListenerList header layout drift");
+#endif
 #endif
 
 void deviceLostResetListCtor(void* storage)
@@ -502,7 +504,9 @@ struct RenderPathNode
 
 #if defined(_M_IX86)
 static_assert(sizeof(RenderPathNode) == 0x0C, "render-path list node layout drift");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RenderPathList) == 0x14, "render-path list header layout drift");
+#endif
 #endif
 
 } // anonymous namespace
@@ -821,11 +825,13 @@ bool createPrimaryD3DDevice(void* renderer)
 
     HWND hwnd = reinterpret_cast<HWND>(*b->hwndFirst);
 
+#ifdef _WIN32
     // Keep the window-info query even though the result is unused.
     WINDOWINFO pwi;
     ::memset(&pwi, 0, sizeof(pwi));
     pwi.cbSize = sizeof(pwi);
     ::GetWindowInfo(hwnd, &pwi);
+#endif
 
     HRESULT hr = b->d3d9->CreateDevice(b->adapter,
                                        static_cast<D3DDEVTYPE>(b->deviceType),
@@ -1082,9 +1088,11 @@ struct DeviceCaps
     unsigned int           unknown584;  // +0x584
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(D3DCAPS9) == 304, "D3DCAPS9 is 304 bytes; GetDeviceCaps writes it at +0");
 static_assert(sizeof(DeviceCaps) == 1416,
               "initializeD3DSubsystems allocates 1416 for it - see RendDX9Init.cpp:218");
+#endif
 
 // dword_1023B980 in the shipped image. ShaderManager and Ra::EffectManager read it directly.
 void* g_deviceCaps = 0;
@@ -1516,10 +1524,12 @@ const char kTransparencyProbePs[] =
     "\t\t\t\t\t\t\t\t\t\t\t\tdef c0, 1,1,1,0.5\t\t\n"
     "  \t\t\t\t\t\t\t\t\t\t\tmov r0, c0\t\t\t\t\n"
     "  \t\t\t\t\t\t\t\t\t\t\t";
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(kMultisampleProbeVs) - 1 == 93,  "0x101DD530 is 93 bytes");
 static_assert(sizeof(kMultisampleProbePs) - 1 == 94,  "0x101DD590 is 94 bytes");
 static_assert(sizeof(kTransparencyProbeVs) - 1 == 101, "0x101DD418 is 101 bytes");
 static_assert(sizeof(kTransparencyProbePs) - 1 == 103, "0x101DD480 is 103 bytes");
+#endif
 
 // A shipped probe store of a 4-byte code: `mov dword ptr [0x1023D090], imm32` and friends.
 inline void storeTransparencyAACode(unsigned char (&code)[4], unsigned int value)

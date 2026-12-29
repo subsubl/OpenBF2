@@ -42,7 +42,9 @@ struct D3dxParameterDesc
     unsigned int bytes;          // +0x28
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(D3dxParameterDesc) == 44, "D3DXPARAMETER_DESC is 44 bytes");
+#endif
 
 
 // Effect-owned reflected parameter with semantic, type and array metadata.
@@ -83,8 +85,10 @@ private:
     unsigned int  m_arrayStart;   // +0x48
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(FXParameterImpl) == 0x4C,
               "sub_1001E440 allocates 0x4C for one - see 0x1001E4A9");
+#endif
 
 // Effect.cpp - the owning effect's compiled ID3DXEffect, or null before bind.
 void* effectD3dxHandle(void* effect);

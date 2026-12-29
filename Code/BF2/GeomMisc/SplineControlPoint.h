@@ -44,6 +44,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(offsetof(SplineControlPoint, m_radius) == 0x0C, "radius at +0x0C");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(SplineControlPoint, m_type) == 0x10, "type at +0x10");
 static_assert(offsetof(SplineControlPoint, m_speed) == 0x14, "+0x14 float");
 static_assert(offsetof(SplineControlPoint, m_direction) == 0x18, "+0x18 int");
@@ -51,6 +52,7 @@ static_assert(offsetof(SplineControlPoint, m_sound) == 0x1C, "+0x1C string");
 static_assert(offsetof(SplineControlPoint, m_delay) == 0x38, "+0x38 float");
 static_assert(offsetof(SplineControlPoint, m_flag3C) == 0x3C, "+0x3C byte");
 static_assert(sizeof(SplineControlPoint) == 0x40, "EditorSpline counts points as (last - first) >> 6");
+#endif
 #endif
 
 } // namespace geom

@@ -555,6 +555,7 @@ struct UndergrowthLayoutCheck
 {
 #if defined(_M_IX86)
     static_assert(sizeof(Vc71Vec<int>) == 0x10, "the VC7.1 vector is 16 bytes");
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(sizeof(UndergrowthVertex) == 0x18, "0x1014F9C0 / 0x10150340 stride 0x18");
     static_assert(offsetof(UndergrowthVertex, texCoord) == 0x0C, "u/v at +0x0C");
     static_assert(offsetof(UndergrowthVertex, byte10) == 0x10, "+0x10 byte");
@@ -593,7 +594,9 @@ struct UndergrowthLayoutCheck
     static_assert(sizeof(UndergrowthPatchVertexSimple) == 24, "the simple vertex stride");
     static_assert(sizeof(UndergrowthCellDistance) == 8, "m_drawOrder's size() is `sar 3`");
     static_assert(sizeof(UndergrowthWindWave) == 16, "the SwayOffset rows are float4");
+#endif
 
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(offsetof(UndergrowthSystem, m_test) == 0x008, "+0x08");
     static_assert(offsetof(UndergrowthSystem, m_loaded) == 0x010, "+0x10");
     static_assert(offsetof(UndergrowthSystem, m_loadStarted) == 0x011, "+0x11");
@@ -636,6 +639,7 @@ struct UndergrowthLayoutCheck
     static_assert(offsetof(UndergrowthSystem, m_viewDistanceFade) == 0x58C, "+0x58C");
     static_assert(offsetof(UndergrowthSystem, m_editorMode) == 0x590, "+0x590");
     static_assert(sizeof(UndergrowthSystem) == 0x598, "RefFactory allocates 0x598 (0x100B0B20)");
+#endif
 #endif
 };
 

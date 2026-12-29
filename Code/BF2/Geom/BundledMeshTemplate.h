@@ -26,8 +26,10 @@ struct BundledMeshGeom
     vc71::vector_layout lods;            // BundledMeshLod
     vc71::vector_layout distances;       // float
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BundledMeshLod)==72, "Bundled lod stride");
 static_assert(sizeof(BundledMeshGeom)==32, "Bundled geom stride");
+#endif
 
 class BundledMeshTemplate : public MeshTemplate
 {
@@ -105,11 +107,13 @@ public:
     unsigned int m_dword1F4;              // +1F4 ctor untouched
     unsigned int m_liveInstanceCount;     // +1F8
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BundledMeshTemplate)==0x1FC, "factory allocation");
 static_assert(offsetof(BundledMeshTemplate,m_materials)==0xCC, "material tree");
 static_assert(offsetof(BundledMeshTemplate,m_geoms)==0x110, "geometry tree");
 static_assert(offsetof(BundledMeshTemplate,m_bounds)==0x19C, "template bounds");
 static_assert(offsetof(BundledMeshTemplate,m_liveInstanceCount)==0x1F8, "instance count");
+#endif
 
 void bundledMeshInitTechniques();
 dx9rend::Ra::RaShader* bundledMeshShaderForBits(unsigned int bits);

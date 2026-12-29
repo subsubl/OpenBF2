@@ -21,7 +21,9 @@ struct EnvMapEntry
     dx9rend::EngineTexture* texture;
     EnvMapEntry();
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(EnvMapEntry)==0x14,"EnvMap entry allocation");
+#endif
 class EnvMapManager : public IBase
 {
 public:
@@ -69,8 +71,10 @@ public:
     bool m_perPixelEnabled;                     // +68
     unsigned char m_pad69[3];
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(EnvMapManager)==0x6C,"EnvMapManager factory allocation");
 static_assert(offsetof(EnvMapManager,m_currentTexture)==0x64,"Bundled/Terrain texture read");
+#endif
 extern IBase* g_EnvMapManager;
 IBase* __fastcall createEnvMapManager(unsigned int iid,IBase* outer);
 } } }

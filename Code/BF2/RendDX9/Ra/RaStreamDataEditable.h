@@ -65,12 +65,14 @@ public:
 
 #if defined(_M_IX86)
 static_assert(sizeof(RaStreamDataEditable) == 0x1A4, "sub_100DC400 allocates 0x1A4 for it");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RaStreamDataEditable, m_materialParameters) == 0x00C, "material block at +0x0C");
 static_assert(offsetof(RaStreamDataEditable, m_elements) == 0x15C, "element vector at +0x15C");
 static_assert(offsetof(RaStreamDataEditable, m_device) == 0x170, "device at +0x170");
 static_assert(offsetof(RaStreamDataEditable, m_stride) == 0x180, "stride at +0x180");
 static_assert(offsetof(RaStreamDataEditable, m_vertexCapacity) == 0x190, "vertex capacity at +0x190");
 static_assert(offsetof(RaStreamDataEditable, m_declarations) == 0x198, "declaration cache at +0x198");
+#endif
 #endif
 
 } // namespace Ra

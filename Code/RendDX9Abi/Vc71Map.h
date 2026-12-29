@@ -27,7 +27,9 @@ struct map_node
     unsigned char pad[2];   // +46  to the 4-byte alignment the 0x30 allocation implies
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(map_node) == 0x30, "_Buynode (0x100B1AA3) allocates 0x30");
+#endif
 
 // The value half of _Myval, at node+40. Every consumer read so far treats it as a pointer.
 inline void* mapNodeValue(const map_node* node)
@@ -183,7 +185,9 @@ struct map_layout
     }
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(map_layout) == 12, "the host's std::map is 12 bytes on VC7.1");
+#endif
 
 // Set node for a four-byte integer/pointer key. Its x86 size is 20 bytes, with color/nil at +16/+17;
 // do not reuse the larger string-map node layout.
@@ -199,7 +203,9 @@ struct set_node
     unsigned char pad[2];   // +18
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(set_node) == 0x14, "_Buynode (0x100047E0) allocates 0x14");
+#endif
 
 struct set_layout
 {
@@ -468,7 +474,9 @@ private:
     }
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(set_layout) == 12, "the host's std::set is 12 bytes on VC7.1");
+#endif
 
 
 // Find/insert operations over the host's map layout.
@@ -610,7 +618,9 @@ struct map_node_u32
     unsigned char pad[2];      // +0x26
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(map_node_u32) == 0x28, "sub_100FFB50 allocates 0x28");
+#endif
 
 // The lookup half of sub_10102500, and the whole of the `find`-shaped sub_101000E0: returns the
 // node for `key`, or null. The shipped walk descends on `>=` against an unsigned key; the

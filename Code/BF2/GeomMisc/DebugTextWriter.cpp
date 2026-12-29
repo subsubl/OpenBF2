@@ -73,8 +73,10 @@ private:
     unsigned int   m_colour;        // +0x30  ctor: 0xFF000000 - opaque black, argb
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(DebugTextWriter) == 0x34,
               "RefFactory_geom_DebugTextWriter allocates 0x34 - see 0x1007CE00");
+#endif
 
 
 // geom_DebugTextWriter_ctor, 0x1009B7C0.

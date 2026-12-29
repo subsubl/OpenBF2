@@ -139,8 +139,10 @@ private:
     unsigned char m_flag42F;   // +0x42F
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RenderView) == 1072,
               "dx9rend_Renderer_ctor allocates 1072 for the RenderView - see 0x1002D4C0");
+#endif
 
 
 // Rend_RenderView_ctor, 0x101C2B90. complete.
@@ -259,6 +261,7 @@ void RenderView::setFov(float fovRadians)
         // PE101C252D..258B uses x87 fcos/fsin and retains the quotient while
         // storing zoom and computing its reciprocal. CRT overloads introduce
         // different rounding (including a non-unit zoom at the reference FOV).
+#if defined(_MSC_VER) && defined(_M_IX86)
         __asm {
             fld fovRadians
             fmul halfScale
@@ -295,6 +298,16 @@ void RenderView::setFov(float fovRadians)
         zoomDone:
             fstp st(0)
         }
+#else
+        (void)zoomOut; (void)inverseOut;
+        referenceHalf = reference * halfScale;
+        const float halfFov = fovRadians * halfScale;
+        const float cotFov = std::cos(halfFov) / std::sin(halfFov);
+        const float cotRef = std::cos(referenceHalf) / std::sin(referenceHalf);
+        const float z = cotRef / cotFov;
+        m_zoom = z;
+        m_invZoom = (z != 0.0f) ? (1.0f / z) : 0.0f;
+#endif
     }
 
     m_fov      = fovRadians;
@@ -351,12 +364,16 @@ void RenderView::setAdjustedFov(float radians)
     }
     const float aspect = m_aspect;
     // The two products remain in x87 until the by-value float argument store.
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm {
         fld radians
         fmul aspect
         fmul scale
         fstp radians
     }
+#else
+    radians = static_cast<float>(static_cast<double>(radians) * static_cast<double>(aspect) * static_cast<double>(scale));
+#endif
     setFov(radians);
 }
 float RenderView::getFov() { return m_fov; }
@@ -519,8 +536,10 @@ Mat4* RenderView::getInverseProjectionMatrixPtr()
 // The shared Frustum has the same 488-byte native layout in both renderer ABI
 // flavors. PE1007A460 is the same perspective operation as the symbolized
 // Frustum::setPerspective; use that actual object and its existing body.
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Frustum) == 488, "shared native renderer Frustum");
 static_assert(sizeof(Mat4) == 64, "shared native renderer matrix");
+#endif
 
 
 // the matrix getters,

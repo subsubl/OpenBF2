@@ -93,6 +93,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(TerrainLightBlock) == 0x50, "one 80-byte block - see the /80 at 0x10199EBD");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(TerrainLightBlock, width) == 0x3C, "width at +0x3C");
 static_assert(offsetof(TerrainLightBlock, patchX) == 0x44, "patch x at +0x44");
 static_assert(offsetof(TerrainLightBlock, written) == 0x4C, "written flag at +0x4C");
@@ -102,6 +103,7 @@ static_assert(offsetof(TerrainLightSampler, m_resolutionModifier) == 0x1C, "reso
 static_assert(offsetof(TerrainLightSampler, m_batch) == 0x3C, "batch at +0x3C");
 static_assert(offsetof(TerrainLightSampler, m_terrain) == 0x40, "terrain at +0x40");
 static_assert(sizeof(TerrainLightSampler) == 0x44, "createLightSampler allocates 0x44 - see 0x10107C24");
+#endif
 #endif
 
 } // namespace geom

@@ -56,7 +56,9 @@ struct OverlayVertex
     float        u, v;         // +0x14
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(OverlayVertex) == 28, "createVertexBuffer(6, 28, ...) - the stride");
+#endif
 
 
 // Draws an overlay using normalized viewport position and size.
@@ -124,8 +126,10 @@ private:
     unsigned int              m_cachedH;        // +0x68
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(OverlayTexture) == 0x6C,
               "RefFactory_geom_OverlayTexture allocates 0x6C - see 0x1007C860");
+#endif
 
 
 // Creates the overlay buffer and shader parameters, retains the texture, and registers for device resets.

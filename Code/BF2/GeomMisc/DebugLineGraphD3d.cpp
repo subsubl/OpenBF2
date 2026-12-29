@@ -100,8 +100,10 @@ private:
     void*         m_paramViewPort;   // +0xEC
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(DebugLineGraphD3D) == 0xF0,
               "RefFactory_geom_DebugLineGraph allocates 0xF0 - see 0x1007CC2C");
+#endif
 
 namespace {
 

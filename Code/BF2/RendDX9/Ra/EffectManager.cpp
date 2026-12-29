@@ -181,7 +181,9 @@ struct EffectSubObject
     vc71::string text;        // +0x18  "Generated.fx"
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(EffectSubObject) == 0x34, "sub_10035A00 allocates 0x34");
+#endif
 
 // Defined at the bottom of this file, beside the two bodies it points at; declared
 // here because the constructor installs it and the constructor is above them.
@@ -308,8 +310,10 @@ private:
     RaList           m_list9C;        // +0x9C  72-byte nodes
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(EffectManager) == 0xA8,
               "initializeD3DSubsystems allocates 168 for it");
+#endif
 
 EffectManager::EffectManager(IDirect3DDevice9* device, bool disableShaderCache)
     : m_vptr(0)
@@ -546,8 +550,10 @@ struct EffectNode72
     unsigned char pad[2];
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(EffectNode48) == 48, "EffectManager cache node layout drift");
 static_assert(sizeof(EffectNode72) == 72, "EffectManager secondary cache node layout drift");
+#endif
 
 EffectNode48* nextEffectNode(EffectNode48* node)
 {
@@ -682,8 +688,10 @@ void EffectManager::setShowChannel(unsigned int channel)
 
 namespace {
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RaList) == sizeof(vc71::map_layout),
               "the +0x54 cache header is the shipped 12-byte VC7.1 std::map {comp, head, size}");
+#endif
 
 
 // Compatibility FileInfo needs a live VC7.1 string and the full 64-byte output record,
@@ -700,7 +708,9 @@ struct PeFileInfo
     unsigned int  times[6];      // +0x28  creation / last access / last write, low dword first
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(PeFileInfo) == 64, "the PE io::FileInfo the shipped frame reserves");
+#endif
 #endif
 
 bool fileManagerGetFileInfo(const vc71::string& path)
@@ -1201,7 +1211,9 @@ struct EffectNode44
     unsigned char pad[2];
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(EffectNode44) == 44, "sub_100362F0 allocates 44");
+#endif
 
 inline vc71::string& key44(EffectNode44* n) { return *reinterpret_cast<vc71::string*>(n->key); }
 
@@ -1571,6 +1583,7 @@ long raCreateEffectCompiler(const char* srcData, unsigned int srcDataLen,
                             const void* defines, void* include, unsigned long flags,
                             void** compilerOut, void** parseErrorsOut)
 {
+#ifdef _WIN32
     if (!s_raD3dxModule)
     {
         s_raD3dxModule = ::LoadLibraryA("d3dx9_24.dll");
@@ -1591,6 +1604,11 @@ long raCreateEffectCompiler(const char* srcData, unsigned int srcDataLen,
 
     return s_raCreateEffectCompiler(srcData, srcDataLen, defines, include, flags,
                                     compilerOut, parseErrorsOut);
+#else
+    (void)srcData; (void)srcDataLen; (void)defines; (void)include;
+    (void)flags; (void)compilerOut; (void)parseErrorsOut;
+    return static_cast<long>(0x80004005);
+#endif
 }
 
 

@@ -85,6 +85,7 @@ private:
 // object never crosses the boundary by layout, only through its slots.
 #if defined(_M_IX86) && !BF2_PLUGIN_ABI_NATIVE
 static_assert(offsetof(RoadTemplate, m_refCount) == 0x04, "refCount at +0x04");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RoadTemplate, m_textureFiles) == 0x08, "texture files at +0x08");
 static_assert(offsetof(RoadTemplate, m_textureScales) == 0x18, "texture scales at +0x18");
 static_assert(offsetof(RoadTemplate, m_mirrors) == 0x28, "mirror flags at +0x28");
@@ -96,6 +97,7 @@ static_assert(offsetof(RoadTemplate, m_material) == 0x64, "material at +0x64");
 static_assert(offsetof(RoadTemplate, m_name) == 0x68, "name at +0x68");
 static_assert(offsetof(RoadTemplate, m_priority) == 0x84, "priority at +0x84");
 static_assert(sizeof(RoadTemplate) == 0x88, "the factory 0x100B099A allocates 0x88");
+#endif
 #endif
 
 // RefFactory published by ModuleGeom::getClassList.

@@ -255,7 +255,9 @@ public:
     world::IEffectController* getEffectController() const override { return at<world::IEffectController*>(0xC); }
     bool getWaterSide() const override { return at<unsigned char>(0x220)!=0; }
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleInstanceType1)==0x224,"mesh particle instance PE 10184810 layout");
+#endif
 
 // engine alloc 0x224, null returns null, else construct. The shared tail
 // (byte +5 = 0, push into manager +0x10) stays in psm_createInstance.

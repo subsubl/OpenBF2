@@ -408,12 +408,14 @@ struct BoxCorners
 
 #if defined(_M_IX86)
 static_assert(sizeof(BoxCorners) == 0x60, "the eight-corner box is 96 bytes (0x100CE120 / 0x100AE110)");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(LocalBoundingBox) == 0x3C, "the patch bounds run +0x5C..+0x97");
 static_assert(sizeof(Frustum) == 0x1E8, "a shadow record's frustum sits at +0x10 of 0x498 bytes");
 static_assert(sizeof(Mat4) == 0x40, "an instance's transform runs +0x04..+0x43");
 static_assert(offsetof(StaticMeshTemplate, m_bounds) == 0xFC,
               "the shadow walk reads the pool template's bounds at +0xFC (100CB5A7)");
 static_assert(sizeof(MeshBounds) == sizeof(LocalBoundingBox), "MeshBounds is LocalBoundingBox");
+#endif
 #endif
 
 // PE 0x101C6A90 (433 B), read in full - the box against a frustum's six planes (thiscall on the box,

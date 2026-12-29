@@ -31,7 +31,9 @@ extern LightManager* g_LightManager; // Retail refresh dereferences this when af
 namespace {
 
 using ParticleHostString = ::renddx9abi::HostString;
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleHostString) <= 28, "trail host string exceeds its reserved span");
+#endif
 
 inline unsigned&      U (void* p, unsigned off) { return *reinterpret_cast<unsigned*>(static_cast<char*>(p) + off); }
 inline float&         F (void* p, unsigned off) { return *reinterpret_cast<float*>(static_cast<char*>(p) + off); }

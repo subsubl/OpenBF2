@@ -495,7 +495,9 @@ bool DifFont::load(const char* path)
 // Same 4-u16-per-element encoding RendDX9 uses everywhere (see SwiffRender's kSwiffDeclElements).
 
 struct FontVertex { float x, y, z; unsigned int color; float u, v; };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(FontVertex) == 24, "the FONT_VBS stride");
+#endif
 
 namespace {
 
@@ -620,8 +622,10 @@ FontRenderer::FontRenderer()
       m_techRegular(0), m_techRegularScaled(0), m_techSelectionQuad(0),
       m_vbIndex(0), m_initialized(false), m_initFailed(false), m_ringLocked(false), m_refCount(1)
 {
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(offsetof(FontRenderer, m_listenerVptr) == 4,
                   "both FontRenderer listener bodies are handed this + 4");
+#endif
     dx9rend::registerDeviceLostResetListener(&m_listenerVptr, 5);
     m_vb[0] = m_vb[1] = m_vb[2] = 0;
 }
@@ -1059,7 +1063,15 @@ void SwiffFontObject::computeAlign()
 static bool swiffFontTraceOn()
 {
     static int s_on = -1;
-    if (s_on < 0) { char v[8]; s_on = ::GetEnvironmentVariableA("BF2_RENDDX9_SWIFFLOG", v, sizeof(v)) > 0 ? 1 : 0; }
+    if (s_on < 0) {
+#ifdef _WIN32
+        char v[8];
+        s_on = ::GetEnvironmentVariableA("BF2_RENDDX9_SWIFFLOG", v, sizeof(v)) > 0 ? 1 : 0;
+#else
+        const char* v = ::getenv("BF2_RENDDX9_SWIFFLOG");
+        s_on = (v && v[0]) ? 1 : 0;
+#endif
+    }
     return s_on == 1;
 }
 
@@ -1399,8 +1411,10 @@ void FontSystem::clear()
 void __fastcall FontSystem::handleRendererEvent(void* listener, void*, int category, unsigned int id,
                                                 void* /*node*/, void* data)
 {
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(offsetof(FontSystem, m_eventVptr) == 4,
                   "the listener subobject sits at +4 - the slot's `add ecx, -4` depends on it");
+#endif
     if (category != 11)                                                // `cmp [ebp+8], 0Bh`
         return;
     if (id == 0 || id > 2)                                             // `test; jbe` / `cmp 2; ja`

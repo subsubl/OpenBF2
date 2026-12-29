@@ -54,10 +54,12 @@ private:
 
 #if defined(_M_IX86)
 static_assert(offsetof(RoadEditableRenderer, m_refCount) == 0x04, "refCount at +0x04");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RoadEditableRenderer, m_flag08) == 0x08, "flag byte at +0x08");
 static_assert(offsetof(RoadEditableRenderer, m_roads) == 0x0C, "road list at +0x0C");
 static_assert(offsetof(RoadEditableRenderer, m_mode) == 0x18, "mode word at +0x18");
 static_assert(sizeof(RoadEditableRenderer) == 0x1C, "the factory 0x100B0A5D allocates 0x1C");
+#endif
 #endif
 
 // RefFactory published by ModuleGeom::getClassList.

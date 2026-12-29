@@ -395,6 +395,7 @@ long createEffectCompiler(const char* srcData, unsigned int srcDataLen,
                           const void* defines, void* include, unsigned long flags,
                           void** compilerOut, void** parseErrorsOut)
 {
+#ifdef _WIN32
     if (!s_d3dxModule)
     {
         s_d3dxModule = ::LoadLibraryA("d3dx9_24.dll");
@@ -414,6 +415,11 @@ long createEffectCompiler(const char* srcData, unsigned int srcDataLen,
 
     return s_createEffectCompiler(srcData, srcDataLen, defines, include, flags,
                                   compilerOut, parseErrorsOut);
+#else
+    (void)srcData; (void)srcDataLen; (void)defines; (void)include;
+    (void)flags; (void)compilerOut; (void)parseErrorsOut;
+    return static_cast<long>(0x80004005);
+#endif
 }
 
 

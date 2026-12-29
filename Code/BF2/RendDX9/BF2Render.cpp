@@ -457,8 +457,10 @@ private:
     char         m_tail2b[0x8E0 - 0x8B0];// +0x8B0 .. +0x8DF   [FRONTIER] unread
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Renderer) == 0x8E0,
               "RefFactory_dx9rend_Renderer allocates 0x8E0 - see 0x10051940");
+#endif
 
 
 // The globals the registration records point at. Both are `IBase` slots in a SingletonRegInfo, so
@@ -888,6 +890,7 @@ Renderer::Renderer()
             if (timer)
             {
                 ::memset(timer, 0, 48);
+#ifdef _WIN32
                 LARGE_INTEGER freq;
                 ::QueryPerformanceFrequency(&freq);
                 *reinterpret_cast<double*>(timer + 40) =
@@ -895,6 +898,13 @@ Renderer::Renderer()
                 LARGE_INTEGER now;
                 ::QueryPerformanceCounter(&now);
                 *reinterpret_cast<LONGLONG*>(timer + 8) = now.QuadPart;
+#else
+                struct timespec ts;
+                ::clock_gettime(CLOCK_MONOTONIC, &ts);
+                *reinterpret_cast<double*>(timer + 40) = 1.0e-9;
+                *reinterpret_cast<long long*>(timer + 8) =
+                    static_cast<long long>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+#endif
             }
             dw[375] = reinterpret_cast<unsigned int>(timer);
         }
@@ -1594,15 +1604,22 @@ void frameTimerTick(void* timer)
     if (!timer)
         return;
     unsigned char* t = static_cast<unsigned char*>(timer);
+#ifdef _WIN32
     LARGE_INTEGER now;
     ::QueryPerformanceCounter(&now);
-    const LONGLONG delta = now.QuadPart - *reinterpret_cast<LONGLONG*>(t + 8);
-    *reinterpret_cast<LONGLONG*>(t + 16) += delta;
-    *reinterpret_cast<LONGLONG*>(t + 8) = now.QuadPart;
+    const LONGLONG nowVal = now.QuadPart;
+#else
+    struct timespec ts;
+    ::clock_gettime(CLOCK_MONOTONIC, &ts);
+    const long long nowVal = static_cast<long long>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+#endif
+    const long long delta = nowVal - *reinterpret_cast<long long*>(t + 8);
+    *reinterpret_cast<long long*>(t + 16) += delta;
+    *reinterpret_cast<long long*>(t + 8) = nowVal;
     const double invFreq = *reinterpret_cast<double*>(t + 40);
     *reinterpret_cast<double*>(t + 24) = static_cast<double>(delta) * invFreq;
     *reinterpret_cast<double*>(t + 32) =
-        static_cast<double>(*reinterpret_cast<LONGLONG*>(t + 16)) * invFreq;
+        static_cast<double>(*reinterpret_cast<long long*>(t + 16)) * invFreq;
 }
 
 // sub_1004F1C0 - is post-production active. Reads the owner object's flags; the rebuilt owner is
@@ -2961,6 +2978,7 @@ void setRotationYDegrees(Mat4& matrix, float degrees)
     const float radians = 0.01745329238474369f * degrees;
     float sine;
     float cosine;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm
     {
         fld radians
@@ -2968,6 +2986,10 @@ void setRotationYDegrees(Mat4& matrix, float degrees)
         fstp cosine
         fstp sine
     }
+#else
+    sine = std::sin(radians);
+    cosine = std::cos(radians);
+#endif
     for (unsigned int i = 0; i < 16; ++i)
         matrix.m[i] = 0.0f;
     matrix.m[0] = 1.0f;
@@ -2985,6 +3007,7 @@ void setRotationXDegrees(Mat4& matrix, float degrees)
     const float radians = 0.01745329238474369f * degrees;
     float sine;
     float cosine;
+#if defined(_MSC_VER) && defined(_M_IX86)
     __asm
     {
         fld radians
@@ -2992,6 +3015,10 @@ void setRotationXDegrees(Mat4& matrix, float degrees)
         fstp cosine
         fstp sine
     }
+#else
+    sine = std::sin(radians);
+    cosine = std::cos(radians);
+#endif
     for (unsigned int i = 0; i < 16; ++i)
         matrix.m[i] = 0.0f;
     matrix.m[0] = 1.0f;
@@ -3338,6 +3365,7 @@ void enumAdapterModes(RendDX9Base* b, bool minRes, vc71::vector_layout* out)
 // with no special flags, matching the min-resolution and (optional) 4:3 gates.
 void enumDevModes(bool aspect43, bool minRes, vc71::vector_layout* out)
 {
+#ifdef _WIN32
     vc71::vectorRef<DEVMODEA> v(out);
     for (DWORD i = 0; ; ++i)
     {
@@ -3360,6 +3388,9 @@ void enumDevModes(bool aspect43, bool minRes, vc71::vector_layout* out)
         }
         v.push_back(dm);
     }
+#else
+    (void)aspect43; (void)minRes; (void)out;
+#endif
 }
 
 // sub_10006C60 - fill each mode's depth-stencil format list by probing D3DFMT_D32 (71) and
@@ -3413,6 +3444,7 @@ void buildModeListImpl(RendDX9Base* b)
         rec.bpp     = static_cast<unsigned char>(bitsPerPixel(m->Format));
 
         bool keep = !haveDevModes;   // no Win32 list -> keep every enumerated mode (the shipped v29 gate)
+#ifdef _WIN32
         if (haveDevModes)
         {
             for (const DEVMODEA* dm = reinterpret_cast<const DEVMODEA*>(devModes.first);
@@ -3427,12 +3459,15 @@ void buildModeListImpl(RendDX9Base* b)
                 }
             }
         }
+#endif
         if (keep)
             modes.push_back(rec);
     }
 
     vectorClear<D3DDISPLAYMODE>(&adapterModes);
+#ifdef _WIN32
     vectorClear<DEVMODEA>(&devModes);
+#endif
 
     fillDepthFormats(b);
 }
@@ -3864,7 +3899,9 @@ struct HostLevelMap
     unsigned char          pad[2];
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(HostLevelMap) == 164, "the PE frame reserves 164 bytes at ebp-0x114");
+#endif
 
 struct HostModRecord
 {
@@ -3912,7 +3949,9 @@ struct HostModRecord
     renddx9abi::HostString spStartupMap;     // +312
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(HostModRecord) == 340, "the PE frame reserves 340 bytes at ebp-0x268");
+#endif
 
 #endif // BF2_PLUGIN_ABI_NATIVE
 

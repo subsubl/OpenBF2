@@ -49,8 +49,10 @@ public:
 #if defined(_M_IX86)
 static_assert(sizeof(DeviceLostResetListener) == 4,
               "device-lost listener is one three-slot vptr");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RenderPathListener) == 4,
               "render-path listener is one six-slot vptr");
+#endif
 #endif
 
 // HemiMapManager.cpp's editor/offline bake is deliberately routed through typed owner-TU seams.
@@ -129,8 +131,10 @@ private:
     Mode40& operator=(const Mode40&);   // unused: vectorRef only copy-constructs
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Mode40) == 40, "Mode40 is the shipped 40-byte display-mode record");
 static_assert(sizeof(MultiSample8) == 8, "multisample descriptor is 8 bytes");
+#endif
 
 struct RendDX9Base
 {
@@ -241,12 +245,15 @@ struct RendDX9Base
     /* 0x518 */ unsigned char          opaque518[0x538 - 0x518];
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(D3DPRESENT_PARAMETERS) == 0x38,
               "sub_1000A500 memsets 0x38 bytes over the present parameters");
 static_assert(sizeof(RendDX9Base) == 0x538,
               "the base object runs +0x000..+0x537; the derived vptrs start at +0x538");
+#endif
 
 // Every offset the device path depends on, checked rather than trusted.
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RendDX9Base, d3d9)              == 0x008, "d3d9 at +0x08");
 static_assert(offsetof(RendDX9Base, device)            == 0x00C, "device at +0x0C");
 static_assert(offsetof(RendDX9Base, pp)                == 0x024, "present parameters at +0x24");
@@ -279,6 +286,7 @@ static_assert(offsetof(D3DPRESENT_PARAMETERS, PresentationInterval) == 0x34,
               "the vsync setter writes base+0x58 == pp+0x34");
 static_assert(sizeof(D3DADAPTER_IDENTIFIER9) == 1100,
               "sub_1000C920 strides by 1100 - the element IS the raw D3D structure");
+#endif
 
 
 // VideoOptions - 284 bytes, constructed inside the base object at +0x3F8 (1016) and reached through
@@ -333,8 +341,10 @@ struct VideoOptions
     /* 0x11A */ unsigned char opaque11A[0x11C - 0x11A];
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(VideoOptions) == 284,
               "VideoOptions occupies base+1016..base+1299 - the base ctor puts 1300 next");
+#endif
 
 void videoOptionsConstruct(void* base);  // 10010590, before any D3D initialization
 void videoOptionsInitialize(void* base);

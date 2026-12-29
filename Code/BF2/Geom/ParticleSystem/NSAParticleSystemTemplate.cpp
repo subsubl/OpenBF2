@@ -28,7 +28,9 @@ namespace {
 // std::string is 24 bytes on the supported x86 toolchain; compatibility retains VC7.1 storage.
 // Returning the object itself preserves reference lifetime without a shared conversion buffer.
 using ParticleHostString = ::renddx9abi::HostString;
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleHostString) <= 28, "particle host string exceeds its reserved span");
+#endif
 
 inline unsigned&      U (void* p, unsigned off) { return *reinterpret_cast<unsigned*>(static_cast<char*>(p) + off); }
 inline float&         F (void* p, unsigned off) { return *reinterpret_cast<float*>(static_cast<char*>(p) + off); }

@@ -5,6 +5,8 @@
 
 #include "Frontier.h"
 
+#ifdef _WIN32
+
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -276,3 +278,14 @@ void removeCrashReporter()
 }
 
 } // namespace renddx9abi
+
+#else // !_WIN32
+
+namespace renddx9abi {
+
+void installCrashReporter() {}
+void removeCrashReporter() {}
+
+} // namespace renddx9abi
+
+#endif // _WIN32

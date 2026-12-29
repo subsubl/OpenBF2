@@ -827,8 +827,10 @@ struct ObjectDrawerOccluderRecord
     vc71::vector_layout* edges;
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ObjectDrawerOccluderFace) == 20, "world-space occluder face stride");
 static_assert(sizeof(ObjectDrawerOccluderRecord) == 36, "world-space occluder record stride");
+#endif
 
 // Owns the local plane list while a separate copy is appended to the drawer's outer list.
 struct ObjectDrawerPlaneList

@@ -83,6 +83,7 @@ protected:
 
 #if defined(_M_IX86)
 static_assert(sizeof(LightSample) == 0x30, "the generator strides samples by 48 bytes - see 0x10199F45");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(LightSample, triangle) == 0x18, "triangle index at +0x18");
 static_assert(offsetof(LightSample, result) == 0x1C, "results from +0x1C");
 static_assert(offsetof(LightSample, done) == 0x2C, "done flag at +0x2C");
@@ -90,6 +91,7 @@ static_assert(offsetof(LightSample, directlyLit) == 0x2D, "directly-lit flag at 
 static_assert(sizeof(LightSampleBlock) == 0x44, "the block descriptor is 0x44 bytes - see 0x1019A1D7");
 static_assert(offsetof(LightSampleBlock, bounds) == 0x04, "block bounds at +0x04");
 static_assert(offsetof(LightSampleBlock, triangles) == 0x40, "block triangles at +0x40");
+#endif
 #endif
 
 } // namespace geom

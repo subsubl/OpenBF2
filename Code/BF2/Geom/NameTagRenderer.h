@@ -255,12 +255,12 @@ private:
 // STL member, so the retail size is the rebuilt size in the native AND the compat build.
 struct NameTagRendererLayoutCheck
 {
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(sizeof(NametagVertex) == 0x1C, "the Nametag.fx declaration is 28 bytes");
     static_assert(sizeof(NametagSlotRecord) == 0xE0, "0x101B4230 builds 224-byte records");
     static_assert(sizeof(NametagIcon) == 0x18, "s_icons' node is 0x2C = 12 + 4 + 24 + 4");
     static_assert(sizeof(NametagBar) == 0x3C, "s_bars' node is 0x50 = 12 + 4 + 60 + 4; "
                                               "createBar copies 15 dwords");
-#if defined(_M_IX86)
     static_assert(offsetof(NameTagRenderer, m_renderPath) == 0x0004, "+0x04");
     static_assert(offsetof(NameTagRenderer, m_freeSlots) == 0x0008, "+0x08");
     static_assert(offsetof(NameTagRenderer, m_slotMap) == 0x0014, "+0x14");

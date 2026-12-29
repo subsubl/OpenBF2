@@ -215,7 +215,9 @@ public:
     world::IEffectController* getEffectController() const override { return at<world::IEffectController*>(0xC); }
     bool getWaterSide() const override { return false; }
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleInstanceType4)==0x228,"NSA particle instance PE1017D430 layout");
+#endif
 
 IParticleSystemInstance* psmCreateType4Instance(IParticleSystemTemplate* descriptor)
 {

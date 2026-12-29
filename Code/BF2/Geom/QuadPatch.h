@@ -327,6 +327,7 @@ public:
 
 #if defined(_M_IX86)
 static_assert(sizeof(TerrainAabb) == 0x3C, "the box is 0x3C bytes - see 0x101C5EB0");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(TerrainAabb, dirty) == 0x20, "box dirty byte at +0x20");
 static_assert(offsetof(TerrainAabb, centre) == 0x30, "box centre at +0x30");
 static_assert(sizeof(QuadPatchDetailLayer) == 0x3C, "detail layer is 0x3C bytes - see 0x1018A3A0");
@@ -368,6 +369,7 @@ static_assert(offsetof(TerrainCuller, visible) == 0x34, "visible list at +0x34")
 static_assert(offsetof(TerrainCuller, gathered) == 0x44, "gathered list at +0x44");
 static_assert(offsetof(TerrainCuller, frustum) == 0x54, "frustum at +0x54");
 static_assert(offsetof(TerrainCuller, nodeCount) == 0x74, "node count at +0x74");
+#endif
 #endif
 
 } // namespace geom

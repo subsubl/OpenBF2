@@ -17,7 +17,9 @@ struct BundledMeshMapNode
     unsigned int key, value;
     unsigned char color, isNil, pad[2];
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BundledMeshMapNode)==24, "Bundled map node");
+#endif
 void bundledMeshMapConstruct(vc71::map_layout& map);
 BundledMeshMapNode* bundledMeshMapFind(const vc71::map_layout& map, unsigned int key);
 unsigned int& bundledMeshMapAt(vc71::map_layout& map, unsigned int key);
@@ -53,10 +55,12 @@ public:
     vc71::vector_layout m_elements;                         // +184 RaVertexElementDesc*
     vc71::map_layout m_declarations;                        // +194 shader build serial -> declaration
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(BundledMeshMaterial)==0x1A0, "material allocation");
 static_assert(offsetof(BundledMeshMaterial,m_parameters)==0x10, "material parameters");
 static_assert(offsetof(BundledMeshMaterial,m_kind)==0x160, "material kind");
 static_assert(offsetof(BundledMeshMaterial,m_declarations)==0x194, "declaration map");
+#endif
 } } }
 #endif
 #endif

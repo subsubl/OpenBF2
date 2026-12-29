@@ -316,6 +316,7 @@ void* staticMeshRootParent(void* object);
 
 // Assert interior offsets as well as total size: callers access this compatibility layout directly.
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(StaticMesh, m_vptr) == 0x000, "m_vptr");
 static_assert(offsetof(StaticMesh, m_name) == 0x004, "m_name");
 static_assert(offsetof(StaticMesh, m_dword20) == 0x020, "m_dword20");
@@ -366,10 +367,13 @@ static_assert(offsetof(StaticMesh, m_byte359) == 0x359, "m_byte359");
 static_assert(offsetof(StaticMesh, m_byte35A) == 0x35A, "m_byte35A");
 static_assert(offsetof(StaticMesh, m_geomRadii) == 0x35C, "m_geomRadii");
 static_assert(offsetof(StaticMesh, m_geomLodDistanceCounts) == 0x36C, "m_geomLodDistanceCounts");
+#endif
 
 // 0x378 + 4 = 0x37C, and StaticMeshTemplate::createInstance allocates exactly that.
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(StaticMesh) == 0x37C,
               "StaticMeshTemplate::createInstance (0x10116E00) allocates 0x37C");
+#endif
 #endif
 
 // 0x100FDC20, called on storage the template already allocated.

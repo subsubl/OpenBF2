@@ -91,6 +91,7 @@ struct TouchItemRendererFields
                                   //        skips items where it is 0) and the name is not blitted
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(TouchItemRendererFields, slot) == 0x08, "item +0x08");
 static_assert(offsetof(TouchItemRendererFields, rendererType) == 0x0C, "item +0x0C");
 static_assert(offsetof(TouchItemRendererFields, name) == 0x10, "item +0x10");
@@ -99,6 +100,7 @@ static_assert(offsetof(TouchItemRendererFields, colorIndex1) == 0x64, "item +0x6
 static_assert(offsetof(TouchItemRendererFields, colorIndex2) == 0x70, "item +0x70");
 static_assert(offsetof(TouchItemRendererFields, flags) == 0xB8, "item +0xB8");
 static_assert(offsetof(TouchItemRendererFields, arrowMode) == 0xBC, "item +0xBC");
+#endif
 
 inline TouchItemRendererFields& touchItemFields(NametagItem* item)
 {

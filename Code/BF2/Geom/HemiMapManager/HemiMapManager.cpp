@@ -159,6 +159,7 @@ private:
 #if defined(_M_IX86)
 struct HemiMapManagerLayoutAssertions
 {
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(sizeof(HemiMapManager) == 0x5C,
                   "RefFactory_geom_HemiMapManager allocates exactly 0x5C bytes");
     static_assert(offsetof(HemiMapManager, m_refCount) == 0x04, "Hemi manager ref offset drift");
@@ -167,6 +168,7 @@ struct HemiMapManagerLayoutAssertions
     static_assert(offsetof(HemiMapManager, m_hemiLerpBias) == 0x1C, "Hemi bias offset drift");
     static_assert(offsetof(HemiMapManager, m_savedState) == 0x20, "Hemi state offset drift");
     static_assert(offsetof(HemiMapManager, m_info) == 0x4C, "Hemi info offset drift");
+#endif
 };
 #endif
 

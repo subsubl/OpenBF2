@@ -431,8 +431,10 @@ private:
     LightmapFileInfoList(const LightmapFileInfoList&);
     LightmapFileInfoList& operator=(const LightmapFileInfoList&);
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(LightmapFileInfo) == 64, "retail FileInfo record");
 static_assert(sizeof(LightmapFileInfoList) == 12, "retail list header");
+#endif
 #endif
 
 // The part after the last '\\' or '/', or the whole path when neither occurs.

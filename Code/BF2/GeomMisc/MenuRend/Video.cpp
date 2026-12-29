@@ -16,6 +16,9 @@
 #include "../../RendDX9/RendDX9Base.h"
 
 #include <windows.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include <stddef.h>
 #include <string.h>
 #include <stdio.h>
@@ -71,8 +74,10 @@ public:
     VideoTarget() : m_vptr(videoTargetVtable()), m_listenerVptr(videoTargetListenerVtable()),
                     m_refCount(1), m_dynamic(0), m_texture(0), m_surface(0)
     {
+#if defined(_M_IX86) || defined(__i386__)
         static_assert(offsetof(VideoTarget, m_listenerVptr) == 4,
                       "both VideoTarget listener bodies are handed this + 4");
+#endif
         ::memset(&m_desc, 0, sizeof(m_desc));
         // No test of the base global, as shipped.
         ::dice::hfe::dx9rend::registerDeviceLostResetListener(&m_listenerVptr, 1);
@@ -278,8 +283,10 @@ public:
     Video() : m_vptr(videoVtable()), m_listenerVptr(videoListenerVtable()), m_refCount(1),
               m_hbink(0), m_width(0), m_height(0), m_target(0), m_paused(false)
     {
+#if defined(_M_IX86) || defined(__i386__)
         static_assert(offsetof(Video, m_listenerVptr) == 4,
                       "both Video listener bodies are handed this + 4");
+#endif
         ::dice::hfe::dx9rend::registerDeviceLostResetListener(&m_listenerVptr, 5);
     }
 
@@ -380,7 +387,12 @@ bool Video::open(const char* path)
 
     char exePath[MAX_PATH];
     exePath[0] = 0;
+#ifdef _WIN32
     ::GetModuleFileNameA(0, exePath, MAX_PATH);
+#else
+    const ssize_t exeLen = ::readlink("/proc/self/exe", exePath, MAX_PATH - 1);
+    if (exeLen > 0) exePath[exeLen] = 0;
+#endif
     char exeDir[MAX_PATH + 1];
     exeDir[0] = 0;
     {
@@ -401,7 +413,11 @@ bool Video::open(const char* path)
     {
         char cwd[MAX_PATH + 1];
         cwd[0] = 0;
+#ifdef _WIN32
         const DWORD n = ::GetCurrentDirectoryA(MAX_PATH, cwd);
+#else
+        const size_t n = ::getcwd(cwd, MAX_PATH) ? ::strlen(cwd) : 0;
+#endif
         if (n && n < MAX_PATH)
         {
             if (cwd[n - 1] != '\\' && cwd[n - 1] != '/')

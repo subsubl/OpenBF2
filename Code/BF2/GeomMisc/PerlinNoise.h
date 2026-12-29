@@ -75,12 +75,14 @@ private:
 
 #if defined(_M_IX86)
 static_assert(offsetof(PerlinNoise, m_refCount) == 0x08, "refCount at +0x08");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(PerlinNoise, m_state) == 0x0C, "lcgrand state at +0x0C");
 static_assert(offsetof(PerlinNoise, m_seed) == 0x10, "seed at +0x10");
 static_assert(offsetof(PerlinNoise, m_octaves) == 0x20, "octaves at +0x20");
 static_assert(offsetof(PerlinNoise, m_persistence) == 0x24, "persistence at +0x24");
 static_assert(offsetof(PerlinNoise, m_range) == 0x28, "output range at +0x28");
 static_assert(sizeof(PerlinNoise) == 0x30, "the factory 0x1007CEF0 allocates 0x30");
+#endif
 #endif
 
 // RefFactory 0x1007CEF0 - published by ModuleGeomMisc::getClassList.

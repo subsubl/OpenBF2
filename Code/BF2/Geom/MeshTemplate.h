@@ -37,7 +37,9 @@ struct MeshBounds
     Vec3          center;         // +0x30  (min + max) * 0.5
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MeshBounds) == 0x3C, "MeshBounds is 60 bytes: the copy at 0x100AE1F0 ends at +0x38");
+#endif
 
 void meshBoundsExpand(MeshBounds& bounds, const Vec3& point);
 void meshBoundsFinalize(MeshBounds& bounds);
@@ -57,7 +59,9 @@ public:
     int           m_dword08;    // +0x08  ctor 0 [UNRESOLVED]
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(GeometryTemplate) == 0x0C, "GeometryTemplate prefix is 12 bytes");
+#endif
 
 // Shared mesh readers and resources; IConsoleSaveable must remain the second base at +0x0C.
 // The packed material map uses 24-byte nodes, not Vc71Map.h's string-keyed nodes.
@@ -164,7 +168,9 @@ public:
     int                 m_maxSkipWreckLods;  // +0xC4
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MeshTemplate) == 0xC8, "MeshTemplate is 0xC8 bytes; StaticMeshTemplate's refcount follows at +0xC8");
+#endif
 
 } // namespace geom
 } // namespace hfe

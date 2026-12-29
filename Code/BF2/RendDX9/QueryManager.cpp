@@ -60,7 +60,9 @@ private:
     unsigned char    m_pad1A[2];    // +0x1A  the allocation is 0x1C
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Query) == 0x1C, "sub_10004420 allocates 0x1C - see 0x10004428");
+#endif
 
 // The three slots. Free functions with an explicit ECX/EDX pair, because MSVC will not let a free
 // function be __thiscall and the table has to hold real entries rather than a null.
@@ -153,8 +155,10 @@ private:
     unsigned char    m_pad1E[2];          // +0x1E
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(QueryManager) == 0x20,
               "RendDX9Init.cpp:249 allocates 32 - see the bf_malloc at 0x1000B41E");
+#endif
 
 namespace {
 

@@ -80,7 +80,9 @@ struct QuadDrawRequest
     QuadCorner    corner[4];    // +0x40 / +0x60 / +0x80 / +0xA0
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(QuadDrawRequest) == 0xC0, "the corners end at +0xC0; submit reads none beyond");
+#endif
 
 // One batch vertex - 44 bytes, 11 dwords, read from the immediate-mode append:
 struct QuadVertex
@@ -91,7 +93,9 @@ struct QuadVertex
     float u2, v2;           // +0x24  the second layer's uv
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(QuadVertex) == 44, "the batch strides by 44 - see the ctor's zeroing loop");
+#endif
 
 // Batches menu quads by texture and blend/depth state into a dynamic vertex buffer.
 // Preserve primary, device-listener and event-listener order and the fixed vertex capacity.
@@ -155,8 +159,10 @@ private:
     void*          m_vertexBuffer;
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(QuadDrawer) == 0x108098,
               "RefFactory_geom_Meme_QuadDrawer allocates 0x108098 - see 0x1007C950");
+#endif
 
 namespace {
 

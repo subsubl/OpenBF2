@@ -39,8 +39,10 @@ struct HemiMap
 
 #if defined(_M_IX86)
 static_assert(sizeof(HemiMap) == 0x34, "HemiMap allocation is 0x34 bytes");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(HemiMap, texture) == 0x14, "HemiMap texture offset drift");
 static_assert(offsetof(HemiMap, name) == 0x18, "HemiMap name offset drift");
+#endif
 #endif
 #else
 struct HemiMap;

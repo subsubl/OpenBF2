@@ -99,7 +99,7 @@ public:
     MeshParticleMeshTemplate* m_template;        // +0x084
 };
 
-#if defined(_M_IX86)
+#if defined(_M_IX86) || defined(__i386__)
 #define BF2_MPM_OFFSET(member, offset) \
     static_assert(offsetof(MeshParticleMesh, member) == offset, #member)
 BF2_MPM_OFFSET(m_name, 0x04);           BF2_MPM_OFFSET(m_float28, 0x28);

@@ -67,7 +67,9 @@ struct PortedFontVertex
     float        u, v;         // +0x14
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(PortedFontVertex) == 28, "createVertexBuffer(6144, 28, ...) - the stride");
+#endif
 
 class FontPorted : public IBase
 {
@@ -125,8 +127,10 @@ private:
     void*         m_textureSys; // System-memory texture cache; loaded on first use and released before the other textures.
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(FontPorted) == 0xC58,
               "geom_DebugTextWriter_ctor allocates 0xC58 for it - see 0x1009B7C0");
+#endif
 
 
 // The first font creates shared draw resources; later instances add references.

@@ -574,13 +574,16 @@ private:
 // the 0x5D8 size holds in both plugin flavours - native and retail-compatible alike.
 #if defined(_M_IX86)
 static_assert(sizeof(NametagItem) == 0xC0, "0x10131360 lays out 0xC0 bytes");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(PlayerNametagItem) == 0xD0, "0x10130820 allocates 0xD0");
 static_assert(sizeof(ObjectNametagItem) == 0xD0, "0x10130880 allocates 0xD0");
 static_assert(sizeof(OrderNametagItem) == 0x108, "0x10130910 / 0x10130970 allocate 0x108");
 static_assert(sizeof(NametagRayPredicator) == 0x10, "0x1012CC27 builds 16 bytes");
 static_assert(sizeof(Frustum) == 0x1E8, "the embedded frustum runs +0x3E8..+0x5CF");
 static_assert(sizeof(NametagManager) == 0x5D8, "RefFactory_geom_NametagManager allocates 0x5D8");
+#endif
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(NametagItem, m_slot) == 0x08, "item slot at +0x08");
 static_assert(offsetof(NametagItem, m_type) == 0x0C, "item type at +0x0C");
 static_assert(offsetof(NametagItem, m_name) == 0x10, "item name at +0x10");
@@ -594,7 +597,9 @@ static_assert(offsetof(NametagItem, m_icon) == 0x68, "item icon at +0x68");
 static_assert(offsetof(NametagItem, m_callIcon) == 0x6C, "item call icon at +0x6C");
 static_assert(offsetof(NametagItem, m_flashColorIndex) == 0x70, "item flash colour at +0x70");
 static_assert(offsetof(NametagItem, m_timer) == 0x74, "item timer at +0x74");
+#endif
 // the update closure's fields, renamed above - each offset is a store it makes.
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(NametagItem, m_elevationIcon) == 0x78, "0x1012CDF8 / 0x1012CE13 store +0x78");
 static_assert(offsetof(NametagItem, m_iconRotation) == 0x7C, "0x1012E6B2 / 0x1012E6B9 store +0x7C");
 static_assert(offsetof(NametagItem, m_team) == 0x80, "item team at +0x80");
@@ -617,7 +622,9 @@ static_assert(offsetof(OrderNametagItem, m_order) == 0xC0, "order at +0xC0");
 static_assert(offsetof(OrderNametagItem, m_orderType) == 0xF0, "order type at +0xF0");
 static_assert(offsetof(OrderNametagItem, m_targetPosition) == 0xF4, "order position at +0xF4");
 static_assert(offsetof(OrderNametagItem, m_target) == 0x100, "order target at +0x100");
+#endif
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(NametagManager, m_refCount) == 0x00C, "refcount at +0x0C");
 static_assert(offsetof(NametagManager, m_time) == 0x010, "time at +0x10");
 static_assert(offsetof(NametagManager, m_transformations) == 0x018, "transformation vector at +0x18");
@@ -637,6 +644,7 @@ static_assert(offsetof(NametagManager, m_spectatedPlayer) == 0x3E0, "spectated p
 static_assert(offsetof(NametagManager, m_targetRoot) == 0x3E4, "target root at +0x3E4");
 static_assert(offsetof(NametagManager, m_frustum) == 0x3E8, "frustum at +0x3E8");
 static_assert(offsetof(NametagManager, m_isDemoPlayback) == 0x5D0, "demo byte at +0x5D0");
+#endif
 #endif
 
 // ModuleGeom.cpp's g_NametagManager (the "NametagManager" singleton slot). NametagManager derives

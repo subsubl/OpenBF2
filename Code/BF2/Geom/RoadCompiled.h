@@ -88,6 +88,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(offsetof(RoadCompiled, m_geometry) == 0x004, "IGeometry subobject at +0x04");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RoadCompiled, m_refCount) == 0x034, "refCount at +0x34");
 static_assert(offsetof(RoadCompiled, m_template) == 0x038, "template at +0x38");
 static_assert(offsetof(RoadCompiled, m_vertexCount) == 0x03C, "vertex count at +0x3C");
@@ -111,6 +112,7 @@ static_assert(offsetof(RoadCompiled, m_versionMinor) == 0x18C, "version minor at
 static_assert(offsetof(RoadCompiled, m_versionMajor) == 0x18E, "version major at +0x18E");
 static_assert(offsetof(RoadCompiled, m_order) == 0x190, "order at +0x190");
 static_assert(sizeof(RoadCompiled) == 0x194, "createInstance (0x1013B050) allocates 0x194");
+#endif
 #endif
 
 // IGeometry's address for an instance - the pointer createInstance answers and the component the

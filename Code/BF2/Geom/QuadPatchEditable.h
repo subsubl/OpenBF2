@@ -234,6 +234,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(PatchDetailLayer) == 0x14, "a weight map record is 20 bytes - see 0x1019B1A0");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(PatchDetailLayer, data) == 0x08, "record data at +0x08");
 static_assert(offsetof(PatchDetailLayer, byteSize) == 0x0C, "record size at +0x0C");
 static_assert(sizeof(PatchDetailLayers) == 0x7C, "six records behind a vptr");
@@ -257,6 +258,7 @@ static_assert(offsetof(QuadPatchEditable, m_layerTriangleCount) == 0x310, "+0x31
 static_assert(offsetof(QuadPatchEditable, m_detailMapsFromFile) == 0x328, "+0x328");
 static_assert(offsetof(QuadPatchEditable, m_importPending) == 0x329, "+0x329");
 static_assert(offsetof(QuadPatchEditable, m_colormapEdited) == 0x32A, "+0x32A");
+#endif
 #endif
 
 } // namespace geom

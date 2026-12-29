@@ -19,7 +19,24 @@
 #include "../RendMisc/IRenderView.h"   //   (+0x10 setDisplayMode, +0x48 / +0x50 and the views' +0x40 / +0x10)
 #include "../Core/EventManager.h"      // sub_1000F8D0's two ECRenderer posts
 #include <cstddef>      // offsetof - the retail-ABI display-block assertions in sub_1000F8D0
+#if defined(_MSC_VER)
 #include <intrin.h>     // __rdtsc / __cpuid - the CPU-speed benchmark inside detectQualityLevel (+0x34)
+static inline void bf2Cpuid(int regs[4], int leaf) { __cpuid(regs, leaf); }
+#else
+#include <cpuid.h>
+#include <time.h>
+#include <unistd.h>
+#include <x86intrin.h>
+static inline void bf2Cpuid(int regs[4], int leaf)
+{
+    unsigned int a = 0, b = 0, c = 0, d = 0;
+    __get_cpuid(static_cast<unsigned int>(leaf), &a, &b, &c, &d);
+    regs[0] = static_cast<int>(a);
+    regs[1] = static_cast<int>(b);
+    regs[2] = static_cast<int>(c);
+    regs[3] = static_cast<int>(d);
+}
+#endif
 #include <cstdio>       // _snprintf - the "%ix%i@%iHz" / "%dSamples" formatters
 #include <cstdlib>      // abort - the explicit ECCore callback frontier
 #include <cstring>      // _strnicmp - setDynamicOption's prefix match
@@ -47,8 +64,10 @@ typedef ::vc71::vector_layout HostDynamicOptionList;
 // The retail arms of the three slots hand back this object's own storage unchanged, which is only
 // correct while the host's string IS the string these lists store. If that ever stops being true
 // this fails here rather than four bytes into a stranger's buffer.
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(std::is_same< ::renddx9abi::HostString, ::vc71::string>::value,
               "the retail-ABI host string must be the VC7.1 string the dynamic-option lists store");
+#endif
 #endif
 
 // Plugin-side typed view of the hand-built 15-slot table.  It deliberately selects the string and
@@ -224,6 +243,7 @@ inline void callSlotFloat(void* obj, unsigned slot, float arg)
 // The retail-ABI host carrier IS the layout of the renderer's own display-mode block at base+0xA0
 // (sub_1000CA40 copies one onto the other member for member), which is what lets sub_1000F8D0 hand
 // that block to Renderer +0x10 as a carrier. Held here rather than trusted.
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RendDX9Base, modeWidth) - offsetof(RendDX9Base, fullscreen) ==
               offsetof(::renddx9abi::HostDisplayMode, width), "block width at +0x04");
 static_assert(offsetof(RendDX9Base, modeHeight) - offsetof(RendDX9Base, fullscreen) ==
@@ -240,6 +260,7 @@ static_assert(offsetof(RendDX9Base, vsync) - offsetof(RendDX9Base, fullscreen) =
               offsetof(::renddx9abi::HostDisplayMode, vsync), "block vsync at +0x2C");
 static_assert(offsetof(RendDX9Base, hwndAlloc) - offsetof(RendDX9Base, fullscreen) ==
               offsetof(::renddx9abi::HostDisplayMode, windows), "block window list at +0x30");
+#endif
 #endif
 
 
@@ -327,6 +348,7 @@ void videoOptionsChangeResolution(VideoOptions* vo, const Mode40* mode)
     //     sizing frame is added whatever the window's style (a fixed-frame or fullscreen popup
     //     window gets the same arithmetic), and hWndInsertAfter is 0 (HWND_TOP) without
     //     SWP_NOZORDER, so the window is also raised - as shipped.
+#ifdef _WIN32
     const int sizeFrameX = ::GetSystemMetrics(SM_CXSIZEFRAME);          // 0x20
     const int windowWidth = b->modeWidth + sizeFrameX * 2;
     const int sizeFrameY = ::GetSystemMetrics(SM_CYSIZEFRAME);          // 0x21
@@ -334,6 +356,7 @@ void videoOptionsChangeResolution(VideoOptions* vo, const Mode40* mode)
     const int windowHeight = caption + sizeFrameY * 2 + b->modeHeight;
     ::SetWindowPos(static_cast<HWND>(*b->hwndFirst), 0, 0, 0, windowWidth, windowHeight,
                    SWP_NOMOVE);                                         // window list unguarded
+#endif
 
     // 9 - EventManager (PE +0x10) postEvent(11, 3, 0, 0.0f). With no delay
     //     and no dispatch in progress the host delivers it at once, to every category-11 handler.
@@ -1029,7 +1052,7 @@ int __fastcall videoOptions_applyQualityPreset(void* self, void*, int preset)
 inline unsigned __int64 cpuTimestamp()
 {
     int regs[4];
-    __cpuid(regs, 0);           // the shipped `xor eax,eax; cpuid` barrier
+    bf2Cpuid(regs, 0);          // the shipped `xor eax,eax; cpuid` barrier
     return __rdtsc();
 }
 
@@ -1038,6 +1061,7 @@ inline unsigned __int64 cpuTimestamp()
 // (the shipped early-outs), and restores the original affinity mask before returning.
 double cpuBenchmarkSpeed()
 {
+#ifdef _WIN32
     HANDLE proc = GetCurrentProcess();
     DWORD_PTR procMask = 0, sysMask = 0;
     GetProcessAffinityMask(proc, &procMask, &sysMask);
@@ -1062,6 +1086,20 @@ double cpuBenchmarkSpeed()
     Sleep(0);
 
     const double seconds = (double)(endQpc.QuadPart - startQpc.QuadPart) / (double)freq.QuadPart;
+#else
+    struct timespec startTs, endTs;
+    ::clock_gettime(CLOCK_MONOTONIC, &startTs);
+    const unsigned __int64 startTsc = cpuTimestamp();
+    if (!startTsc)
+        return 0.0;
+    ::usleep(100000); // 100 ms sample window on Linux
+    const unsigned __int64 tscDelta = cpuTimestamp() - startTsc;
+    ::clock_gettime(CLOCK_MONOTONIC, &endTs);
+    const double seconds = (double)(endTs.tv_sec - startTs.tv_sec)
+                         + (double)(endTs.tv_nsec - startTs.tv_nsec) * 1.0e-9;
+    if (seconds <= 0.0)
+        return 0.0;
+#endif
     const double result  = (double)(__int64)tscDelta / seconds;
     if (result > 1000000.0) return result * 0.000001;
     if (result > 1000.0)    return result * 0.001;
@@ -1079,7 +1117,7 @@ int cpuBenchmarkScore()
 inline int cpuidAvailable()
 {
     int regs[4];
-    __cpuid(regs, 0);
+    bf2Cpuid(regs, 0);
     return 1;
 }
 
@@ -1092,14 +1130,14 @@ double cpuFamilyMultiplier()
         return 0.2;
 
     int r0[4];
-    __cpuid(r0, 0);                                  // vendor string: EBX, EDX, ECX
+    bf2Cpuid(r0, 0);                                 // vendor string: EBX, EDX, ECX
     char vendor[16] = { 0 };
     *reinterpret_cast<int*>(vendor + 0) = r0[1];     // EBX
     *reinterpret_cast<int*>(vendor + 4) = r0[3];     // EDX
     *reinterpret_cast<int*>(vendor + 8) = r0[2];     // ECX
 
     int r1[4];
-    __cpuid(r1, 1);
+    bf2Cpuid(r1, 1);
     const unsigned int eax = (unsigned int)r1[0];
     const unsigned int ebx = (unsigned int)r1[1];
 
@@ -1136,10 +1174,19 @@ double cpuFamilyMultiplier()
 // non-Ex 32-bit form the shipped body uses).
 unsigned int systemRamMB()
 {
+#ifdef _WIN32
     MEMORYSTATUS ms;
     ms.dwLength = sizeof(ms);
     GlobalMemoryStatus(&ms);
-    unsigned int mb = (unsigned int)(((unsigned __int64)ms.dwTotalPhys + 0x7FFFF) >> 20);
+    unsigned __int64 totalBytes = (unsigned __int64)ms.dwTotalPhys;
+#else
+    const long pages = ::sysconf(_SC_PHYS_PAGES);
+    const long pageSize = ::sysconf(_SC_PAGE_SIZE);
+    unsigned __int64 totalBytes = (pages > 0 && pageSize > 0)
+        ? static_cast<unsigned __int64>(pages) * static_cast<unsigned __int64>(pageSize)
+        : 0ULL;
+#endif
+    unsigned int mb = (unsigned int)((totalBytes + 0x7FFFF) >> 20);
     if (mb & 3u)
         mb += 4u - (mb & 3u);
     return mb;

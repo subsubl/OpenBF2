@@ -212,7 +212,9 @@ struct OverGrowthType
     float        normalScale;            // +0x54  OvergrowthType.normalScale
     int          geometryIndex;          // +0x58  -1 until preLoad resolves `geometry` (1015F450)
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(OverGrowthType) == 0x5C, "OverGrowthType is 0x5C in the PE (100D0600 divides by 92)");
+#endif
 
 
 // OverGrowthMaterial - one Overgrowth.addMaterial record, 0x30 bytes, in the owner's +0x3C vector
@@ -232,7 +234,9 @@ struct OverGrowthMaterial
                                              //        Overgrowth.raw value, 0..15 (the coverage slot)
     OverGrowthVector<OverGrowthType> types;  // +0x20  first +0x24, last +0x28, end +0x2C
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(OverGrowthMaterial) == 0x30, "OverGrowthMaterial is 0x30 in the PE");
+#endif
 
 // The native host and compatibility image retain this image-owned layout. In particular,
 // VideoOptions writes +0xF4 and post-load/draw test the VC7.1 string length at +0x9C.
@@ -341,7 +345,9 @@ private:
     // The string at +0x88 is explicitly constructed/destroyed in its original order.
     alignas(4) unsigned char m_storage[0x150];
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(OverGrowth) == 0x154, "OverGrowth PE image-owned layout");
+#endif
 
 OverGrowth* createOverGrowth();
 } } }

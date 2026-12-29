@@ -399,7 +399,9 @@ struct ShadowTree
 
 #if defined(_M_IX86)
 static_assert(sizeof(ShadowTreeNode) == 0x18, "LightManager shadow-tree node layout drift");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ShadowTree) == 0x0C, "LightManager shadow-tree header layout drift");
+#endif
 #endif
 
 ShadowTreeNode* createShadowTreeNode()
@@ -840,7 +842,14 @@ bool createShadowResourcesBody(void* self)
     RECT& rectangle = lmField<RECT>(self, 0x78C);
     rectangle.left = rectangle.top = 0;
     rectangle.right = rectangle.bottom = requested;
+#ifdef _WIN32
     ::InflateRect(&rectangle, -3, -3);
+#else
+    rectangle.left += 3;
+    rectangle.top += 3;
+    rectangle.right -= 3;
+    rectangle.bottom -= 3;
+#endif
     return true;
 }
 
@@ -1553,10 +1562,12 @@ void finalizeShadowBounds(LocalBoundingBox& bounds)
 
 #if defined(_M_IX86)
 static_assert(sizeof(LocalBoundingBox) == sizeof(MeshBounds), "LocalBoundingBox is MeshBounds");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(LocalBoundingBox, m_max) == offsetof(MeshBounds, max), "max");
 static_assert(offsetof(LocalBoundingBox, m_derivedDataDirty) == offsetof(MeshBounds, dirty),
               "dirty");
 static_assert(offsetof(LocalBoundingBox, m_centre) == offsetof(MeshBounds, center), "centre");
+#endif
 #endif
 
 // RendDX9 this image's Frustum view matrix (the ELF body is empty [PLATFORM]):
@@ -1812,6 +1823,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(XpLight) == 0x38, "retail XpLight layout drift");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(XpCuller) == 0x08, "retail Point culler layout drift");
 static_assert(sizeof(XpSpotCuller) == 0x0C, "retail Spot culler layout drift");
 static_assert(sizeof(XpRenderRecordLayout) == 0x498, "retail Xp render-record layout drift");
@@ -1844,6 +1856,7 @@ static_assert(offsetof(TerrainPatchQueryLayout, centre) == 0x5C,
 static_assert(offsetof(TerrainPatchQueryLayout, radius) == 0x60, "terrain radius offset drift");
 static_assert(offsetof(TerrainPatchQueryLayout, radiusSquared) == 0x64,
               "terrain radius-squared offset drift");
+#endif
 #endif
 
 struct ShadowProjectionLayout
@@ -2097,10 +2110,12 @@ struct XpTemporaryRecord
 #if defined(_M_IX86)
 static_assert(sizeof(ShadowProjectionLayout) == 0x2A4,
               "retail ShadowProjection layout drift");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(ShadowProjectionLayout, cachedFrustum) == 0xBC,
               "ShadowProjection Frustum offset drift");
 static_assert(sizeof(XpTemporaryRecord) == 0x73C,
               "retail temporary shadow-record layout drift");
+#endif
 #endif
 
 struct XpCoordinator
@@ -4159,7 +4174,14 @@ void setShadowInsetScissor(void* manager)
 {
     const int size = lmField<int>(manager, 0x204);
     RECT rectangle = { 0, 0, size, size };
+#ifdef _WIN32
     ::InflateRect(&rectangle, -3, -3);
+#else
+    rectangle.left += 3;
+    rectangle.top += 3;
+    rectangle.right -= 3;
+    rectangle.bottom -= 3;
+#endif
     lmField<IDirect3DDevice9*>(manager, 0x908)->SetScissorRect(&rectangle);
 }
 

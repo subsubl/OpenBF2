@@ -64,8 +64,10 @@ private:
 #if defined(_M_IX86)
 static_assert(sizeof(ParameterOwner) == 0x04,
               "ParameterOwner is the one-vptr twelve-slot contract");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ShaderParameter) == 0x0C,
               "PE 0x100219E0 constructs a twelve-byte ShaderParameter");
+#endif
 #endif
 
 } // namespace dx9rend

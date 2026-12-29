@@ -2,6 +2,7 @@
 // Static initialization constructs the four modules using the shared native CRT.
 // Keep loader-lock-sensitive initialization out of DllMain.
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
@@ -24,3 +25,4 @@ BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID)
     }
     return TRUE;
 }
+#endif

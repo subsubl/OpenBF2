@@ -203,6 +203,7 @@ struct DecalManagerLayoutCheck
 {
 #if defined(_M_IX86)
     static_assert(sizeof(DecalManager) == 0x2CC, "RefFactory_geom_DecalManager allocates 0x2CC");
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(offsetof(DecalManager, m_renderPath) == 0x08, "listener +0x10 reads subobject+4");
     static_assert(offsetof(DecalManager, m_refCount) == 0x0C, "ICF_incrementDwordAt0xC");
     static_assert(offsetof(DecalManager, m_timeToLive) == 0x10, "+0x10");
@@ -229,6 +230,7 @@ struct DecalManagerLayoutCheck
     static_assert(offsetof(DecalManager, m_decalNormalOffset) == 0x2C0, "+0x2C0");
     static_assert(offsetof(DecalManager, m_decalGeomClipAngle) == 0x2C4, "+0x2C4");
     static_assert(offsetof(DecalManager, m_atlas) == 0x2C8, "+0x2C8");
+#endif
 #endif
 };
 

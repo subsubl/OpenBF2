@@ -136,6 +136,7 @@ struct TouchItemDrawFields
                                        //        here: update 0x101305A8 reads its +0x14 template.)
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(TouchItemDrawFields, slot) == 0x08, "item +0x08");
 static_assert(offsetof(TouchItemDrawFields, rendererType) == 0x0C, "item +0x0C");
 static_assert(offsetof(TouchItemDrawFields, name) == 0x10, "item +0x10");
@@ -154,6 +155,7 @@ static_assert(offsetof(TouchItemDrawFields, arrowMode) == 0xBC, "item +0xBC");
 static_assert(offsetof(TouchItemDrawFields, rebuffer) == 0xBD, "item +0xBD");
 static_assert(offsetof(TouchItemDrawFields, inView) == 0xBE, "item +0xBE");
 static_assert(offsetof(TouchItemDrawFields, player) == 0xC0, "item +0xC0");
+#endif
 
 inline TouchItemDrawFields& ntItem(NametagItem* item)
 {

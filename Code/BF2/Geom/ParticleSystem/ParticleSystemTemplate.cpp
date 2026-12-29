@@ -33,7 +33,9 @@ namespace {
 // VC7.1 string. Each object owns its host strings in the original 28-byte reserved spans.
 // Current x86 native strings occupy 24 bytes, so every subsequent descriptor offset is retained.
 using ParticleHostString = ::renddx9abi::HostString;
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleHostString) <= 28, "particle host string exceeds its reserved span");
+#endif
 
 // Byte-offset field accessors over the raw 0x2A4 object; offsets copied verbatim from the shipped
 // bodies. `self` is the object base.

@@ -74,6 +74,7 @@ struct StaticMeshRenderer
 #if defined(_M_IX86)
 static_assert(sizeof(StaticMeshRenderer) == 0xA0,
               "StaticMeshRenderer PE layout drift");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(StaticMeshRenderer, m_shadowEffect) == 0x44,
               "StaticMeshRenderer shadow-effect offset drift");
 static_assert(offsetof(StaticMeshRenderer, m_culledMaterials) == 0x5C, "+0x5C");
@@ -82,6 +83,7 @@ static_assert(offsetof(StaticMeshRenderer, m_lightmapAtlases) == 0x68, "+0x68");
 static_assert(offsetof(StaticMeshRenderer, m_atlasesLoaded) == 0x90, "+0x90");
 static_assert(offsetof(StaticMeshRenderer, m_byte94) == 0x94, "+0x94");
 static_assert(offsetof(StaticMeshRenderer, m_dword98) == 0x98, "+0x98");
+#endif
 #endif
 
 // StaticMeshRenderer_tryLoadLightmapTexture, PE 0x10121F30 (444 B), attested to

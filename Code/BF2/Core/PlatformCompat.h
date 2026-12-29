@@ -120,6 +120,89 @@ extern "C" char* _strupr(char* string);
 #define __debugbreak() __builtin_trap()
 #endif
 
+// Safe CRT formatting shims used by RendDX9/SwiffPlayer on non-MSVC builds.
+#include <stdarg.h>
+#ifndef _TRUNCATE
+#define _TRUNCATE ((size_t)-1)
+#endif
+inline int _snprintf_s(char* buf, size_t sizeOfBuffer, size_t /*count*/, const char* fmt, ...)
+{
+    if (!buf || sizeOfBuffer == 0) return -1;
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(buf, sizeOfBuffer, fmt, ap);
+    va_end(ap);
+    buf[sizeOfBuffer - 1] = '\0';
+    return n;
+}
+inline int sprintf_s(char* buf, size_t sizeOfBuffer, const char* fmt, ...)
+{
+    if (!buf || sizeOfBuffer == 0) return -1;
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(buf, sizeOfBuffer, fmt, ap);
+    va_end(ap);
+    buf[sizeOfBuffer - 1] = '\0';
+    return n;
+}
+#ifdef __cplusplus
+template <size_t N>
+inline int sprintf_s(char (&buf)[N], const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(buf, N, fmt, ap);
+    va_end(ap);
+    if (N > 0) buf[N - 1] = '\0';
+    return n;
+}
+template <size_t N>
+inline int _snprintf_s(char (&buf)[N], size_t /*count*/, const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(buf, N, fmt, ap);
+    va_end(ap);
+    if (N > 0) buf[N - 1] = '\0';
+    return n;
+}
+#endif
+inline int strcpy_s(char* dst, size_t dstSize, const char* src)
+{
+    if (!dst || dstSize == 0) return 22;
+    if (!src) { dst[0] = '\0'; return 22; }
+    size_t len = strlen(src);
+    if (len >= dstSize) len = dstSize - 1;
+    memcpy(dst, src, len);
+    dst[len] = '\0';
+    return 0;
+}
+#ifdef __cplusplus
+template <size_t N>
+inline int strcpy_s(char (&dst)[N], const char* src)
+{
+    return strcpy_s(dst, N, src);
+}
+#endif
+inline int strncpy_s(char* dst, size_t dstSize, const char* src, size_t count)
+{
+    if (!dst || dstSize == 0) return 22;
+    if (!src) { dst[0] = '\0'; return 22; }
+    size_t len = strlen(src);
+    if (count != _TRUNCATE && count < len) len = count;
+    if (len >= dstSize) len = dstSize - 1;
+    memcpy(dst, src, len);
+    dst[len] = '\0';
+    return 0;
+}
+#ifdef __cplusplus
+template <size_t N>
+inline int strncpy_s(char (&dst)[N], const char* src, size_t count)
+{
+    return strncpy_s(dst, N, src, count);
+}
+#endif
+
 #endif // !defined(_MSC_VER)
 
 #endif // CORE_PLATFORMCOMPAT_H

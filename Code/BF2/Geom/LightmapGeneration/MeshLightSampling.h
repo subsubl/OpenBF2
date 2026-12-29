@@ -142,6 +142,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(MeshSampleRecord) == 28, "a sample is 28 bytes - see the /28 at 0x101BD3F0");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MeshSampleTriangle) == 92, "a triangle is 92 bytes - see 0x101BDF50");
 static_assert(offsetof(MeshSampleTriangle, normal) == 0x24, "triangle normals at +0x24");
 static_assert(offsetof(MeshSampleTriangle, unresolved54) == 0x54, "the loader's -1 at +0x54");
@@ -158,6 +159,7 @@ static_assert(offsetof(MeshLightSampler, m_outputName) == 0x60, "output name at 
 static_assert(offsetof(MeshLightSampler, m_usedWidth) == 0x7C, "used width at +0x7C");
 static_assert(offsetof(MeshLightSampler, m_sizeCap) == 0x84, "size cap at +0x84");
 static_assert(sizeof(MeshLightSampler) == 0x88, "createLightSampler allocates 0x88 - see 0x1019868C");
+#endif
 #endif
 
 } // namespace geom

@@ -79,6 +79,7 @@ struct TtfBlock     : StateMirrorBlock<1>  { unsigned int stage; };
 typedef StateMirrorBlock<255> RenderStateBlock;
 typedef StateMirrorBlock<16>  TextureBlock;
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(StateCell)        == 16,   "the mirror cell is 16 bytes");
 static_assert(sizeof(RenderStateBlock) == 4596, "render-state block: this+0x10..+0x1203");
 static_assert(sizeof(TextureBlock)     == 296,  "texture block: this+0x1204..+0x132B");
@@ -90,6 +91,7 @@ static_assert(offsetof(RenderStateBlock, listPending) == 4340, "pending list at 
 static_assert(offsetof(RenderStateBlock, countPending) == 4595, "pending count at block+4595");
 static_assert(offsetof(SamplerBlock, stage) == 296, "sampler stage index at block+296");
 static_assert(offsetof(TtfBlock, stage)     == 24,  "TTF stage index at block+24");
+#endif
 
 
 // The StateManager object - 16032 (0x3EA0) bytes, every field placed by the constructor
@@ -149,6 +151,7 @@ struct StateManager
     void setTransparencyAA(bool enabled);
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(StateManager) == 16032,
               "RendDX9Init.cpp:232 allocates 0x3EA0 for the StateManager");
 static_assert(offsetof(StateManager, renderStates)      == 0x0010, "RS block at +0x10");
@@ -164,6 +167,7 @@ static_assert(offsetof(StateManager, vsConst)           == 0x1EA8, "VS constants
 static_assert(offsetof(StateManager, vsConstMin)        == 0x2FA8, "VS min at +0x2FA8");
 static_assert(offsetof(StateManager, psConst)           == 0x2FB4, "PS constants at +0x2FB4");
 static_assert(offsetof(StateManager, psConstIssueFn)    == 0x3E9C, "the object ends at +0x3EA0");
+#endif
 
 // The two vtable arrays, defined below the slot bodies; smRelease restores them at destruction.
 extern void* const kStateManagerVtable[26];

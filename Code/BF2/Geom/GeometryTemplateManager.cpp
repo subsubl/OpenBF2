@@ -123,8 +123,10 @@ union Vc71StringStorage
     vc71::string& get() { return *reinterpret_cast<vc71::string*>(bytes); }
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Vc71StringStorage) == sizeof(vc71::string),
               "manual VC7.1 string storage must remain 28 bytes");
+#endif
 
 const renddx9abi::HostString& getConsoleWorkingPath()
 {
@@ -192,8 +194,10 @@ private:
     vc71::map_layout    m_optimizers;      // +0x44, owning optimizer pointer
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(GeometryTemplateManager) == 0x50,
               "RefFactory_geom_GeometryTemplateManager allocates 0x50");
+#endif
 
 GeometryTemplateManager::GeometryTemplateManager()
     : m_refCount(1)

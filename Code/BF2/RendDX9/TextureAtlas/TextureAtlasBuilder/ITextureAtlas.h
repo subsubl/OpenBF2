@@ -12,10 +12,14 @@
 struct IDirect3DDevice9;
 
 // The DLL image exports the two interfaces; every other image (RendDX9, test hosts) imports them.
-#if defined(BF2_IMAGE_TEXTUREATLASBUILDER)
-#  define TEXTUREATLAS_API __declspec(dllexport)
+#if defined(_WIN32)
+#  if defined(BF2_IMAGE_TEXTUREATLASBUILDER)
+#    define TEXTUREATLAS_API __declspec(dllexport)
+#  else
+#    define TEXTUREATLAS_API __declspec(dllimport)
+#  endif
 #else
-#  define TEXTUREATLAS_API __declspec(dllimport)
+#  define TEXTUREATLAS_API __attribute__((visibility("default")))
 #endif
 
 namespace textureatlas {

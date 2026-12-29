@@ -5,6 +5,7 @@
 // PE 1016F580 uses the current x87 rounding mode, not C++ truncation.
 static int psmParticleRound(float value)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     int rounded;
     __asm {
         fld value
@@ -12,6 +13,9 @@ static int psmParticleRound(float value)
         fistp rounded
     }
     return rounded;
+#else
+    return static_cast<int>(std::lrint(value));
+#endif
 }
 
 // PE 1000ED40, also used by the clamped acos helper 100A6050.

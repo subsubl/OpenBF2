@@ -1544,8 +1544,10 @@ void UndergrowthSystem::render(float time)
 // UndergrowthLayoutCheck).
 #if defined(_M_IX86)
 static_assert(offsetof(MeshBounds, originRadius) == 0x18, "the gather radius field at +0x18");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(MeshBounds, center) == 0x30, "box centre at +0x30");
 static_assert(sizeof(Frustum) == 0x1E8, "dword_1025E4D8 spans 0x1E8 bytes");
+#endif
 #endif
 
 } // namespace geom

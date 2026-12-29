@@ -221,7 +221,9 @@ public:
     world::IEffectController* getEffectController() const override { return at<world::IEffectController*>(0xC); }
     bool getWaterSide() const override { return at<unsigned char>(0x198)!=0; }
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleInstanceType2)==0x19C,"TrailSystemInstance PE1017B5D0 layout");
+#endif
 
 IParticleSystemInstance* psmCreateType2Instance(IParticleSystemTemplate* descriptor)
 {

@@ -886,7 +886,9 @@ struct StreamDeclarationRecord
     vc71::vector_layout          streams;       // node +0x14  vector<unsigned int>
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(StreamDeclarationRecord) == 20, "the 0x28 node carries a 20-byte value");
+#endif
 
 inline StreamDeclarationRecord& streamRecord(vc71::map_node_u32* node)
 {

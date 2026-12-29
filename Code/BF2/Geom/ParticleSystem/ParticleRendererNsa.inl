@@ -6,6 +6,7 @@
 static void psmNsaPackRotation(float angle, short& sine, short& cosine)
 {
     const float scale = 32767.0f;
+#if defined(_MSC_VER) && defined(_M_IX86)
     unsigned short savedControl, truncateControl;
     __int64 sinValue, cosValue;
     __asm {
@@ -28,6 +29,10 @@ static void psmNsaPackRotation(float angle, short& sine, short& cosine)
     }
     sine = static_cast<short>(sinValue);
     cosine = static_cast<short>(cosValue);
+#else
+    sine = static_cast<short>(std::sin(angle) * scale);
+    cosine = static_cast<short>(std::cos(angle) * scale);
+#endif
 }
 
 // The instance parameter is unused. Packed state advances once per dirty

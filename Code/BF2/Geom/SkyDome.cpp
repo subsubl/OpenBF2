@@ -351,6 +351,7 @@ SkyDome::SkyDome()
 {
     // The layout the whole file depends on, checked here because the members are private and the
     // class is complete only inside its own bodies.
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(offsetof(SkyDome, m_renderPath) == 0x008, "listener path word at +0x08");
     static_assert(offsetof(SkyDome, m_refCount) == 0x00C, "refcount at +0x0C");
     static_assert(offsetof(SkyDome, m_skyTemplate) == 0x024, "skyTemplate string at +0x24");
@@ -369,6 +370,7 @@ SkyDome::SkyDome()
     static_assert(offsetof(SkyDome, m_flareDirection) == 0x1A0, "flare direction at +0x1A0");
     static_assert(offsetof(SkyDome, m_flareOcclusionInterval) == 0x1C0, "recheck interval at +0x1C0");
     static_assert(offsetof(SkyDome, m_lightingColor) == 0x1C8, "lighting colour at +0x1C8");
+#endif
 
     m_position.x = 0.0f;
     m_position.y = 0.0f;

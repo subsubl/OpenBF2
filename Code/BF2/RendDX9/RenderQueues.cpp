@@ -71,8 +71,10 @@ struct RaShaderConstants
     unsigned int words[0xAFC / 4];
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RaShaderConstants) == 0xAFC,
               "sub_1003ACA0 allocates exactly 0xAFC bytes");
+#endif
 
 // ID3DXEffect is a COM-style interface: the PE inner calls push the interface pointer as the first
 // stack argument and dispatch with __stdcall, even though these outer record binders are ordinary
@@ -659,10 +661,12 @@ struct RenderQueue
     void add(RenderQueueEntry* entry);          // +0x04
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RenderQueue) == 0x2B0, "sub_10042400 allocates 0x2B0 per queue");
 static_assert(offsetof(RenderQueue, entriesFirst) == 0x27C, "entry vector at +0x27C");
 static_assert(offsetof(RenderQueue, name) == 0x28C, "queue name at +0x28C");
 static_assert(offsetof(RenderQueue, sharedKey) == 0x2AC, "shared key at +0x2AC");
+#endif
 
 // Initializes queue modes, storage, and flags; drawMode and sortMode occupy +0x008/+0x00C.
 
@@ -1081,11 +1085,13 @@ struct RenderQueueTable
     void flushWorldPass();
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RenderQueueTable) == 0xB8, "sub_10042CA0 allocates 0xB8 for the table");
 static_assert(offsetof(RenderQueueTable, map88) == 0x88, "the map header at +0x88");
 static_assert(offsetof(RenderQueueTable, worldCollections) == 0x94,
               "sub_1003AD80's first queue collection is at +0x94");
 static_assert(offsetof(RenderQueueTable, byteB4) == 0xB4, "the trailing byte at +0xB4");
+#endif
 
 void __fastcall rqt_destroy(void* self, void*, int alsoFree)
 {
@@ -1330,7 +1336,9 @@ struct RenderEntryPool
     vc71::vector_layout entries;   // +0x04  every entry ever built (the pointer vector)
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RenderEntryPool) == 0x14, "sub_1003AC70 allocates 0x14");
+#endif
 
 void createRenderEntryPool()
 {
@@ -1624,8 +1632,10 @@ struct HemiSmallTreeNode
     unsigned char pad[2];
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(HemiSmallTreeNode) == 0x18,
               "RenderQueue effect-state nodes are 0x18 bytes");
+#endif
 
 void destroyHemiSmallTree(HemiSmallTreeNode* node)
 {

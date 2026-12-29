@@ -104,8 +104,10 @@ private:
     unsigned char* m_canvas;      // +0x84  ctor: 0 - the CPU drawing canvas the plot/fill write
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(MemeTexture) == 0x88,
               "RefFactory_geom_Meme_Texture allocates 0x88 - see 0x1007C8BC");
+#endif
 
 namespace {
 

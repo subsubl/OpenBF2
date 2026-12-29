@@ -208,7 +208,9 @@ public:
     world::IEffectController* getEffectController() const override { return at<world::IEffectController*>(0xC); }
     bool getWaterSide() const override { return at<unsigned char>(0x238)!=0; }
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(ParticleInstanceType0)==0x23C,"ordinary particle instance PE1017F870 layout");
+#endif
 
 IParticleSystemInstance* psmCreateType0Instance(IParticleSystemTemplate* descriptor)
 {

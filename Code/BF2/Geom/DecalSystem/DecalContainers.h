@@ -517,10 +517,12 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(Vector<int>) == 16, "the VC7.1 std::vector is 16 bytes");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Map<int, int, UnsignedLess<int> >) == 12, "the VC7.1 std::map is 12 bytes");
 static_assert(sizeof(TreeNode<void*, void*>) == 0x18, "sub_10125880 allocates 0x18");
 static_assert(sizeof(TreeNode<unsigned short, void*>) == 0x18, "the +0x6C map's node is 0x18");
 static_assert(sizeof(TreeNode<vc71::string, void*>) == 0x30, "sub_101256B0 allocates 0x30");
+#endif
 #endif
 
 } // namespace decalvc71

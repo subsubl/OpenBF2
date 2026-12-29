@@ -113,7 +113,9 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(Vc71PtrListNode<void>) == 12, "the VC7.1 list node is 12 bytes");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Vc71PtrList<void>) == 12, "the VC7.1 std::list header is 12 bytes");
+#endif
 #endif
 
 } // namespace geom

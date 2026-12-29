@@ -175,9 +175,11 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(RoadEditableVertex) == 0x40, "the tessellator's vertex is 64 bytes");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RoadEditableVertex, uv0) == 0x18, "uv0 at +0x18");
 static_assert(offsetof(RoadEditableVertex, needsUv) == 0x28, "flag byte at +0x28");
 static_assert(offsetof(RoadEditableVertex, alpha) == 0x3C, "alpha at +0x3C");
+#endif
 #endif
 
 // The retail flavour's layout is the shipped one. In the native flavour HostString is the host's
@@ -185,6 +187,7 @@ static_assert(offsetof(RoadEditableVertex, alpha) == 0x3C, "alpha at +0x3C");
 // layout, only through its slots.
 #if defined(_M_IX86) && !BF2_PLUGIN_ABI_NATIVE
 static_assert(offsetof(RoadEditable, m_refCount) == 0x0C, "refCount at +0x0C");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(RoadEditable, m_template) == 0x10, "template at +0x10");
 static_assert(offsetof(RoadEditable, m_noise) == 0x20, "noise at +0x20");
 static_assert(offsetof(RoadEditable, m_textureScaleOffsets) == 0x24, "scale offsets at +0x24");
@@ -204,6 +207,7 @@ static_assert(offsetof(RoadEditable, m_priority) == 0xF4, "priority at +0xF4");
 static_assert(offsetof(RoadEditable, m_fadeDistAtStartLeft) == 0xF8, "fade start-left at +0xF8");
 static_assert(offsetof(RoadEditable, m_fadeDistAtEndRight) == 0x110, "fade end-right at +0x110");
 static_assert(sizeof(RoadEditable) == 0x118, "the factory 0x100B0A1B allocates 0x118");
+#endif
 #endif
 
 // RefFactory published by ModuleGeom::getClassList.

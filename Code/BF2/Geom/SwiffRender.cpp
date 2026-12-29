@@ -260,7 +260,9 @@ struct SwiffStyle
     unsigned char pad4D[3];
     float         width;          // +80  ctor 1.0; lineStyleWidth stores the raw dword here
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(SwiffStyle) == 84, "five 84-byte style blocks at +128..+547");
+#endif
 
 
 // Texture-registry record; the growable ID-indexed array lives at SwiffRender+884.
@@ -275,7 +277,9 @@ struct SwiffTextureRecord            // ctor sub_101BEFA0, init sub_101BF000
     unsigned int  width;            // +44
     unsigned int  height;           // +48
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(SwiffTextureRecord) == 52, "sub_1005F320(0x34) sizes the record");
+#endif
 
 struct SwiffTextureRegistry
 {
@@ -341,7 +345,9 @@ struct SwiffTextureRegistry
         return count() - 1;
     }
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(SwiffTextureRegistry) == 16, "four dwords at +884..+899");
+#endif
 
 // sub_101BEFA0 - the record constructor.
 SwiffTextureRecord* recordConstruct(void* storage)
@@ -650,7 +656,9 @@ struct CreditsRain
     unsigned char inited;           // +336
     unsigned char pad[3];
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(CreditsRain) == 340, "SwiffRender_init allocates 340 for it");
+#endif
 
 void creditsRainPush(CreditsRain* r, void* font)
 {
@@ -773,6 +781,7 @@ struct SwiffRender
     int                 u1116;            // +1116  untouched
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(SwiffRender) == 0x460, "RefFactory_geom_SwiffRender allocates 0x460");
 static_assert(offsetof(SwiffRender, decl)           == 52,   "decl at +52");
 static_assert(offsetof(SwiffRender, vb)             == 68,   "the VB ring at +68");
@@ -792,6 +801,7 @@ static_assert(offsetof(SwiffRender, fontsDisabled)  == 1056, "the fonts-disabled
 static_assert(offsetof(SwiffRender, stats)          == 1060, "the frame stats at +1060");
 static_assert(offsetof(SwiffRender, trail)          == 1088, "the credits rain at +1088");
 static_assert(offsetof(SwiffRender, creditsFirst)   == 1104, "the credits names at +1104");
+#endif
 
 // The SwiffHost gate nearly every draw body opens with: vslot +632, "is the host busy/suppressed".
 bool hostSuppressed(SwiffRender* s)
@@ -819,9 +829,14 @@ static bool sstEnabled()
 {
     if (g_sst.framesToLog < 0)
     {
+#ifdef _WIN32
         char v[16];
         const DWORD n = ::GetEnvironmentVariableA("BF2_RENDDX9_SWIFFLOG", v, sizeof(v));
         g_sst.framesToLog = (n > 0 && n < sizeof(v)) ? ::atoi(v) : 0;
+#else
+        const char* v = ::getenv("BF2_RENDDX9_SWIFFLOG");
+        g_sst.framesToLog = (v && v[0]) ? ::atoi(v) : 0;
+#endif
         if (g_sst.framesToLog < 0)
             g_sst.framesToLog = 0;
         if (g_sst.framesToLog > 0)

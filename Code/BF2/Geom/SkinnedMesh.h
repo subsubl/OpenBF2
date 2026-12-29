@@ -222,6 +222,7 @@ public:
 
 // Check individual offsets because total size alone cannot detect member drift.
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(SkinnedMesh, m_vptr) == 0x000, "m_vptr");
 static_assert(offsetof(SkinnedMesh, m_name) == 0x004, "m_name");
 static_assert(offsetof(SkinnedMesh, m_dword20) == 0x020, "m_dword20");
@@ -264,10 +265,13 @@ static_assert(offsetof(SkinnedMesh, m_double358) == 0x358, "m_double358");
 static_assert(offsetof(SkinnedMesh, m_objectParameters) == 0x360, "m_objectParameters");
 static_assert(offsetof(SkinnedMesh, m_lightRecords) == 0x584, "m_lightRecords");
 static_assert(offsetof(SkinnedMesh, m_dword594) == 0x594, "m_dword594");
+#endif
 
 // 0x594 + 4 = 0x598, and SkinnedMeshTemplate::createInstance (0x1010F270) allocates exactly that.
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(SkinnedMesh) == 0x598,
               "SkinnedMeshTemplate::createInstance (0x1010F270) allocates 0x598");
+#endif
 #endif
 
 // the SkinnedMesh technique initialisation. It is what fills the per-quality

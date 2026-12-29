@@ -4,6 +4,9 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "TerrainEditable.h"
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 #include "QuadPatchEditable.h"
 #include "SurroundingPatchEditable.h"
 #include "QuadPatch.h"
@@ -162,7 +165,9 @@ struct PatchQueueNode
     unsigned char      isNil;       // +0x15
     unsigned char      pad[2];
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(PatchQueueNode) == 0x18, "_Buynode (0x1010E340) allocates 0x18");
+#endif
 
 inline PatchQueueNode* queueHead(const vc71::map_layout& map)
 {
@@ -1658,7 +1663,11 @@ void TerrainEditable::importBaseDetailLayers(TerrainEditableString tga)
     dx9rend::pathStripExtension(directory, file);
     const vc71::string unusedDirectory = pathDirectoryOf(file, '/');
     (void)unusedDirectory;
+#ifdef _WIN32
     ::CreateDirectoryA(directory.c_str(), 0);
+#else
+    ::mkdir(directory.c_str(), 0755);
+#endif
     {
         vc71::string tileDirectory(directory);
         tileDirectory += "\\";
@@ -1678,7 +1687,11 @@ void TerrainEditable::importDetailLayer(int layer, TerrainEditableString tga)
     dx9rend::pathStripExtension(directory, file);
     const vc71::string unusedDirectory = pathDirectoryOf(file, '/');
     (void)unusedDirectory;
+#ifdef _WIN32
     ::CreateDirectoryA(directory.c_str(), 0);
+#else
+    ::mkdir(directory.c_str(), 0755);
+#endif
     {
         vc71::string tileDirectory(directory);
         tileDirectory += "\\";
@@ -1698,7 +1711,11 @@ void TerrainEditable::importColorMap(TerrainEditableString tga)
     dx9rend::pathStripExtension(directory, file);
     const vc71::string unusedDirectory = pathDirectoryOf(file, '/');
     (void)unusedDirectory;
+#ifdef _WIN32
     ::CreateDirectoryA(directory.c_str(), 0);
+#else
+    ::mkdir(directory.c_str(), 0755);
+#endif
     {
         vc71::string tileDirectory(directory);
         tileDirectory += "\\";
@@ -1717,6 +1734,7 @@ void TerrainEditable::importColorMap(TerrainEditableString tga)
 // number) into an 80-byte buffer by sprintf - unbounded, as shipped - and never reported.
 void TerrainEditable::runTool(vc71::string executable, vc71::string arguments)
 {
+#ifdef _WIN32
     STARTUPINFOA startup;
     std::memset(&startup, 0, sizeof(startup));
     PROCESS_INFORMATION process;
@@ -1758,6 +1776,10 @@ void TerrainEditable::runTool(vc71::string executable, vc71::string arguments)
     {
         std::sprintf(message, "GetLastError returned %u\n", static_cast<unsigned int>(error));
     }
+#else
+    (void)executable;
+    (void)arguments;
+#endif
 }
 
 // (`retn 38h`) - "tgasplit <tga> -w512 -h512 -b -s -R0 -G0 -B0 <outputDirectory> tx".
@@ -2646,7 +2668,9 @@ ILightSampling* TerrainEditable::createLightSampler(float resolutionModifier)
 // failed allocation); a refused iid releases the object.
 
 #if BF2_PLUGIN_ABI_NATIVE
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(TerrainEditable) <= 0x854, "the native layout must fit the shipped 0x854-byte allocation");
+#endif
 #endif
 
 IBase* __fastcall createTerrainEditable(unsigned int iid, IBase* outer)

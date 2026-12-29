@@ -85,6 +85,7 @@ struct OverGrowthCellVertex
 
 #if defined(_M_IX86)
 static_assert(sizeof(OverGrowthCellVertex) == 16, "the cell streams are built with stride 16");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(dx9rend::Ra::RaStreamDataEditable, m_materialParameters) == 0x0C,
               "the material block sits at stream +0x0C");
 static_assert(offsetof(OverGrowthCellMesh, m_objectParameters) == 0x1A4,
@@ -96,6 +97,7 @@ static_assert(offsetof(dx9rend::Ra::RaObjectParameters, objectSpaceCamPos) == 0x
 static_assert(offsetof(dx9rend::RenderQueueEntry, lighting) == 0x008, "entry lighting block");
 static_assert(offsetof(dx9rend::Ra::RaLightingParameters, overGrowthAmbient) == 0x04C,
               "entry +0x58 is the OverGrowthAmbient value");
+#endif
 #endif
 
 // __ftol2 - truncation toward zero into 64 bits; each caller keeps the low word (ax) or byte (al).

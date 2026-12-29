@@ -283,6 +283,7 @@ private:
 
 #if defined(_M_IX86)
 static_assert(sizeof(TerrainDetailTextureEditable) == 0x78, "init allocates 0x78 per editable record - see 0x1010ADB2");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(TerrainDetailTextureEditable, name) == 0x2C, "record name at +0x2C - see 0x1010DB47");
 static_assert(offsetof(TerrainDetailTextureEditable, colorTextureName) == 0x48, "colour texture name at +0x48");
 static_assert(offsetof(TerrainDetailTextureEditable, colorTexture) == 0x64, "colour texture at +0x64");
@@ -299,15 +300,18 @@ static_assert(offsetof(TerrainEditable, m_useCompDetailMaps) == 0x7BD, "useCompD
 static_assert(offsetof(TerrainEditable, m_roadSamplingSize) == 0x7C0, "road sampling size at +0x7C0");
 static_assert(offsetof(TerrainEditable, m_colormapSettings) == 0x7C8, "first settings string at +0x7C8");
 #endif
+#endif
 // The retail flavour's layout is the shipped one. In the native flavour HostString is the host's
 // std::string, so the five settings strings take that type's size instead (the object then fits the
 // shipped 0x854-byte block with room to spare); the object never crosses the boundary by layout.
 #if defined(_M_IX86) && !BF2_PLUGIN_ABI_NATIVE
 static_assert(offsetof(TerrainEditable, m_lowDetailmapSettings) == 0x7E4, "+0x7E4");
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(offsetof(TerrainEditable, m_detailmapSettings) == 0x800, "+0x800");
 static_assert(offsetof(TerrainEditable, m_surroundingColormapSettings) == 0x81C, "+0x81C");
 static_assert(offsetof(TerrainEditable, m_surroundingLowDetailmapSettings) == 0x838, "+0x838");
 static_assert(sizeof(TerrainEditable) == 0x854, "RefFactory_geom_TerrainEditable allocates 0x854 - see 0x100B0586");
+#endif
 #endif
 
 // RefFactory published by ModuleGeom::getClassList (class-list row 821005, the id
