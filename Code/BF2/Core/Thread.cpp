@@ -133,6 +133,9 @@ bool Thread::stop()
 #else
 bool Thread::stop()
 {
+    if (!m_impl->running)
+        return true;
+
     void* threadReturn;                              // read by pthread_join, never used
 
     if (pthread_join(m_impl->tid, &threadReturn) != 0)
