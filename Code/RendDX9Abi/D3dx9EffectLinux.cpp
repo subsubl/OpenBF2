@@ -379,10 +379,225 @@ struct ParamSlot
 {
     std::string name;
     std::string semantic;
+    D3DXPARAMETER_CLASS paramClass = D3DXPC_SCALAR;
+    D3DXPARAMETER_TYPE paramType = D3DXPT_FLOAT;
+    UINT rows = 1;
+    UINT columns = 1;
+    UINT elements = 0;
+    UINT bytes = 0;
     std::vector<unsigned char> data;
     IDirect3DBaseTexture9* texture = 0;
     bool isTexture = false;
 };
+
+bool classifyHlslType(const std::string& rawType, D3DXPARAMETER_CLASS& outClass,
+                      D3DXPARAMETER_TYPE& outType, UINT& outRows, UINT& outCols,
+                      UINT& outBytes, bool& outIsTexture)
+{
+    const std::string t = toLowerAscii(rawType);
+    outIsTexture = false;
+    outRows = 1;
+    outCols = 1;
+
+    if (t == "float" || t == "half" || t == "scalar" || t == "double")
+    {
+        outClass = D3DXPC_SCALAR; outType = D3DXPT_FLOAT; outBytes = 4; return true;
+    }
+    if (t == "int")
+    {
+        outClass = D3DXPC_SCALAR; outType = D3DXPT_INT; outBytes = 4; return true;
+    }
+    if (t == "bool")
+    {
+        outClass = D3DXPC_SCALAR; outType = D3DXPT_BOOL; outBytes = 4; return true;
+    }
+    if (t == "float2" || t == "half2" || t == "vec2")
+    {
+        outClass = D3DXPC_VECTOR; outType = D3DXPT_FLOAT; outCols = 2; outBytes = 8; return true;
+    }
+    if (t == "float3" || t == "half3" || t == "vec3")
+    {
+        outClass = D3DXPC_VECTOR; outType = D3DXPT_FLOAT; outCols = 3; outBytes = 12; return true;
+    }
+    if (t == "float4" || t == "half4" || t == "vec4")
+    {
+        outClass = D3DXPC_VECTOR; outType = D3DXPT_FLOAT; outCols = 4; outBytes = 16; return true;
+    }
+    if (t == "float3x3" || t == "half3x3" || t == "mat3")
+    {
+        outClass = D3DXPC_MATRIX_COLUMNS; outType = D3DXPT_FLOAT; outRows = 3; outCols = 3; outBytes = 36; return true;
+    }
+    if (t == "float4x3" || t == "half4x3")
+    {
+        outClass = D3DXPC_MATRIX_COLUMNS; outType = D3DXPT_FLOAT; outRows = 4; outCols = 3; outBytes = 48; return true;
+    }
+    if (t == "float3x4" || t == "half3x4")
+    {
+        outClass = D3DXPC_MATRIX_COLUMNS; outType = D3DXPT_FLOAT; outRows = 3; outCols = 4; outBytes = 48; return true;
+    }
+    if (t == "float4x4" || t == "half4x4" || t == "mat4" || t == "matrix")
+    {
+        outClass = D3DXPC_MATRIX_COLUMNS; outType = D3DXPT_FLOAT; outRows = 4; outCols = 4; outBytes = 64; return true;
+    }
+    if (t == "texture" || t == "texture2d" || t == "texturecube" || t == "texture3d" || t == "texture1d")
+    {
+        outClass = D3DXPC_OBJECT; outType = D3DXPT_TEXTURE; outIsTexture = true; outBytes = 0; return true;
+    }
+    if (t == "sampler" || t == "sampler2d" || t == "samplercube" || t == "sampler3d" || t == "sampler1d")
+    {
+        outClass = D3DXPC_OBJECT; outType = D3DXPT_SAMPLER; outIsTexture = true; outBytes = 0; return true;
+    }
+    return false;
+}
+
+void parseGlobalParameters(const std::string& hlsl, std::vector<ParamSlot>& outParams)
+{
+    outParams.clear();
+    const size_t n = hlsl.size();
+    size_t i = 0;
+    int braceDepth = 0;
+
+    while (i < n)
+    {
+        const char c = hlsl[i];
+        if (c == '{') { ++braceDepth; ++i; continue; }
+        if (c == '}') { if (braceDepth > 0) --braceDepth; ++i; continue; }
+        if (braceDepth != 0 || std::isspace(static_cast<unsigned char>(c)) || c == ';')
+        {
+            ++i;
+            continue;
+        }
+        if (c == '#')
+        {
+            while (i < n && hlsl[i] != '\n') ++i;
+            continue;
+        }
+        if (!isIdentStart(c))
+        {
+            ++i;
+            continue;
+        }
+
+        // Collect a top-level statement up to ';' (skipping <annotations> and {initializers}).
+        size_t stmtStart = i;
+        bool sawFunctionParen = false;
+        int angleDepth = 0;
+        size_t scan = i;
+        while (scan < n)
+        {
+            const char sc = hlsl[scan];
+            if (sc == '<' && braceDepth == 0) { ++angleDepth; ++scan; continue; }
+            if (sc == '>' && angleDepth > 0) { --angleDepth; ++scan; continue; }
+            if (angleDepth > 0) { ++scan; continue; }
+            if (sc == '{')
+            {
+                // Function body, struct body, or sampler_state/initializer block.
+                size_t closeB = findMatchingBrace(hlsl, scan);
+                if (closeB == std::string::npos) { scan = n; break; }
+                // If '=' appeared before '{', this is a variable initializer — keep scanning to ';'.
+                std::string prefix = hlsl.substr(stmtStart, scan - stmtStart);
+                if (prefix.find('=') != std::string::npos)
+                {
+                    scan = closeB + 1;
+                    continue;
+                }
+                // Otherwise it's a struct/function/cbuffer definition; skip completely.
+                sawFunctionParen = true;
+                scan = closeB + 1;
+                if (scan < n && hlsl[scan] == ';') ++scan;
+                break;
+            }
+            if (sc == ';')
+            {
+                ++scan;
+                break;
+            }
+            ++scan;
+        }
+
+        if (!sawFunctionParen && scan > stmtStart)
+        {
+            std::string stmt = hlsl.substr(stmtStart, scan - stmtStart);
+            if (!stmt.empty() && stmt.back() == ';') stmt.pop_back();
+            // Strip <annotations>, = initializer, and : register(...)
+            std::string clean;
+            clean.reserve(stmt.size());
+            int aDepth = 0;
+            for (size_t k = 0; k < stmt.size(); ++k)
+            {
+                if (stmt[k] == '<') { ++aDepth; continue; }
+                if (stmt[k] == '>' && aDepth > 0) { --aDepth; continue; }
+                if (aDepth > 0) continue;
+                if (stmt[k] == '=') break;
+                clean.push_back(stmt[k]);
+            }
+
+            // Tokenize leading qualifiers + type + name
+            size_t p = 0;
+            auto nextTok = [&]() -> std::string {
+                while (p < clean.size() && std::isspace(static_cast<unsigned char>(clean[p]))) ++p;
+                size_t s = p;
+                while (p < clean.size() && isIdentChar(clean[p])) ++p;
+                return clean.substr(s, p - s);
+            };
+
+            std::string tok = nextTok();
+            while (tok == "uniform" || tok == "shared" || tok == "static" ||
+                   tok == "const" || tok == "extern" || tok == "volatile" ||
+                   tok == "row_major" || tok == "column_major")
+            {
+                tok = nextTok();
+            }
+
+            ParamSlot slot;
+            if (!tok.empty() &&
+                classifyHlslType(tok, slot.paramClass, slot.paramType,
+                                 slot.rows, slot.columns, slot.bytes, slot.isTexture))
+            {
+                std::string nameTok = nextTok();
+                if (!nameTok.empty())
+                {
+                    slot.name = nameTok;
+                    while (p < clean.size() && std::isspace(static_cast<unsigned char>(clean[p]))) ++p;
+                    if (p < clean.size() && clean[p] == '[')
+                    {
+                        size_t closeBr = clean.find(']', p + 1);
+                        if (closeBr != std::string::npos)
+                        {
+                            std::string countStr = trim(clean.substr(p + 1, closeBr - p - 1));
+                            long elems = std::strtol(countStr.c_str(), 0, 0);
+                            if (elems > 0)
+                            {
+                                slot.elements = static_cast<UINT>(elems);
+                                slot.bytes *= slot.elements;
+                            }
+                            p = closeBr + 1;
+                        }
+                    }
+                    // Look for `: Semantic` (ignoring `: register(...)` and `: packoffset(...)`)
+                    while (p < clean.size())
+                    {
+                        size_t colon = clean.find(':', p);
+                        if (colon == std::string::npos) break;
+                        p = colon + 1;
+                        std::string semTok = nextTok();
+                        std::string lsem = toLowerAscii(semTok);
+                        if (lsem == "register" || lsem == "packoffset")
+                        {
+                            size_t rp = clean.find(')', p);
+                            p = (rp == std::string::npos) ? clean.size() : rp + 1;
+                            continue;
+                        }
+                        if (!semTok.empty() && slot.semantic.empty())
+                            slot.semantic = semTok;
+                    }
+                    outParams.push_back(std::move(slot));
+                }
+            }
+        }
+        i = scan;
+    }
+}
 
 void parseAnnotationInts(const std::string& body, std::vector<ParsedAnnotation>& out)
 {
@@ -723,10 +938,20 @@ bool compileStageToD3dbc(const std::string& hlsl, const std::string& profile,
 class NativeD3DXEffect final : public ID3DXEffect
 {
 public:
-    NativeD3DXEffect(IDirect3DDevice9* device, std::vector<ParsedTechnique> techs)
+    NativeD3DXEffect(IDirect3DDevice9* device, std::vector<ParsedTechnique> techs,
+                     std::vector<ParamSlot> params)
         : m_device(device), m_techs(std::move(techs))
     {
         if (m_device) m_device->AddRef();
+        for (auto& slot : params)
+        {
+            std::string key = toLowerAscii(slot.name);
+            if (m_params.find(key) == m_params.end())
+            {
+                auto it = m_params.emplace(key, std::move(slot)).first;
+                m_paramNames.push_back(it->first);
+            }
+        }
         for (size_t i = 0; i < m_techs.size(); ++i)
         {
             if (m_techs[i].valid && !m_currentTech)
@@ -790,6 +1015,18 @@ public:
             desc->Columns = 1;
             desc->Elements = static_cast<UINT>(a->intValues.size());
             desc->Bytes = static_cast<UINT>(a->intValues.size() * sizeof(int));
+            return S_OK;
+        }
+        if (ParamSlot* p = findParam(h))
+        {
+            desc->Name = p->name.c_str();
+            desc->Semantic = p->semantic.empty() ? 0 : p->semantic.c_str();
+            desc->Class = p->paramClass;
+            desc->Type = p->paramType;
+            desc->Rows = p->rows;
+            desc->Columns = p->columns;
+            desc->Elements = p->elements;
+            desc->Bytes = p->bytes;
         }
         return S_OK;
     }
@@ -829,6 +1066,12 @@ public:
     D3DXHANDLE STDMETHODCALLTYPE GetParameterBySemantic(D3DXHANDLE, const char* semantic) override
     {
         if (!semantic || !semantic[0]) return 0;
+        const std::string lsem = toLowerAscii(semantic);
+        for (const auto& kv : m_params)
+        {
+            if (!kv.second.semantic.empty() && toLowerAscii(kv.second.semantic) == lsem)
+                return kv.first.c_str();
+        }
         return getOrCreateParam(semantic);
     }
     D3DXHANDLE STDMETHODCALLTYPE GetParameterElement(D3DXHANDLE, UINT) override { return 0; }
@@ -915,15 +1158,32 @@ public:
     HRESULT STDMETHODCALLTYPE GetVector(D3DXHANDLE h, D3DXVECTOR4* v) override { return v ? GetValue(h, v, sizeof(D3DXVECTOR4)) : E_INVALIDARG; }
     HRESULT STDMETHODCALLTYPE SetVectorArray(D3DXHANDLE h, const D3DXVECTOR4* v, UINT c) override { return SetValue(h, v, c * sizeof(D3DXVECTOR4)); }
     HRESULT STDMETHODCALLTYPE GetVectorArray(D3DXHANDLE h, D3DXVECTOR4* v, UINT c) override { return v ? GetValue(h, v, c * sizeof(D3DXVECTOR4)) : E_INVALIDARG; }
-    HRESULT STDMETHODCALLTYPE SetMatrix(D3DXHANDLE h, const D3DXMATRIX* m) override { return SetValue(h, m, sizeof(D3DXMATRIX)); }
+    HRESULT STDMETHODCALLTYPE SetMatrix(D3DXHANDLE h, const D3DXMATRIX* m) override
+    {
+        if (!m) return S_OK;
+        D3DXMATRIX t;
+        for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                t.m[r][c] = m->m[c][r];
+        return SetValue(h, &t, sizeof(D3DXMATRIX));
+    }
     HRESULT STDMETHODCALLTYPE GetMatrix(D3DXHANDLE h, D3DXMATRIX* m) override { return m ? GetValue(h, m, sizeof(D3DXMATRIX)) : E_INVALIDARG; }
-    HRESULT STDMETHODCALLTYPE SetMatrixArray(D3DXHANDLE h, const D3DXMATRIX* m, UINT c) override { return SetValue(h, m, c * sizeof(D3DXMATRIX)); }
+    HRESULT STDMETHODCALLTYPE SetMatrixArray(D3DXHANDLE h, const D3DXMATRIX* m, UINT c) override
+    {
+        if (!m || !c) return S_OK;
+        std::vector<D3DXMATRIX> tmp(c);
+        for (UINT i = 0; i < c; ++i)
+            for (int r = 0; r < 4; ++r)
+                for (int col = 0; col < 4; ++col)
+                    tmp[i].m[r][col] = m[i].m[col][r];
+        return SetValue(h, tmp.data(), c * sizeof(D3DXMATRIX));
+    }
     HRESULT STDMETHODCALLTYPE GetMatrixArray(D3DXHANDLE h, D3DXMATRIX* m, UINT c) override { return m ? GetValue(h, m, c * sizeof(D3DXMATRIX)) : E_INVALIDARG; }
     HRESULT STDMETHODCALLTYPE SetMatrixPointerArray(D3DXHANDLE, const D3DXMATRIX**, UINT) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE GetMatrixPointerArray(D3DXHANDLE, D3DXMATRIX**, UINT) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE SetMatrixTranspose(D3DXHANDLE h, const D3DXMATRIX* m) override { return SetMatrix(h, m); }
+    HRESULT STDMETHODCALLTYPE SetMatrixTranspose(D3DXHANDLE h, const D3DXMATRIX* m) override { return SetValue(h, m, sizeof(D3DXMATRIX)); }
     HRESULT STDMETHODCALLTYPE GetMatrixTranspose(D3DXHANDLE h, D3DXMATRIX* m) override { return GetMatrix(h, m); }
-    HRESULT STDMETHODCALLTYPE SetMatrixTransposeArray(D3DXHANDLE h, const D3DXMATRIX* m, UINT c) override { return SetMatrixArray(h, m, c); }
+    HRESULT STDMETHODCALLTYPE SetMatrixTransposeArray(D3DXHANDLE h, const D3DXMATRIX* m, UINT c) override { return SetValue(h, m, c * sizeof(D3DXMATRIX)); }
     HRESULT STDMETHODCALLTYPE GetMatrixTransposeArray(D3DXHANDLE h, D3DXMATRIX* m, UINT c) override { return GetMatrixArray(h, m, c); }
     HRESULT STDMETHODCALLTYPE SetMatrixTransposePointerArray(D3DXHANDLE, const D3DXMATRIX**, UINT) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE GetMatrixTransposePointerArray(D3DXHANDLE, D3DXMATRIX**, UINT) override { return S_OK; }
@@ -1359,17 +1619,21 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
         if (t.valid) ++validTechs;
     }
 
+    std::vector<ParamSlot> parsedParams;
+    parseGlobalParameters(hlsl, parsedParams);
+
     static int s_fxIdx = 0;
     const int idx = ++s_fxIdx;
-    std::fprintf(stderr, "[vkd3d-d3dbc #%02d] techs=%zu (valid=%d) vs=%d/%d ps=%d/%d ctab=%zu\n",
-                 idx, techs.size(), validTechs, vsOk, vsOk + vsFail, psOk, psOk + psFail, ctabTotal);
+    std::fprintf(stderr, "[vkd3d-d3dbc #%02d] techs=%zu (valid=%d) vs=%d/%d ps=%d/%d ctab=%zu params=%zu\n",
+                 idx, techs.size(), validTechs, vsOk, vsOk + vsFail, psOk, psOk + psFail, ctabTotal,
+                 parsedParams.size());
     std::fflush(stderr);
 
     if (validTechs == 0)
         return E_FAIL;
 
     if (effect)
-        *effect = new NativeD3DXEffect(device, std::move(techs));
+        *effect = new NativeD3DXEffect(device, std::move(techs), std::move(parsedParams));
     return S_OK;
 }
 
