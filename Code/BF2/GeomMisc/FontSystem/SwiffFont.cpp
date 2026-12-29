@@ -583,7 +583,8 @@ public:
     // Both listener bodies are handed the subobject (0x100A1883 steps back with `lea ecx,[esi-4]`).
     static FontRenderer* fromListener(void* sub)
     {
-        return reinterpret_cast<FontRenderer*>(static_cast<char*>(sub) - 4);
+        return reinterpret_cast<FontRenderer*>(
+            static_cast<char*>(sub) - offsetof(FontRenderer, m_listenerVptr));
     }
 
 private:
