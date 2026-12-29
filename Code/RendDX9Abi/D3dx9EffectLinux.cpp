@@ -406,6 +406,7 @@ struct ParamSlot
     std::vector<unsigned char> data;
     IDirect3DBaseTexture9* texture = 0;
     bool isTexture = false;
+    std::string samplerTextureLower;
 };
 
 bool classifyHlslType(const std::string& rawType, D3DXPARAMETER_CLASS& outClass,
@@ -608,6 +609,34 @@ void parseGlobalParameters(const std::string& hlsl, std::vector<ParamSlot>& outP
                         }
                         if (!semTok.empty() && slot.semantic.empty())
                             slot.semantic = semTok;
+                    }
+                    if (slot.paramType == D3DXPT_SAMPLER)
+                    {
+                        size_t ob = stmt.find('{');
+                        size_t cb = (ob != std::string::npos) ? findMatchingBrace(stmt, ob) : std::string::npos;
+                        if (ob != std::string::npos && cb != std::string::npos)
+                        {
+                            std::string sbody = stmt.substr(ob + 1, cb - ob - 1);
+                            size_t spos = 0;
+                            while (spos < sbody.size())
+                            {
+                                size_t ssemi = sbody.find(';', spos);
+                                if (ssemi == std::string::npos) break;
+                                std::string sline = trim(sbody.substr(spos, ssemi - spos));
+                                spos = ssemi + 1;
+                                size_t seq = sline.find('=');
+                                if (seq == std::string::npos) continue;
+                                if (toLowerAscii(trim(sline.substr(0, seq))) == "texture")
+                                {
+                                    std::string rhs = trim(sline.substr(seq + 1));
+                                    if (rhs.size() >= 2 && rhs.front() == '<' && rhs.back() == '>')
+                                        rhs = trim(rhs.substr(1, rhs.size() - 2));
+                                    if (!rhs.empty())
+                                        slot.samplerTextureLower = toLowerAscii(rhs);
+                                    break;
+                                }
+                            }
+                        }
                     }
                     outParams.push_back(std::move(slot));
                 }
@@ -1437,9 +1466,8 @@ public:
                 m_stateManager->SetSamplerState(ss.stage, ss.type, ss.value);
             for (const auto& tb : p.textures)
             {
-                auto it = m_params.find(toLowerAscii(tb.paramName));
-                if (it != m_params.end() && it->second.texture)
-                    m_stateManager->SetTexture(tb.stage, it->second.texture);
+                if (IDirect3DBaseTexture9* tex = resolveTexture(toLowerAscii(tb.paramName)))
+                    m_stateManager->SetTexture(tb.stage, tex);
             }
         }
         else
@@ -1452,9 +1480,8 @@ public:
                 m_device->SetSamplerState(ss.stage, ss.type, ss.value);
             for (const auto& tb : p.textures)
             {
-                auto it = m_params.find(toLowerAscii(tb.paramName));
-                if (it != m_params.end() && it->second.texture)
-                    m_device->SetTexture(tb.stage, it->second.texture);
+                if (IDirect3DBaseTexture9* tex = resolveTexture(toLowerAscii(tb.paramName)))
+                    m_device->SetTexture(tb.stage, tex);
             }
         }
         applyConstants(p);
@@ -1566,23 +1593,40 @@ private:
         return (it != m_params.end()) ? &it->second : 0;
     }
 
+    IDirect3DBaseTexture9* resolveTexture(const std::string& nameLower) const
+    {
+        auto it = m_params.find(nameLower);
+        if (it == m_params.end())
+            return 0;
+        if (it->second.texture)
+            return it->second.texture;
+        if (!it->second.samplerTextureLower.empty())
+        {
+            auto tit = m_params.find(it->second.samplerTextureLower);
+            if (tit != m_params.end())
+                return tit->second.texture;
+        }
+        return 0;
+    }
+
     void applyConstantList(const std::vector<ConstantBinding>& list, bool isVertex)
     {
         for (const auto& b : list)
         {
+            if (b.registerSet == 3) // D3DXRS_SAMPLER
+            {
+                if (IDirect3DBaseTexture9* tex = resolveTexture(b.nameLower))
+                {
+                    if (m_stateManager) m_stateManager->SetTexture(b.registerIndex, tex);
+                    else m_device->SetTexture(b.registerIndex, tex);
+                }
+                continue;
+            }
             auto it = m_params.find(b.nameLower);
             if (it == m_params.end())
                 continue;
             const ParamSlot& slot = it->second;
-            if (b.registerSet == 3) // D3DXRS_SAMPLER
-            {
-                if (slot.texture)
-                {
-                    if (m_stateManager) m_stateManager->SetTexture(b.registerIndex, slot.texture);
-                    else m_device->SetTexture(b.registerIndex, slot.texture);
-                }
-            }
-            else if (b.registerSet == 2 && !slot.data.empty()) // D3DXRS_FLOAT4
+            if (b.registerSet == 2 && !slot.data.empty()) // D3DXRS_FLOAT4
             {
                 if (slot.data.size() < 16)
                 {
