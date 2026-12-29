@@ -133,12 +133,19 @@ struct LineScanner
 // sub_10015E60 - the constructor. vptr, refcount 1, and the entry map's 0x40-byte head node built
 // by sub_100163E0 (links self-pointing, _Color = 1, _Isnil = 1 at +60/+61).
 
+static const unsigned int kAtlasNodeSize =
+#if defined(_M_IX86) || defined(__i386__)
+    0x40u;
+#else
+    static_cast<unsigned int>(sizeof(vc71::map_node) + sizeof(TextureAtlasEntry));
+#endif
+
 TextureAtlas* textureAtlasCtor(void* storage)
 {
     TextureAtlas* a = static_cast<TextureAtlas*>(storage);
     a->vptr     = const_cast<void**>(kTextureAtlasVtable);
     a->refCount = 1;
-    a->entries.construct(0x40);
+    a->entries.construct(kAtlasNodeSize);
     return a;
 }
 
@@ -233,11 +240,11 @@ bool textureAtlasLoadTAI(TextureAtlas* atlas, const vc71::string& path)
             pathStripExtension(stripped, key);
             key = stripped;
 
-            vc71::map_node* node = vc71::mapInsert(atlas->entries, 0x40, key.c_str());
+            vc71::map_node* node = vc71::mapInsert(atlas->entries, kAtlasNodeSize, key.c_str());
             if (node)
             {
                 TextureAtlasEntry* rec =
-                    reinterpret_cast<TextureAtlasEntry*>(node->value + 28);
+                    reinterpret_cast<TextureAtlasEntry*>(node->value + vc71::kMapNodeValueOffset);
                 rec->width   = width;                      // the shipped re-ordering
                 rec->height  = height;
                 rec->uOffset = uOffset;
@@ -286,9 +293,9 @@ void textureAtlasReleaseAll(TextureAtlas* atlas)
          node = vc71::mapNext(atlas->entries, node))
     {
         TextureAtlasEntry* const entry =
-            reinterpret_cast<TextureAtlasEntry*>(node->value + 28);            // node+0x28
-        EngineTexture* const page = entry->page;                               // node+0x38
-        if (--page->refCount == 0)                                             // unguarded
+            reinterpret_cast<TextureAtlasEntry*>(node->value + vc71::kMapNodeValueOffset);
+        EngineTexture* const page = entry->page;
+        if (page && --page->refCount == 0)
         {
             textureDtor(page);
             ::renddx9abi::engineFree(page);
@@ -310,7 +317,7 @@ void textureAtlasCollectPages(TextureAtlas* atlas, std::vector<EngineTexture*>& 
          node = vc71::mapNext(atlas->entries, node))
     {
         EngineTexture* const page =
-            reinterpret_cast<TextureAtlasEntry*>(node->value + 28)->page;      // node+0x38
+            reinterpret_cast<TextureAtlasEntry*>(node->value + vc71::kMapNodeValueOffset)->page;
         unsigned int i = 0;
         while (i < pages.size() && pages[i] != page)
             ++i;

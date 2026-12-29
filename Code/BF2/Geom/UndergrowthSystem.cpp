@@ -520,7 +520,7 @@ IBase* __fastcall createUndergrowthSystem(unsigned int iid, IBase* outer)
 {
     if (outer)
         return 0;
-    void* const storage = ::renddx9abi::engineAlloc(0x598);
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(UndergrowthSystem));
     UndergrowthSystem* const self = storage ? new (storage) UndergrowthSystem() : 0;
     void* const itf = self->queryInterface(iid);
     if (!itf)

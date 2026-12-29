@@ -106,6 +106,7 @@ struct ParticleSystemManager
     /* +0x0D */ unsigned char             m_pad0D[3];
     /* +0x10 */ ParticleSystemInstanceList m_instances;
     /* +0x20 */ ParticleSystemInstanceList m_renderBuckets[10];
+#if defined(_M_IX86) || defined(__i386__)
     /* +0xC0 */ unsigned char              m_templatesByNameTree[12];
     /* +0xCC */ ParticleSystemInstanceList m_pendingDestroy;
     /* +0xDC */ ParticleSystemInstanceList m_pendingClassification;
@@ -129,6 +130,31 @@ struct ParticleSystemManager
     /* +0x85F0 */ int                       m_type3PoolCount;
     /* +0x85F4 */ void*                     m_type4PoolBacking;
     /* +0x85F8 */ unsigned char             m_nsaParticleSystemRenderer[0x05A0];
+#else
+    alignas(8) unsigned char               m_templatesByNameTree[24];
+    ParticleSystemInstanceList             m_pendingDestroy;
+    ParticleSystemInstanceList             m_pendingClassification;
+    alignas(8) unsigned char               m_pendingReclassificationTree[24];
+    alignas(8) unsigned char               m_templatesByIdTree[24];
+    void*                                  m_type0PoolBacking;
+    alignas(8) unsigned char               m_particleSystemRenderer[0x5E18 * 2];
+    void*                                  m_type0FreeList;
+    int                                    m_type0PoolCount;
+    unsigned char                          m_pad5F28[4];
+    void*                                  m_type1PoolBacking;
+    alignas(8) unsigned char               m_meshParticlesRenderer[0x1D90 * 2];
+    void*                                  m_type1FreeList;
+    int                                    m_type1PoolCount;
+    void*                                  m_type2PoolBacking;
+    alignas(8) unsigned char               m_trailRenderer[0x0914 * 2];
+    void*                                  m_type2FreeList;
+    int                                    m_type2PoolCount;
+    void*                                  m_type3PoolBacking;
+    void*                                  m_type3FreeList;
+    int                                    m_type3PoolCount;
+    void*                                  m_type4PoolBacking;
+    alignas(8) unsigned char               m_nsaParticleSystemRenderer[0x05A0 * 2];
+#endif
     /* +0x8B98 */ void*                     m_type4FreeList;
     /* +0x8B9C */ int                       m_type4PoolCount;
     /* +0x8BA0 */ unsigned char             m_opaque8BA0[8];
@@ -1425,7 +1451,7 @@ void constructParticleSystemManager(ParticleSystemManager* self)
     psmConstructParticleRenderer(self->m_particleSystemRenderer);
     self->m_type0FreeList = 0;
     self->m_type0PoolCount = 0;
-    psmField<unsigned int>(self, 0x5F28) = 0;
+    ::memset(self->m_pad5F28, 0, sizeof(self->m_pad5F28));
     self->m_type1PoolBacking = 0;
     psmConstructMeshParticleRenderer(self->m_meshParticlesRenderer);
     self->m_type1FreeList = 0;
@@ -1441,35 +1467,33 @@ void constructParticleSystemManager(ParticleSystemManager* self)
     psmConstructNsaParticleRenderer(self->m_nsaParticleSystemRenderer);
     self->m_type4FreeList = 0;
     self->m_type4PoolCount = 0;
-    psmField<unsigned int>(self, 0x8BA0) = 0;
-    psmField<unsigned int>(self, 0x8BA4) = 0;
+    ::memset(self->m_opaque8BA0, 0, sizeof(self->m_opaque8BA0));
 
-    // Scalar defaults from 0x100D5870. The factory still zero-fills the unrecovered tree headers
-    // and padding; that representation is [CHOSEN, not recovered], not a retail memset.
-    psmField<unsigned char>(self, 0x8BA8) = 0;
-    psmField<unsigned short>(self, 0x8BAA) = 0;
-    psmField<float>(self, 0x8BAC) = 0.3f;
-    psmField<float>(self, 0x8BB0) = 0.6f;
-    psmField<float>(self, 0x8BB4) = 1.0f;
-    psmField<float>(self, 0x8BDC) = 0.7f;
-    psmField<float>(self, 0x8BF8) = 0.85f;
-    psmField<float>(self, 0x8BFC) = 0.4f;
-    psmField<float>(self, 0x8C00) = 0.55f;
-    psmField<float>(self, 0x8C04) = 0.7f;
-    psmField<float>(self, 0x8C08) = 0.75f;
-    psmField<IBase*>(self, 0x8C0C) = 0;
-    psmField<unsigned char>(self, 0x8C10) = 1;
-    psmField<unsigned int>(self, 0x8C88) = 1024u;
-    psmField<unsigned int>(self, 0x8C8C) = 1024u;
-    psmField<unsigned char>(self, 0x8C90) = 0;
-    psmField<unsigned char>(self, 0x8C91) = 0;
-    psmField<unsigned char>(self, 0x8C92) = 0;
-    psmField<unsigned char>(self, 0x8C93) = 0;
-    psmField<float>(self, 0x8C9C) = -1.0f;
-    psmField<float>(self, 0x8CA4) = 10.0f;
-    psmField<float>(self, 0x8CA8) = 1.0f;
-    psmField<unsigned int>(self, 0x8CAC) = 3u;
-    psmField<unsigned int>(self, 0x8CB0) = 2u;
+    // Scalar defaults from 0x100D5870.
+    self->m_forceSortedParticleType = 0;
+    self->m_nextTemplateId = 0;
+    self->m_lodScales[0] = 0.3f;
+    self->m_lodScales[1] = 0.6f;
+    self->m_lodScales[2] = 1.0f;
+    self->m_nearRatio = 0.7f;
+    self->m_farRatio = 0.85f;
+    self->m_tierThresholds[0] = 0.4f;
+    self->m_tierThresholds[1] = 0.55f;
+    self->m_tierThresholds[2] = 0.7f;
+    self->m_value8C08 = 0.75f;
+    self->m_windManager = 0;
+    self->m_windEnabled = 1;
+    self->m_value8C88 = 1024u;
+    self->m_value8C8C = 1024u;
+    self->m_tearingDown = 0;
+    self->m_state8C91 = 0;
+    self->m_poolsInitialized = 0;
+    self->m_settingsApplied = 0;
+    self->m_cachedLightValue = -1.0f;
+    self->m_value8CA4 = 10.0f;
+    self->m_distanceFactor = 1.0f;
+    self->m_shaderQuality = 3u;
+    self->m_qualityLevel = 2u;
 
     // PE 0x100D5B7F..0x100D5B9C constructs the real 20-byte TextureAtlas before +0x30 and
     // the WindManager lookup. The preLoadLevel atlas arm consumes this object.
@@ -1482,7 +1506,7 @@ void constructParticleSystemManager(ParticleSystemManager* self)
     // +0x10.
     reinterpret_cast<IParticleSystemManager*>(self)->resetStats();
     renddx9abi::HostString windName("WindManager");
-    psmField<IBase*>(self, 0x8C0C) = classManager->getSingleton(windName);
+    self->m_windManager = classManager->getSingleton(windName);
 }
 } // anonymous namespace
 
@@ -1495,8 +1519,8 @@ IBase* __fastcall createParticleSystemManager(unsigned int iid, IBase* outer)
     if (outer)
         return 0;
 
-    void* storage = ::renddx9abi::engineAlloc(kParticleSystemManagerSize);
-    ::memset(storage, 0, kParticleSystemManagerSize);
+    void* storage = ::renddx9abi::engineAlloc(sizeof(ParticleSystemManager));
+    ::memset(storage, 0, sizeof(ParticleSystemManager));
     ParticleSystemManager* self = static_cast<ParticleSystemManager*>(storage);
     constructParticleSystemManager(self);
 

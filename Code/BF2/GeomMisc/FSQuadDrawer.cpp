@@ -268,7 +268,13 @@ FSQuadDrawer::FSQuadDrawer()
     else if (dx9rend::effectHasTechnique(m_effect, vc71::string("Blit_1_4")))
         dx9rend::effectSetTechniqueByName(m_effect, vc71::string("Blit_1_4"));
     else
+    {
+#ifdef _WIN32
         noValidTechnique();
+#else
+        ::renddx9abi::logf("FSQuadDrawer: no valid technique (D3DXCreateEffect stubbed); continuing on Linux");
+#endif
+    }
 
     dx9rend::registerRenderPathListener(static_cast<dx9rend::RenderPathListener*>(this));
 }

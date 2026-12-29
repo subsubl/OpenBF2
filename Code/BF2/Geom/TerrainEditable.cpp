@@ -2677,7 +2677,7 @@ IBase* __fastcall createTerrainEditable(unsigned int iid, IBase* outer)
 {
     if (outer)
         return 0;
-    void* const storage = ::renddx9abi::engineAlloc(0x854);
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(TerrainEditable));
     TerrainEditable* const self = storage ? new (storage) TerrainEditable() : 0;
     void* const itf = self->queryInterface(iid);
     if (!itf)

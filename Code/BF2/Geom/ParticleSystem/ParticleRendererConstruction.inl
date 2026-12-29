@@ -1,10 +1,19 @@
 // Renderer construction helpers included after psmFillTrailIndices in the manager's namespace.
 // Fixed-layout storage is Win32-owned in both host flavors; keep its compatibility vectors.
 
+static inline unsigned int psmCtorOffset(unsigned int offset)
+{
+#if defined(_M_IX86) || defined(__i386__)
+    return offset;
+#else
+    return offset * 2u;
+#endif
+}
+
 template<class T>
 static T& psmCtorField(unsigned char* renderer, unsigned int offset)
 {
-    return *reinterpret_cast<T*>(renderer + offset);
+    return *reinterpret_cast<T*>(renderer + psmCtorOffset(offset));
 }
 
 static void psmCtorZeroWords(unsigned char* renderer, unsigned int offset, unsigned int count)
@@ -24,7 +33,7 @@ static void psmCtorIdentity(unsigned char* matrix)
 static void psmCtorParticleMatrices(unsigned char* matrices)
 {
     for (unsigned int i = 0; i < 3; ++i)
-        psmCtorIdentity(matrices + 64u * i);
+        psmCtorIdentity(matrices + psmCtorOffset(64u * i));
     psmCtorZeroWords(matrices, 0xC0, 4);
 }
 
@@ -32,7 +41,7 @@ static void psmCtorParticleMatrices(unsigned char* matrices)
 static void psmCtorMeshMatrices(unsigned char* matrices)
 {
     for (unsigned int i = 0; i < 4; ++i)
-        psmCtorIdentity(matrices + 64u * i);
+        psmCtorIdentity(matrices + psmCtorOffset(64u * i));
 }
 
 static void psmCtorPointerVector(unsigned char* storage)
@@ -87,7 +96,7 @@ static void psmCtorParticleScratch(unsigned char* renderer, unsigned int records
 {
     void* records = ::renddx9abi::engineAlloc(0x460);
     if (records)
-        psmCtorZeroWords(static_cast<unsigned char*>(records), 0, 0x460 / 4);
+        ::memset(records, 0, 0x460);
     psmCtorField<void*>(renderer, recordsOffset) = records;
     psmCtorField<void*>(renderer, scratchOffset) = ::renddx9abi::engineAlloc(0x800);
 }
@@ -137,7 +146,7 @@ static void psmConstructParticleRenderer(unsigned char* renderer)
 {
     renderer[0] = 0;
     psmCtorField<int>(renderer, 4) = -1;
-    psmCtorPointerVector(renderer + 8);
+    psmCtorPointerVector(renderer + psmCtorOffset(8));
     psmCtorField<void*>(renderer, 0x18) = 0;
     psmCtorZeroWords(renderer, 0x20, 256u * 3u);
     psmCtorZeroWords(renderer, 0xC20, 256u * 3u);
@@ -145,25 +154,25 @@ static void psmConstructParticleRenderer(unsigned char* renderer)
     psmCtorField<unsigned int>(renderer, 0x1828) = 0;
     psmCtorField<unsigned int>(renderer, 0x1C2C) = 0;
     psmCtorField<unsigned int>(renderer, 0x1C30) = 0;
-    renderer[0x1C34] = 0;
+    psmCtorField<unsigned char>(renderer, 0x1C34) = 0;
     psmCtorZeroWords(renderer, 0x1C38, 6);
-    psmCtorParticleMatrices(renderer + 0x1C58);
-    psmCtorIdentity(renderer + 0x1D28);
-    renderer[0x1D6C] = 0;
+    psmCtorParticleMatrices(renderer + psmCtorOffset(0x1C58));
+    psmCtorIdentity(renderer + psmCtorOffset(0x1D28));
+    psmCtorField<unsigned char>(renderer, 0x1D6C) = 0;
     psmCtorField<unsigned int>(renderer, 0x1D70) = 0;
-    renderer[0x1D78] = 0;
-    renderer[0x1D79] = 0;
+    psmCtorField<unsigned char>(renderer, 0x1D78) = 0;
+    psmCtorField<unsigned char>(renderer, 0x1D79) = 0;
     psmCtorField<unsigned int>(renderer, 0x1D80) = 0;
     psmCtorField<unsigned int>(renderer, 0x1D84) = 0;
     for (unsigned int i = 0; i < 4; ++i)
         psmCtorField<float>(renderer, 0x1D8C + 4u * i) = 0.5f;
-    renderer[0x1D9C] = 1;
-    renderer[0x1D9D] = 0;
-    renderer[0x1D9E] = 0;
+    psmCtorField<unsigned char>(renderer, 0x1D9C) = 1;
+    psmCtorField<unsigned char>(renderer, 0x1D9D) = 0;
+    psmCtorField<unsigned char>(renderer, 0x1D9E) = 0;
     psmCtorField<void*>(renderer, 0x1DC0) = 0;
     psmCtorField<void*>(renderer, 0x1DC8) = 0;
     psmCtorField<void*>(renderer, 0x1DCC) = 0;
-    psmCtorPrimePointerVector(renderer + 8);
+    psmCtorPrimePointerVector(renderer + psmCtorOffset(8));
     psmCtorZeroWords(renderer, 0x182C, 256);
 
     const D3DVERTEXELEMENT9 declaration[] = {
@@ -212,19 +221,19 @@ static void psmConstructMeshParticleRenderer(unsigned char* renderer)
     psmCtorField<unsigned int>(renderer, 0x1C14) = 0;
     renderer[0x1C18] = 0;
     psmCtorZeroWords(renderer, 0x1C1C, 6);
-    psmCtorMeshMatrices(renderer + 0x1C3C);
-    renderer[0x1D3C] = 0;
+    psmCtorMeshMatrices(renderer + psmCtorOffset(0x1C3C));
+    psmCtorField<unsigned char>(renderer, 0x1D3C) = 0;
     psmCtorField<unsigned int>(renderer, 0x1D40) = 0;
-    renderer[0x1D48] = 0;
-    renderer[0x1D49] = 0;
+    psmCtorField<unsigned char>(renderer, 0x1D48) = 0;
+    psmCtorField<unsigned char>(renderer, 0x1D49) = 0;
     psmCtorField<unsigned int>(renderer, 0x1D50) = 0;
     psmCtorField<unsigned int>(renderer, 0x1D54) = 0;
     for (unsigned int i = 0; i < 4; ++i)
         psmCtorField<float>(renderer, 0x1D5C + 4u * i) = 0.5f;
-    renderer[0x1D6E] = 0;
-    renderer[0x1D6F] = 0;
-    renderer[0x1D6C] = 1;
-    renderer[0x1D6D] = 1;
+    psmCtorField<unsigned char>(renderer, 0x1D6E) = 0;
+    psmCtorField<unsigned char>(renderer, 0x1D6F) = 0;
+    psmCtorField<unsigned char>(renderer, 0x1D6C) = 1;
+    psmCtorField<unsigned char>(renderer, 0x1D6D) = 1;
     psmCtorZeroWords(renderer, 0x1D84, 3);
     psmCtorZeroWords(renderer, 0x1814, 256);
 }
@@ -250,32 +259,32 @@ static void psmConstructTrailRenderer(unsigned char* renderer)
 {
     PsmTrailDeviceListener* const listener = new (renderer) PsmTrailDeviceListener;
     psmCtorField<int>(renderer, 4) = -1;
-    psmCtorPointerVector(renderer + 8);
+    psmCtorPointerVector(renderer + psmCtorOffset(8));
     psmCtorField<void*>(renderer, 0x18) = 0;
     psmCtorZeroWords(renderer, 0x1C, 64u * 3u);
     psmCtorField<unsigned int>(renderer, 0x320) = 0;
     psmCtorField<unsigned int>(renderer, 0x724) = 0;
-    renderer[0x728] = 0;
+    psmCtorField<unsigned char>(renderer, 0x728) = 0;
     psmCtorZeroWords(renderer, 0x72C, 6);
-    psmCtorMeshMatrices(renderer + 0x74C);
+    psmCtorMeshMatrices(renderer + psmCtorOffset(0x74C));
     psmCtorField<float>(renderer, 0x868) = 300.0f;
-    renderer[0x84C] = 0;
+    psmCtorField<unsigned char>(renderer, 0x84C) = 0;
     psmCtorField<unsigned int>(renderer, 0x850) = 0;
-    renderer[0x858] = 0;
+    psmCtorField<unsigned char>(renderer, 0x858) = 0;
     psmCtorField<unsigned int>(renderer, 0x860) = 0;
     psmCtorField<unsigned int>(renderer, 0x864) = 0;
     for (unsigned int i = 0; i < 4; ++i)
         psmCtorField<float>(renderer, 0x874 + 4u * i) = 0.5f;
-    renderer[0x884] = 1;
+    psmCtorField<unsigned char>(renderer, 0x884) = 1;
     psmCtorField<float>(renderer, 0x86C) =
         psmCtorField<float>(renderer, 0x868) * psmCtorField<float>(renderer, 0x868);
-    renderer[0x885] = 1;
-    renderer[0x886] = 0;
-    renderer[0x887] = 0;
+    psmCtorField<unsigned char>(renderer, 0x885) = 1;
+    psmCtorField<unsigned char>(renderer, 0x886) = 0;
+    psmCtorField<unsigned char>(renderer, 0x887) = 0;
     psmCtorField<unsigned int>(renderer, 0x8AC) = 0;
     psmCtorField<void*>(renderer, 0x8B4) = 0;
     psmCtorZeroWords(renderer, 0x8D8, 15);
-    psmCtorPrimePointerVector(renderer + 8);
+    psmCtorPrimePointerVector(renderer + psmCtorOffset(8));
     psmCtorZeroWords(renderer, 0x324, 256);
     psmCtorZeroWords(renderer, 0x8B8, 4);
     psmCtorField<void*>(renderer, 0x8D8) =
@@ -302,27 +311,27 @@ static void psmConstructNsaParticleRenderer(unsigned char* renderer)
     renderer[0] = 0;
     psmCtorField<unsigned int>(renderer, 4) = 0;
     psmCtorField<int>(renderer, 8) = -1;
-    psmCtorPointerVector(renderer + 0xC);
+    psmCtorPointerVector(renderer + psmCtorOffset(0xC));
     psmCtorField<void*>(renderer, 0x1C) = 0;
     psmCtorField<unsigned int>(renderer, 0x420) = 0;
-    renderer[0x424] = 0;
+    psmCtorField<unsigned char>(renderer, 0x424) = 0;
     psmCtorZeroWords(renderer, 0x428, 6);
     psmCtorField<unsigned int>(renderer, 0x444) = 0;
-    psmCtorParticleMatrices(renderer + 0x448);
-    renderer[0x518] = 0;
+    psmCtorParticleMatrices(renderer + psmCtorOffset(0x448));
+    psmCtorField<unsigned char>(renderer, 0x518) = 0;
     psmCtorField<unsigned int>(renderer, 0x51C) = 0;
-    renderer[0x520] = 0;
+    psmCtorField<unsigned char>(renderer, 0x520) = 0;
     psmCtorField<unsigned int>(renderer, 0x528) = 0;
     psmCtorField<unsigned int>(renderer, 0x52C) = 0;
     for (unsigned int i = 0; i < 4; ++i)
         psmCtorField<float>(renderer, 0x534 + 4u * i) = 0.5f;
-    renderer[0x544] = 1;
-    renderer[0x545] = 0;
-    renderer[0x546] = 0;
+    psmCtorField<unsigned char>(renderer, 0x544) = 1;
+    psmCtorField<unsigned char>(renderer, 0x545) = 0;
+    psmCtorField<unsigned char>(renderer, 0x546) = 0;
     psmCtorField<void*>(renderer, 0x55C) = 0;
     psmCtorField<void*>(renderer, 0x564) = 0;
     psmCtorField<void*>(renderer, 0x568) = 0;
-    psmCtorPrimePointerVector(renderer + 0xC);
+    psmCtorPrimePointerVector(renderer + psmCtorOffset(0xC));
     psmCtorZeroWords(renderer, 0x20, 256);
 
     const D3DVERTEXELEMENT9 declaration[] = {

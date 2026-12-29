@@ -117,7 +117,7 @@ DecalManager::DecalManager()
     , m_decalGeomClipAngle(60.0f)
     , m_atlas(0)
 {
-    void* const storage = ::renddx9abi::engineAlloc(0x14u);                // sub_1005F320(0x14)
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(dx9rend::TextureAtlas));
     m_atlas = storage ? dx9rend::textureAtlasCtor(storage) : 0;
     initPool();
     recomputeFades();                                                      // inline, 0x101253C3..
@@ -187,7 +187,7 @@ void* DecalManager::createClient(void* owner)
     if (!m_enabled)
         return 0;
 
-    void* const storage = ::renddx9abi::engineAlloc(0x44u);                // sub_1005F320(0x44)
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(DecalObject));
     DecalObject* const object =
         storage ? new (storage) DecalObject(static_cast<world::IObject*>(owner)) : 0;
     bool inserted = false;

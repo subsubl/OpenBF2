@@ -131,7 +131,7 @@ bool RoadCompiledTemplate::isLoaded() const { return m_loaded != 0; }
 //   template the manager already marked is never loaded here, loaded or not.
 void* RoadCompiledTemplate::createInstance()
 {
-    void* const storage = ::renddx9abi::engineAlloc(0x194);
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(RoadCompiled));
     RoadCompiled* const instance = storage ? new (storage) RoadCompiled(this) : 0;
     m_instances.insert(m_instances.head, instance);                          // push_back
 
@@ -233,7 +233,7 @@ IBase* __fastcall createRoadCompiledTemplate(unsigned int iid, IBase* outer)
     if (outer)
         return 0;
 
-    void* const storage = ::renddx9abi::engineAlloc(0x70);
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(RoadCompiledTemplate));
     RoadCompiledTemplate* self = 0;
     if (storage)
         self = new (storage) RoadCompiledTemplate();

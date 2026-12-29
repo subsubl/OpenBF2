@@ -176,22 +176,35 @@ extern const unsigned int IID_ILightManager = 0xB801DCF9u;
 
 namespace {
 
+#if defined(_M_IX86) || defined(__i386__)
 static const unsigned int kLightManagerSize = 0x980u;      // RefFactory_geom_LightManager
+#else
+static const unsigned int kLightManagerSize = 0x980u * 2u; // 2x offset scaling on 64-bit
+#endif
 
 extern const void* const kPrimaryVtable[189];
 extern const void* const kDeviceLostVtable[3];
 extern const void* const kRenderPathVtable[6];
 
+inline unsigned int lmOffset(unsigned int offset)
+{
+#if defined(_M_IX86) || defined(__i386__)
+    return offset;
+#else
+    return offset * 2u;
+#endif
+}
+
 template <typename T>
 inline T& lmField(void* self, unsigned int offset)
 {
-    return *reinterpret_cast<T*>(static_cast<unsigned char*>(self) + offset);
+    return *reinterpret_cast<T*>(static_cast<unsigned char*>(self) + lmOffset(offset));
 }
 
 template <typename T>
 inline const T& lmField(const void* self, unsigned int offset)
 {
-    return *reinterpret_cast<const T*>(static_cast<const unsigned char*>(self) + offset);
+    return *reinterpret_cast<const T*>(static_cast<const unsigned char*>(self) + lmOffset(offset));
 }
 
 inline void lmSetVec3(void* self, unsigned int offset, float x, float y, float z)
@@ -4846,10 +4859,10 @@ void destroyLightManager(void* self)
     lmField<IDirect3DDevice9*>(self, 0x908)->Release();
     dx9rend::unregisterDeviceLostResetListener(
         reinterpret_cast<dx9rend::DeviceLostResetListener*>(
-            static_cast<unsigned char*>(self) + 4));
+            static_cast<unsigned char*>(self) + lmOffset(4)));
     dx9rend::unregisterRenderPathListener(
         reinterpret_cast<dx9rend::RenderPathListener*>(
-            static_cast<unsigned char*>(self) + 8));
+            static_cast<unsigned char*>(self) + lmOffset(8)));
 
     destroyVectorStorage(lmField<vc71::vector_layout>(self, 0x970));
     destroyShadowTree(effects, false);
@@ -6626,55 +6639,61 @@ void LightManager::registerShadowEffect(int reflectionTypeId, dx9rend::Effect* e
     lm_registerShadowEffect(this, 0, reflectionTypeId, effect);
 }
 
-// The explicit host table requires plain x86 entry points. Keeping these adapters nested under
-// LightManager makes the boundary unmistakable; every adapter immediately enters the corresponding
-// qualified member body and none performs a vtable lookup.
+// The explicit host table requires plain x86 entry points on 32-bit MSVC (with dummy EDX).
+// On 64-bit System V AMD64, __fastcall is empty so no dummy parameter may be present.
+#if defined(_M_IX86) || defined(__i386__)
+#define BF2_LM_THIS void* self, void*
+#define BF2_LM_ARGS void* self, void*,
+#else
+#define BF2_LM_THIS void* self
+#define BF2_LM_ARGS void* self,
+#endif
 struct LightManager::HostAbi
 {
     static LightManager& object(void* self) { return *static_cast<LightManager*>(self); }
 
-    static void __fastcall addRef(void* self, void*) { object(self).LightManager::addRef(); }
-    static int __fastcall getRef(void* self, void*) { return object(self).LightManager::getRef(); }
-    static int __fastcall release(void* self, void*) { return object(self).LightManager::release(); }
-    static void* __fastcall queryInterface(void* self, void*, unsigned int iid)
+    static void __fastcall addRef(BF2_LM_THIS) { object(self).LightManager::addRef(); }
+    static int __fastcall getRef(BF2_LM_THIS) { return object(self).LightManager::getRef(); }
+    static int __fastcall release(BF2_LM_THIS) { return object(self).LightManager::release(); }
+    static void* __fastcall queryInterface(BF2_LM_ARGS unsigned int iid)
     { return object(self).LightManager::queryInterface(iid); }
-    static void __fastcall update(void* self, void*, double time)
+    static void __fastcall update(BF2_LM_ARGS double time)
     { object(self).LightManager::update(time); }
-    static void __fastcall getLightsByMask(void* self, void*, vc71::vector_layout* out,
+    static void __fastcall getLightsByMask(BF2_LM_ARGS vc71::vector_layout* out,
                                            unsigned int required, unsigned int forbidden)
     { object(self).LightManager::getLightsByMask(*out, required, forbidden); }
-    static void __fastcall getVisibleLightsByMask(void* self, void*, vc71::vector_layout* out,
+    static void __fastcall getVisibleLightsByMask(BF2_LM_ARGS vc71::vector_layout* out,
                                                   unsigned int required, unsigned int forbidden)
     { object(self).LightManager::getVisibleLightsByMask(*out, required, forbidden); }
-    static int __fastcall getStaticMeshShadowLod(void* self, void*)
+    static int __fastcall getStaticMeshShadowLod(BF2_LM_THIS)
     { return object(self).LightManager::getStaticMeshShadowLod(); }
-    static void __fastcall setBundledMeshShadowLod(void* self, void*, int lod)
+    static void __fastcall setBundledMeshShadowLod(BF2_LM_ARGS int lod)
     { object(self).LightManager::setBundledMeshShadowLod(lod); }
-    static int __fastcall getBundledMeshShadowLod(void* self, void*)
+    static int __fastcall getBundledMeshShadowLod(BF2_LM_THIS)
     { return object(self).LightManager::getBundledMeshShadowLod(); }
-    static int __fastcall getShadowMergeLodLimit(void* self, void*)
+    static int __fastcall getShadowMergeLodLimit(BF2_LM_THIS)
     { return object(self).LightManager::getShadowMergeLodLimit(); }
-    static void __fastcall gatherLights(void* self, void*, const Vec3* position, float radius,
+    static void __fastcall gatherLights(BF2_LM_ARGS const Vec3* position, float radius,
                                         vc71::vector_layout* out, unsigned int maxLights,
                                         unsigned int required, unsigned int forbidden,
                                         unsigned char occlusionTest)
     { object(self).LightManager::gatherLights(*position, radius, *out, maxLights, required,
                                               forbidden, occlusionTest != 0); }
-    static void __fastcall gatherLightsForGeometry(void* self, void*, void* geometry,
+    static void __fastcall gatherLightsForGeometry(BF2_LM_ARGS void* geometry,
                                                    vc71::vector_layout* out,
                                                    unsigned int maxLights, unsigned int required,
                                                    unsigned int forbidden, int occlusionTest)
     { object(self).LightManager::gatherLightsForGeometry(geometry, *out, maxLights, required,
                                                          forbidden, occlusionTest != 0); }
-    static void __fastcall setSkyLight(void* self, void*, world::LightSource* light)
+    static void __fastcall setSkyLight(BF2_LM_ARGS world::LightSource* light)
     { object(self).LightManager::setSkyLight(light); }
-    static world::LightSource* __fastcall getSkyLight(void* self, void*)
+    static world::LightSource* __fastcall getSkyLight(BF2_LM_THIS)
     { return object(self).LightManager::getSkyLight(); }
 
 #define BF2_LIGHT_HOST_COLOR(Name)                                                \
-    static void __fastcall set##Name(void* self, void*, const Vec3* color)         \
+    static void __fastcall set##Name(BF2_LM_ARGS const Vec3* color)               \
     { object(self).LightManager::set##Name(*color); }                              \
-    static const Vec3* __fastcall get##Name(void* self, void*)                     \
+    static const Vec3* __fastcall get##Name(BF2_LM_THIS)                          \
     { return &object(self).LightManager::get##Name(); }
 
     BF2_LIGHT_HOST_COLOR(SkyColor)
@@ -6692,23 +6711,23 @@ struct LightManager::HostAbi
 
 #undef BF2_LIGHT_HOST_COLOR
 
-    static void __fastcall setGroundHemi(void* self, void*, const LightManagerHostString* name)
+    static void __fastcall setGroundHemi(BF2_LM_ARGS const LightManagerHostString* name)
     { object(self).LightManager::setGroundHemi(*name); }
-    static const vc71::string* __fastcall getGroundHemi(void* self, void*)
+    static const vc71::string* __fastcall getGroundHemi(BF2_LM_THIS)
     { return &object(self).LightManager::getGroundHemi(); }
-    static void __fastcall setHemiLerpBias(void* self, void*, float bias)
+    static void __fastcall setHemiLerpBias(BF2_LM_ARGS float bias)
     { object(self).LightManager::setHemiLerpBias(bias); }
-    static float __fastcall getHemiLerpBias(void* self, void*)
+    static float __fastcall getHemiLerpBias(BF2_LM_THIS)
     { return object(self).LightManager::getHemiLerpBias(); }
-    static void __fastcall setLightCullDistance(void* self, void*, float value)
+    static void __fastcall setLightCullDistance(BF2_LM_ARGS float value)
     { object(self).LightManager::setLightCullDistance(value); }
-    static float __fastcall getLightCullDistance(void* self, void*)
+    static float __fastcall getLightCullDistance(BF2_LM_THIS)
     { return object(self).LightManager::getLightCullDistance(); }
 
 #define BF2_LIGHT_HOST_INT_PROPERTY(Name)                                         \
-    static void __fastcall set##Name(void* self, void*, int value)                 \
+    static void __fastcall set##Name(BF2_LM_ARGS int value)                       \
     { object(self).LightManager::set##Name(value); }                                \
-    static int __fastcall get##Name(void* self, void*)                              \
+    static int __fastcall get##Name(BF2_LM_THIS)                                  \
     { return object(self).LightManager::get##Name(); }
 
     BF2_LIGHT_HOST_INT_PROPERTY(MaxLightsPerBundledMesh)
@@ -6719,19 +6738,19 @@ struct LightManager::HostAbi
 
 #undef BF2_LIGHT_HOST_INT_PROPERTY
 
-    static void __fastcall addLight(void* self, void*, world::LightSource* light)
+    static void __fastcall addLight(BF2_LM_ARGS world::LightSource* light)
     { object(self).LightManager::addLight(light); }
-    static void __fastcall removeLight(void* self, void*, world::LightSource* light)
+    static void __fastcall removeLight(BF2_LM_ARGS world::LightSource* light)
     { object(self).LightManager::removeLight(light); }
-    static void __fastcall enableLight(void* self, void*, world::LightSource* light)
+    static void __fastcall enableLight(BF2_LM_ARGS world::LightSource* light)
     { object(self).LightManager::enableLight(light); }
-    static void __fastcall disableLight(void* self, void*, world::LightSource* light)
+    static void __fastcall disableLight(BF2_LM_ARGS world::LightSource* light)
     { object(self).LightManager::disableLight(light); }
 
 #define BF2_LIGHT_HOST_BOOL_PROPERTY(Name)                                        \
-    static void __fastcall set##Name(void* self, void*, bool value)                \
+    static void __fastcall set##Name(BF2_LM_ARGS bool value)                      \
     { object(self).LightManager::set##Name(value); }                                \
-    static bool __fastcall get##Name(void* self, void*)                             \
+    static bool __fastcall get##Name(BF2_LM_THIS)                                 \
     { return object(self).LightManager::get##Name(); }
 
     BF2_LIGHT_HOST_BOOL_PROPERTY(ShadowStaticFeature)
@@ -6742,9 +6761,9 @@ struct LightManager::HostAbi
 #undef BF2_LIGHT_HOST_BOOL_PROPERTY
 
 #define BF2_LIGHT_HOST_FLOAT_PROPERTY(Name)                                       \
-    static void __fastcall set##Name(void* self, void*, float value)               \
+    static void __fastcall set##Name(BF2_LM_ARGS float value)                     \
     { object(self).LightManager::set##Name(value); }                                \
-    static float __fastcall get##Name(void* self, void*)                            \
+    static float __fastcall get##Name(BF2_LM_THIS)                                \
     { return object(self).LightManager::get##Name(); }
 
     BF2_LIGHT_HOST_FLOAT_PROPERTY(SkinnedMeshShaderLodDistance)
@@ -6759,63 +6778,65 @@ struct LightManager::HostAbi
 
 #undef BF2_LIGHT_HOST_FLOAT_PROPERTY
 
-    static const Vec2* __fastcall getLightMapAmbientAlphaCutoffRange(void* self, void*)
+    static const Vec2* __fastcall getLightMapAmbientAlphaCutoffRange(BF2_LM_THIS)
     { return &object(self).LightManager::getLightMapAmbientAlphaCutoffRange(); }
-    static void __fastcall setLightMapAmbientAlphaCutoffRange(void* self, void*, const Vec2* range)
+    static void __fastcall setLightMapAmbientAlphaCutoffRange(BF2_LM_ARGS const Vec2* range)
     { object(self).LightManager::setLightMapAmbientAlphaCutoffRange(*range); }
-    static void __fastcall setShadowSunHeightOverFade(void* self, void*, const Vec2* range)
+    static void __fastcall setShadowSunHeightOverFade(BF2_LM_ARGS const Vec2* range)
     { object(self).LightManager::setShadowSunHeightOverFade(*range); }
-    static const Vec2* __fastcall getShadowSunHeightOverFade(void* self, void*)
+    static const Vec2* __fastcall getShadowSunHeightOverFade(BF2_LM_THIS)
     { return &object(self).LightManager::getShadowSunHeightOverFade(); }
-    static float __fastcall sampleSimpleShadowMap(void* self, void*, float x, float z)
+    static float __fastcall sampleSimpleShadowMap(BF2_LM_ARGS float x, float z)
     { return object(self).LightManager::sampleSimpleShadowMap(x, z); }
-    static float __fastcall sampleSimpleShadowMapIO(void* self, void*, float x, float z)
+    static float __fastcall sampleSimpleShadowMapIO(BF2_LM_ARGS float x, float z)
     { return object(self).LightManager::sampleSimpleShadowMapIO(x, z); }
-    static float __fastcall sampleSimpleShadowMapIOTexel(void* self, void*, int x, int z)
+    static float __fastcall sampleSimpleShadowMapIOTexel(BF2_LM_ARGS int x, int z)
     { return object(self).LightManager::sampleSimpleShadowMapIOTexel(x, z); }
-    static float __fastcall sampleSimpleShadowMapTexel(void* self, void*, int x, int z)
+    static float __fastcall sampleSimpleShadowMapTexel(BF2_LM_ARGS int x, int z)
     { return object(self).LightManager::sampleSimpleShadowMapTexel(x, z); }
 
-    static void __fastcall renderShadowMaps(void* self, void*)
+    static void __fastcall renderShadowMaps(BF2_LM_THIS)
     { object(self).LightManager::renderShadowMaps(); }
-    static void __fastcall setSunDirection(void* self, void*, Vec3 value)
+    static void __fastcall setSunDirection(BF2_LM_ARGS Vec3 value)
     { object(self).LightManager::setSunDirection(value); }
-    static Vec3* __fastcall getSunDirection(void* self, void*, Vec3* out)
+    static Vec3* __fastcall getSunDirection(BF2_LM_ARGS Vec3* out)
     { *out = object(self).LightManager::getSunDirection(); return out; }
-    static void __fastcall setSunColor(void* self, void*, Vec3 value)
+    static void __fastcall setSunColor(BF2_LM_ARGS Vec3 value)
     { object(self).LightManager::setSunColor(value); }
-    static Vec3* __fastcall getSunColor(void* self, void*, Vec3* out)
+    static Vec3* __fastcall getSunColor(BF2_LM_ARGS Vec3* out)
     { *out = object(self).LightManager::getSunColor(); return out; }
-    static void __fastcall setSunSpecColor(void* self, void*, Vec3 value)
+    static void __fastcall setSunSpecColor(BF2_LM_ARGS Vec3 value)
     { object(self).LightManager::setSunSpecColor(value); }
-    static Vec3* __fastcall getSunSpecColor(void* self, void*, Vec3* out)
+    static Vec3* __fastcall getSunSpecColor(BF2_LM_ARGS Vec3* out)
     { *out = object(self).LightManager::getSunSpecColor(); return out; }
-    static void __fastcall setSunEnabled(void* self, void*, bool enabled)
+    static void __fastcall setSunEnabled(BF2_LM_ARGS bool enabled)
     { object(self).LightManager::setSunEnabled(enabled); }
-    static bool __fastcall getSunEnabled(void* self, void*)
+    static bool __fastcall getSunEnabled(BF2_LM_THIS)
     { return object(self).LightManager::getSunEnabled(); }
     static void __fastcall registerShadowEffect(
-        void* self, void*, int reflectionTypeId, dx9rend::Effect* effect)
+        BF2_LM_ARGS int reflectionTypeId, dx9rend::Effect* effect)
     { object(self).LightManager::registerShadowEffect(reflectionTypeId, effect); }
-    static void __fastcall loadSimpleShadowMaps(void* self, void*)
+    static void __fastcall loadSimpleShadowMaps(BF2_LM_THIS)
     { object(self).LightManager::loadSimpleShadowMaps(); }
+#undef BF2_LM_THIS
+#undef BF2_LM_ARGS
 };
 
 namespace {
 
 void __fastcall lm_deviceLost(void* self, void*)
 {
-    releaseShadowResources(static_cast<unsigned char*>(self) - 4, true);
+    releaseShadowResources(static_cast<unsigned char*>(self) - lmOffset(4), true);
 }
 void __fastcall lm_deviceReset(void* self, void*)
 {
-    createShadowResourcesBody(static_cast<unsigned char*>(self) - 4);
+    createShadowResourcesBody(static_cast<unsigned char*>(self) - lmOffset(4));
 }
 void __fastcall lm_deviceNull(void*, void*) {}
 
 void __fastcall lm_renderPathActivated(void* self, void*, int path)
 {
-    void* const base = static_cast<unsigned char*>(self) - 8;
+    void* const base = static_cast<unsigned char*>(self) - lmOffset(8);
     rebuildShadowAtlas(base);
     if (path == 2)
     {
@@ -7157,8 +7178,8 @@ void constructLightManager(void* self)
     lmField<unsigned char>(self, 0x268) = 1;
     lmField<unsigned int>(self, 0x274) = 0;
 
-    new (static_cast<unsigned char*>(self) + 0x278) Frustum();
-    new (static_cast<unsigned char*>(self) + 0x460) Frustum();
+    new (static_cast<unsigned char*>(self) + lmOffset(0x278)) Frustum();
+    new (static_cast<unsigned char*>(self) + lmOffset(0x460)) Frustum();
     setIdentityMatrix(self, 0x648);
     setIdentityMatrix(self, 0x688);
     setIdentityMatrix(self, 0x6C8);
@@ -7253,10 +7274,10 @@ void constructLightManager(void* self)
 
     dx9rend::registerDeviceLostResetListener(
         reinterpret_cast<dx9rend::DeviceLostResetListener*>(
-            static_cast<unsigned char*>(self) + 4), 4);
+            static_cast<unsigned char*>(self) + lmOffset(4)), 4);
     dx9rend::registerRenderPathListener(
         reinterpret_cast<dx9rend::RenderPathListener*>(
-            static_cast<unsigned char*>(self) + 8));
+            static_cast<unsigned char*>(self) + lmOffset(8)));
     createSmallLightTextures(self);
     reserveEmptyVector(lmField<vc71::vector_layout>(self, 0x79C), 150, 0x498);
 

@@ -16,12 +16,23 @@
 namespace vc71 {
 
 // The node, exactly as _Buynode shapes it.
+#if defined(_M_IX86) || defined(__i386__)
+static const unsigned int kMapNodeValueOffset = 28u;
+#else
+static const unsigned int kMapNodeValueOffset =
+    static_cast<unsigned int>((sizeof(vc71::string) + sizeof(void*) - 1) & ~(sizeof(void*) - 1));
+#endif
+
 struct map_node
 {
     map_node*     left;     // +0
-    map_node*     parent;   // +4
-    map_node*     right;    // +8
+    map_node*     parent;   // +4 (+8 on x64)
+    map_node*     right;    // +8 (+16 on x64)
+#if defined(_M_IX86) || defined(__i386__)
     char          value[32];// +12  28-byte key + 4-byte value; see the note on _Buynode
+#else
+    char          value[kMapNodeValueOffset + sizeof(void*)];
+#endif
     unsigned char color;    // +44  1 == black
     unsigned char isNil;    // +45
     unsigned char pad[2];   // +46  to the 4-byte alignment the 0x30 allocation implies
@@ -34,7 +45,7 @@ static_assert(sizeof(map_node) == 0x30, "_Buynode (0x100B1AA3) allocates 0x30");
 // The value half of _Myval, at node+40. Every consumer read so far treats it as a pointer.
 inline void* mapNodeValue(const map_node* node)
 {
-    return *reinterpret_cast<void* const*>(node->value + 28);
+    return *reinterpret_cast<void* const*>(node->value + kMapNodeValueOffset);
 }
 
 struct map_layout
@@ -48,6 +59,10 @@ struct map_layout
     void construct(unsigned nodeSize = 0x30)
     {
         comp = 0;
+#if !defined(_M_IX86) && !defined(__i386__)
+        if (nodeSize < sizeof(map_node))
+            nodeSize = static_cast<unsigned>(sizeof(map_node));
+#endif
 
         unsigned char* node = static_cast<unsigned char*>(::renddx9abi::engineAlloc(nodeSize));
         if (node)
@@ -492,7 +507,7 @@ inline const char* mapNodeKey(const map_node* node)
 
 inline void*& mapNodeValueRef(map_node* node)
 {
-    return *reinterpret_cast<void**>(node->value + 28);
+    return *reinterpret_cast<void**>(node->value + kMapNodeValueOffset);
 }
 
 // Returns the node whose key equals `key`, or null. Never allocates.
@@ -562,6 +577,10 @@ inline map_node* mapInsert(map_layout& m, unsigned nodeSize, const char* key)
         }
     }
 
+#if !defined(_M_IX86) && !defined(__i386__)
+    if (nodeSize < sizeof(map_node))
+        nodeSize = static_cast<unsigned>(sizeof(map_node));
+#endif
     unsigned char* raw = static_cast<unsigned char*>(::renddx9abi::engineAlloc(nodeSize));
     if (!raw)
         return 0;
@@ -845,6 +864,10 @@ inline map_node* mapInsertInsensitive(map_layout& m, unsigned nodeSize,
         }
     }
 
+#if !defined(_M_IX86) && !defined(__i386__)
+    if (nodeSize < sizeof(map_node))
+        nodeSize = static_cast<unsigned>(sizeof(map_node));
+#endif
     unsigned char* raw = static_cast<unsigned char*>(::renddx9abi::engineAlloc(nodeSize));
     if (!raw)
         return 0;

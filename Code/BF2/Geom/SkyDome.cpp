@@ -1404,7 +1404,7 @@ IBase* __fastcall createSkyDome(unsigned int iid, IBase* outer)
 {
     if (outer)
         return 0;
-    void* const storage = ::renddx9abi::engineAlloc(0x1D4);
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(SkyDome));
     SkyDome* const self = storage ? new (storage) SkyDome() : 0;
     void* const itf = self->queryInterface(iid);
     if (!itf)

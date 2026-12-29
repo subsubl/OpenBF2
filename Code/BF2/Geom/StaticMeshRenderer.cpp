@@ -176,7 +176,7 @@ void __fastcall smr_handleEvent(void* self, void*, int category, unsigned int id
         return;
 
     StaticMeshRenderer* const renderer = reinterpret_cast<StaticMeshRenderer*>(
-        static_cast<unsigned char*>(self) - 0x24);
+        static_cast<unsigned char*>(self) - offsetof(StaticMeshRenderer, m_ehVptr));
     for (unsigned int i = 0; i < 10u; ++i)
     {
         dx9rend::TextureAtlas* const atlas = renderer->m_lightmapAtlases[i];   // [esi]
@@ -324,7 +324,7 @@ void constructStaticMeshRenderer(StaticMeshRenderer* self)
     // an allocation failure publishes a NULL singleton rather than leaving the cell alone.
     if (!g_staticMeshStateManager)
     {
-        void* const storage = ::renddx9abi::engineAlloc(0x38);
+        void* const storage = ::renddx9abi::engineAlloc(sizeof(StaticMeshStateManager));
         g_staticMeshStateManager = storage ? staticMeshStateManagerConstruct(storage) : 0;
     }
 }
@@ -580,10 +580,10 @@ IBase* __fastcall createStaticMeshRenderer(unsigned int iid, IBase* outer)
 {
     if (outer)
         return 0;
-    void* storage = ::renddx9abi::engineAlloc(kStaticMeshRendererSize);
+    void* storage = ::renddx9abi::engineAlloc(sizeof(StaticMeshRenderer));
     if (!storage)
         return 0;
-    ::memset(storage, 0, kStaticMeshRendererSize);
+    ::memset(storage, 0, sizeof(StaticMeshRenderer));
     StaticMeshRenderer* self = static_cast<StaticMeshRenderer*>(storage);
     constructStaticMeshRenderer(self);
 
