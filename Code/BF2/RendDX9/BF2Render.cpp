@@ -427,7 +427,12 @@ private:
     float        m_near;                 // +0x594  (357) ctor: 0.01
     float        m_far;                  // +0x598  (358) ctor: 15.0
     float        m_f59C;                 // +0x59C  (359) ctor: 6.0
+#if defined(_M_IX86) || defined(__i386__)
     char         m_tail1aBeforeRenderAheadLimit[0x5B8 - 0x5A0]; // +0x5A0 .. +0x5B7
+#else
+    char         m_tail1aBeforeRenderAheadLimit[4];
+    void*        m_frameFences[5];
+#endif
     unsigned int m_renderAheadLimit;                            // +0x5B8, ctor 2, max 5
     char         m_tail1aAfterRenderAheadLimit[0x5C0 - 0x5BC];  // +0x5BC .. +0x5BF
     // dword 368. initialize releases whatever is here, then replaces it with a fresh
@@ -879,6 +884,10 @@ Renderer::Renderer()
     for (unsigned int i = 0; i < sizeof(m_baseStorage); ++i) m_baseStorage[i] = 0;
     for (unsigned int i = 0; i < sizeof(m_tail1aBeforeRenderAheadLimit); ++i)
         m_tail1aBeforeRenderAheadLimit[i] = 0;
+#if !defined(_M_IX86) && !defined(__i386__)
+    for (int i = 0; i < 5; ++i)
+        m_frameFences[i] = 0;
+#endif
     m_renderAheadLimit = 0;
     for (unsigned int i = 0; i < sizeof(m_tail1aAfterRenderAheadLimit); ++i)
         m_tail1aAfterRenderAheadLimit[i] = 0;
@@ -1324,7 +1333,11 @@ bool Renderer::initialize()
 
     // Create the five event queries used as the frame-latency fence ring.
     {
-        void** slot = reinterpret_cast<void**>(reinterpret_cast<char*>(this) + 0x5A4);
+#if defined(_M_IX86) || defined(__i386__)
+        void** slot = reinterpret_cast<void**>(m_tail1aBeforeRenderAheadLimit + 4);
+#else
+        void** slot = m_frameFences;
+#endif
         for (int i = 0; i < 5; ++i)
             slot[i] = queryManagerCreateQuery(D3DQUERYTYPE_EVENT);
 

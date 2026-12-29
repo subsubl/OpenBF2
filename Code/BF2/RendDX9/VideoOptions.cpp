@@ -941,15 +941,16 @@ bool __fastcall videoOptions_setDynamicOption(BF2_VO_ARGS int index, const ::ren
         const unsigned int count = vo->modeCache.first
             ? static_cast<unsigned int>((vo->modeCache.last - vo->modeCache.first) / sizeof(Mode40))
             : 0u;
+        ::renddx9abi::logf("VideoOptions::setDynamicOption: vo=%p found=%d count=%u modeCache=(%p,%p) resList=(%p,%p)",
+                           vo, found, count,
+                           static_cast<const void*>(vo->modeCache.first),
+                           static_cast<const void*>(vo->modeCache.last),
+                           static_cast<const void*>(vo->resList.first),
+                           static_cast<const void*>(vo->resList.last));
         if (static_cast<unsigned int>(found) < count)
         {
             Mode40* rec = reinterpret_cast<Mode40*>(vo->modeCache.first) + found;
             buildAAList(vo, rec);
-        }
-        else
-        {
-            ::renddx9abi::logf("VideoOptions::setDynamicOption: modeCache out of bounds (found=%d count=%u first=%p)",
-                               found, count, static_cast<const void*>(vo->modeCache.first));
         }
     }
     return changed;
@@ -1422,10 +1423,13 @@ void videoOptionsInitialize(void* base)
     // This avoids the startup benchmark and its 800x600/AA-off reset; profile application
     // supplies requested settings later.
 
-    ::renddx9abi::logf("VideoOptions::initialize: %dx%d @%dHz skipMip=%d; quality row = all 2 "
-                       "(getQuality(0)=%d terrain, getQuality(7)=%d filter); maxQuality[7]=%d",
+    ::renddx9abi::logf("VideoOptions::initialize: %dx%d @%dHz skipMip=%d; vo=%p minusOneDC=%d modeCache=(%p,%p) resList=(%p,%p)",
                        vo->windowSizeX, vo->windowSizeY, vo->refreshHz, vo->skipMipLevels,
-                       vo->quality[0], vo->quality[7], vo->maxQuality[7]);
+                       vo, vo->minusOneDC,
+                       static_cast<const void*>(vo->modeCache.first),
+                       static_cast<const void*>(vo->modeCache.last),
+                       static_cast<const void*>(vo->resList.first),
+                       static_cast<const void*>(vo->resList.last));
 }
 
 } // namespace dx9rend
