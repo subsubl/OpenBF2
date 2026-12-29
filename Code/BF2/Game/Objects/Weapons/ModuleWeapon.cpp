@@ -919,6 +919,12 @@ BF2_CONSOLE_FIELD(cannotFireGuiIndex,  int,   activeFireArm(), m_cannotFireGuiIn
 BF2_CONSOLE_FIELD(cannotFireTimer,     float, activeFireArm(), m_cannotFireTimer,     kWeaponConsoleTag)
 BF2_CONSOLE_FIELD(crosshairFireTime,   float, activeFireArm(), m_crosshairFireTime,   kWeaponConsoleTag)
 
+void fh2SetActiveZoomFactor(int index, float factor)
+{
+    if (DefaultZoomCompTemplate* const comp = activeDefaultZoomCompTemplate())
+        comp->setZoomFactor(index, factor);
+}
+
 } // namespace world
 } // namespace hfe
 } // namespace dice

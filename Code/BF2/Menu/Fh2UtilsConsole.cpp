@@ -16,6 +16,10 @@
 #include <string>
 #include <vector>
 
+namespace dice { namespace hfe { namespace world {
+void fh2SetActiveZoomFactor(int index, float factor);
+} } }
+
 namespace dice { namespace hfe { namespace hud {
 namespace {
 
@@ -419,6 +423,17 @@ public:
     void executeObjectMethod() override {}
 };
 
+class SetZoomFactorBinding final : public Fh2UtilsBindingBase {
+public:
+    SetZoomFactorBinding()
+        : Fh2UtilsBindingBase("fh2utils", "zoom.setZoomFactor", 2, 2) {}
+    void executeObjectMethod() override
+    {
+        if (arg(0).empty() || arg(1).empty()) return;
+        world::fh2SetActiveZoomFactor(std::atoi(arg(0).c_str()), parseFloat(arg(1)));
+    }
+};
+
 SettingsRepoStringGetBinding g_settingsRepoStringGet;
 ToggleableHudSettingsBinding g_toggleableHudSettings;
 BindMinimapAlphaBinding g_bindMinimapAlpha;
@@ -437,6 +452,7 @@ IngameChatListSettingsBinding g_ingameChatListSettings;
 SetIngameChatFadeTimeBinding g_setIngameChatFadeTime;
 CreateSniperRangingConfigBinding g_createSniperRangingConfig;
 SniperSaveScriptBinding g_sniperSaveScript;
+SetZoomFactorBinding g_setZoomFactor;
 
 } // namespace
 
