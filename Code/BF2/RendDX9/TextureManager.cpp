@@ -682,7 +682,7 @@ EngineTexture* TextureManager::create2DOrVolumeTexture(unsigned int w, unsigned 
 
     if (!tex)
     {
-        void* storage = ::renddx9abi::engineAlloc(0x7C);
+        void* storage = ::renddx9abi::engineAlloc(sizeof(EngineTexture));
         tex = storage ? textureCtor(storage) : 0;
     }
 
@@ -730,7 +730,7 @@ EngineTexture* TextureManager::createCubeTexture(unsigned int w, unsigned int fo
 {
     if (!tex)
     {
-        void* storage = ::renddx9abi::engineAlloc(0x7C);
+        void* storage = ::renddx9abi::engineAlloc(sizeof(EngineTexture));
         tex = storage ? textureCtor(storage) : 0;
     }
 
@@ -977,7 +977,7 @@ EngineTexture* TextureManager::getTexture(const vc71::string& nameIn)
 
     m_originLabel = name;
 
-    void* storage = ::renddx9abi::engineAlloc(0x7C);
+    void* storage = ::renddx9abi::engineAlloc(sizeof(EngineTexture));
     EngineTexture* tex = storage ? textureCtor(storage) : 0;
 
     vc71::map_node* inserted = vc71::mapInsert(m_textures, 0x30, key.c_str());

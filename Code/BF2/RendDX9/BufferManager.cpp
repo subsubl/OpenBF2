@@ -13,6 +13,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <d3d9.h>
+#include <cstddef>
 #include <cstdlib>
 #include <string.h>
 
@@ -35,38 +36,49 @@ namespace {
 struct BmList
 {
     void*         allocator;   // +0x00  unused by the constructor beyond being the ecx it passes
-    unsigned int* head;        // +0x04  the sentinel node
+    void**        head;        // +0x04  the sentinel node
     unsigned int  count;       // +0x08
 };
 
 // Allocates a compatibility sentinel with layout-specific flag offsets.
 // Sizes for untraversed 52- and 48-byte node types remain [INFERRED].
-unsigned int* allocSentinel(unsigned int size, unsigned int flagOffset)
+void** allocSentinel(size_t size, size_t flagOffset)
 {
     unsigned char* node = static_cast<unsigned char*>(::renddx9abi::engineAlloc(size));
     if (!node)
         return 0;
 
-    for (unsigned int i = 0; i < size; ++i)
+    for (size_t i = 0; i < size; ++i)
         node[i] = 0;
 
     node[flagOffset - 1] = 1;   // the allocator writes this one
     node[flagOffset]     = 1;   // ... and the constructor overwrites the second with 1
 
-    unsigned int* words = reinterpret_cast<unsigned int*>(node);
-    const unsigned int self = reinterpret_cast<unsigned int>(node);
-    words[0] = self;            // next -> self
-    words[1] = self;            // prev -> self
-    words[2] = self;            // and the third self-pointer the constructor also writes
-    return words;
+    void** ptrs = reinterpret_cast<void**>(node);
+    ptrs[0] = node;             // left/next -> self
+    ptrs[1] = node;             // parent/prev -> self
+    ptrs[2] = node;             // right -> self
+    return ptrs;
 }
 
-void initList(BmList& list, unsigned int nodeSize, unsigned int flagOffset)
+void initList(BmList& list, size_t nodeSize, size_t flagOffset)
 {
     list.allocator = 0;
     list.head      = allocSentinel(nodeSize, flagOffset);
     list.count     = 0;
 }
+
+struct DeclarationNodeLayout
+{
+    void*               left;
+    void*               parent;
+    void*               right;
+    vc71::vector_layout key;
+    void*               value;
+    unsigned char       color;
+    unsigned char       isNil;
+    unsigned char       pad[2];
+};
 
 } // anonymous namespace
 
@@ -111,6 +123,7 @@ BufferManager::BufferManager(IDirect3DDevice9* device)
 {
     // The node sizes, in the constructor's own order. The first four lists share an allocator and
     // therefore an element type; the last three each have their own.
+#if defined(_M_IX86) || defined(__i386__)
     initList(m_lists[0], 0x14, 17);
     initList(m_lists[1], 0x14, 17);
     initList(m_lists[2], 0x14, 17);
@@ -118,6 +131,15 @@ BufferManager::BufferManager(IDirect3DDevice9* device)
     initList(m_lists[4], 0x24, 33);
     initList(m_lists[5], 0x34, 49);
     initList(m_lists[6], 0x30, 45);
+#else
+    initList(m_lists[0], sizeof(vc71::set_node), offsetof(vc71::set_node, isNil));
+    initList(m_lists[1], sizeof(vc71::set_node), offsetof(vc71::set_node, isNil));
+    initList(m_lists[2], sizeof(vc71::set_node), offsetof(vc71::set_node, isNil));
+    initList(m_lists[3], sizeof(vc71::set_node), offsetof(vc71::set_node, isNil));
+    initList(m_lists[4], sizeof(DeclarationNodeLayout), offsetof(DeclarationNodeLayout, isNil));
+    initList(m_lists[5], 0x68, 97);
+    initList(m_lists[6], 0x60, 89);
+#endif
 
     // Retain and store the device after constructing the lists.
     if (device)

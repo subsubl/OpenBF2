@@ -688,8 +688,17 @@ void registerRenderPathListener(RenderPathListener* listener)
     if (l->changed)
         listener->onRenderPathActivated(l->activeRenderPath);
 
+    // Save/use the registered Renderer RenderPathListener directly on 64-bit where
+    // sizeof(RendDX9Base) shifts the member past +0x540.
+    static RenderPathListener* s_rendererRenderPathListener = 0;
+    if (!s_rendererRenderPathListener)
+        s_rendererRenderPathListener = listener;
+#if defined(_M_IX86) || defined(__i386__)
     RenderPathListener* const rendererListener = reinterpret_cast<RenderPathListener*>(
         static_cast<unsigned char*>(g_rendererBase) + 0x540);
+#else
+    RenderPathListener* const rendererListener = s_rendererRenderPathListener;
+#endif
     listener->onRenderPathChanged(rendererListener->getCurrentRenderPath());
 }
 

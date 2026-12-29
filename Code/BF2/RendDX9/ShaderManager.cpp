@@ -150,7 +150,11 @@ struct ShaderManager
     // A nonzero disable flag bypasses the shared StateManager.
     void*         currentEffect98;
     unsigned int  statesEffect9C;
+#if defined(_M_IX86) || defined(__i386__)
     unsigned int  rawEffectA0;
+#else
+    void*         rawEffectA0;
+#endif
     unsigned char disableStateManagerA4;
     unsigned char padA5[3];
 };
@@ -761,8 +765,7 @@ void* shaderManagerFindCachedEffect(const char* rawPath)
     ::_snprintf_s(key, sizeof(key), _TRUNCATE, "%s", rawPath);
     toLowerAscii(key);
 
-    vc71::map_layout& cache = *reinterpret_cast<vc71::map_layout*>(
-        reinterpret_cast<unsigned char*>(sm) + 0x14);
+    vc71::map_layout& cache = sm->effectCache;
     vc71::map_node* hit = vc71::mapFind(cache, key);
     return hit ? vc71::mapNodeValueRef(hit) : 0;
 }
@@ -788,8 +791,7 @@ void* shaderManagerGetEffect(void* shaderManager, const char* rawPath)
     }
     toLowerAscii(key);
 
-    vc71::map_layout& cache = *reinterpret_cast<vc71::map_layout*>(
-        reinterpret_cast<unsigned char*>(sm) + 0x14);
+    vc71::map_layout& cache = sm->effectCache;
 
     vc71::map_node* hit = vc71::mapFind(cache, key);
     if (hit)
@@ -932,7 +934,11 @@ void shaderManagerSetActiveRaEffect(void* effect)
     ShaderManager* const sm = static_cast<ShaderManager*>(g_shaderManager);
     if (sm->rawEffectA0 && effect)
         ::renddx9abi::logf("ShaderManager.cpp:119 Previous effect not ended in RaShader.");
+#if defined(_M_IX86) || defined(__i386__)
     sm->rawEffectA0 = reinterpret_cast<unsigned int>(effect);
+#else
+    sm->rawEffectA0 = effect;
+#endif
 }
 
 } // namespace dx9rend

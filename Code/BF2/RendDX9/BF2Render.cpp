@@ -405,8 +405,12 @@ private:
     void roadQueuePass();                     // sub_1002A560 - terrain-gated road queue flush
 
     // The base occupies +0x000..+0x537 and is accessed through RendDX9Base's overlay.
-    // The primary vptr is already declared, so storage starts at +0x004.
+    // The primary vptr is already declared, so storage starts at +0x004 (+0x008 on x64).
+#if defined(_M_IX86) || defined(__i386__)
     char         m_baseStorage[0x538 - 4];   // +0x004 .. +0x537
+#else
+    char         m_baseStorage[sizeof(RendDX9Base) - sizeof(void*)];
+#endif
     void*        m_evHandlerVptr;        // +0x538  ECCoreEventHandler       - kECCoreEventHandlerVtable
     void*        m_deviceLostVptr;       // +0x53C  DeviceLostResetListener  - kRendererDeviceLostVtable
     void*        m_renderPathVptr;       // +0x540  RenderPathListener       - kRendererRenderPathVtable
@@ -535,7 +539,11 @@ void __fastcall renderer_handleECCoreEvent(void* self, void* /*edx, unused*/,
 
     // `lea ecx, [esi-538h]` - the handler's own `this` is the Renderer's +0x538 subobject.
     Renderer* const renderer =
+#if defined(_M_IX86) || defined(__i386__)
         reinterpret_cast<Renderer*>(static_cast<unsigned char*>(self) - 0x538);
+#else
+        g_Renderer;
+#endif
 
     switch (id)
     {
@@ -716,8 +724,15 @@ void createRendererPathResources(void* base)
 
 void __fastcall renderer_renderPathActivated(void* listener, void*, int path)
 {
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char* const base = static_cast<unsigned char*>(listener) - 0x540;
     rendererField<unsigned int>(base, 0x544) = static_cast<unsigned int>(path);
+#else
+    (void)listener;
+    unsigned char* const base = static_cast<unsigned char*>(g_rendererBase);
+    *reinterpret_cast<unsigned int*>(static_cast<unsigned char*>(listener) + sizeof(void*)) =
+        static_cast<unsigned int>(path);
+#endif
 
     RendDX9Base* const renderer = reinterpret_cast<RendDX9Base*>(base);
     renderer->device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO,
@@ -736,14 +751,19 @@ void __fastcall renderer_renderPathActivated(void* listener, void*, int path)
 
 void __fastcall renderer_renderPathDeactivated(void* listener, void*)
 {
+#if defined(_M_IX86) || defined(__i386__)
     releaseRendererPathResources(static_cast<unsigned char*>(listener) - 0x540);
+#else
+    (void)listener;
+    releaseRendererPathResources(static_cast<unsigned char*>(g_rendererBase));
+#endif
 }
 
 void __fastcall renderer_renderPathNull(void*, void*) {}
 void __fastcall renderer_renderPathNullWithPath(void*, void*, int) {}
 int __fastcall renderer_getCurrentRenderPath(void* listener, void*)
 {
-    return *reinterpret_cast<int*>(static_cast<unsigned char*>(listener) + 4);
+    return *reinterpret_cast<int*>(static_cast<unsigned char*>(listener) + sizeof(void*));
 }
 void* __fastcall renderer_getRenderPathName(void*, void*, void* out)
 {
@@ -778,7 +798,12 @@ void rendererReloadOverlayTexture(unsigned char* base)
 // StateManager's higher-priority listener has already released its surface references.
 void __fastcall renderer_onDeviceLost(void* listener, void*)
 {
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char* const base = static_cast<unsigned char*>(listener) - 0x53C;
+#else
+    (void)listener;
+    unsigned char* const base = static_cast<unsigned char*>(g_rendererBase);
+#endif
     dx9rend::textureReleaseRef(rendererField<dx9rend::EngineTexture*>(base, 0x8D8));
     releaseRendererPathResources(base);
 }
@@ -787,7 +812,12 @@ void __fastcall renderer_onDeviceLost(void* listener, void*)
 // LightManager restores its own shadow resources; D3D acquisition results are unchecked.
 void __fastcall renderer_onDeviceReset(void* listener, void*)
 {
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char* const base = static_cast<unsigned char*>(listener) - 0x53C;
+#else
+    (void)listener;
+    unsigned char* const base = static_cast<unsigned char*>(g_rendererBase);
+#endif
     RendDX9Base* const renderer = reinterpret_cast<RendDX9Base*>(base);
 
     renderer->device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO,
@@ -906,7 +936,11 @@ Renderer::Renderer()
                     static_cast<long long>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
 #endif
             }
+#if defined(_M_IX86) || defined(__i386__)
             dw[375] = reinterpret_cast<unsigned int>(timer);
+#else
+            (void)timer;
+#endif
         }
 
         self[1693] = 1;              // fog block
@@ -2071,8 +2105,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             flushRenderTargetsSeam();
             {
                 typedef IDirect3DDevice9* DevPtr;
-                DevPtr dev = *reinterpret_cast<DevPtr*>(
-                    static_cast<unsigned char*>(g_rendererBase) + 0x0C);
+                DevPtr dev = static_cast<const RendDX9Base*>(g_rendererBase)->device;
                 dev->Clear(0, 0, 7, 0, 1.0f, 0);
             }
 
@@ -2317,8 +2350,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 // sub_100057E0(2, 0, 1.0f, 0, 0, 0) - the z-only clear before the first-person
                 // passes.
                 flushRenderTargetsSeam();
-                IDirect3DDevice9* dev = *reinterpret_cast<IDirect3DDevice9**>(
-                    static_cast<unsigned char*>(g_rendererBase) + 0x0C);
+                IDirect3DDevice9* dev = static_cast<const RendDX9Base*>(g_rendererBase)->device;
                 dev->Clear(0, 0, 2, 0, 1.0f, 0);
             }
 

@@ -14,6 +14,7 @@
 
 #include <cstring>
 #include <stddef.h>
+#include <stdint.h>
 
 namespace dice {
 namespace hfe {
@@ -40,11 +41,17 @@ unsigned char g_transparencyAAOff[4] = { 0, 0, 0, 0 };
 
 // Cached state value and dirty tracking, with fixed-size mirror blocks per state category.
 
+#if defined(_M_IX86) || defined(__i386__)
+typedef unsigned int StateWord;
+#else
+typedef uintptr_t StateWord;
+#endif
+
 struct StateCell
 {
-    unsigned int  f0Device;    // what the device has been told         (issue walk writes)
-    unsigned int  f1Base;      // what pop restores to                  (reset seeds; D3D defaults)
-    unsigned int  f2Wanted;    // what the next draw will issue         (setters write)
+    StateWord     f0Device;    // what the device has been told         (issue walk writes)
+    StateWord     f1Base;      // what pop restores to                  (reset seeds; D3D defaults)
+    StateWord     f2Wanted;    // what the next draw will issue         (setters write)
     unsigned char flags;       // bit0 touched-list, bit1 pending-list, bit2 base-seeded
     unsigned char pad[3];
 };
@@ -55,9 +62,9 @@ struct StateCell
 //     slot 0 = issue(index, value)  - the one D3D call this block family makes
 //     slot 1 = copy(dst, src)       - *dst = *src; the texture block overrides it refcounted
 typedef void (__fastcall* BlockIssueFn)(void* self, void* edx, unsigned int index,
-                                        unsigned int value);
-typedef void (__fastcall* BlockCopyFn)(void* self, void* edx, unsigned int* dst,
-                                       unsigned int* src);
+                                        StateWord value);
+typedef void (__fastcall* BlockCopyFn)(void* self, void* edx, StateWord* dst,
+                                       StateWord* src);
 
 template <unsigned int N>
 struct StateMirrorBlock
@@ -177,8 +184,7 @@ namespace {
 
 inline IDirect3DDevice9* rendererDevice()
 {
-    return *reinterpret_cast<IDirect3DDevice9**>(
-        static_cast<unsigned char*>(g_rendererBase) + 0x0C);
+    return static_cast<const RendDX9Base*>(g_rendererBase)->device;
 }
 
 inline StateManager* sm() { return static_cast<StateManager*>(g_stateManager); }
@@ -188,7 +194,7 @@ inline StateManager* sm() { return static_cast<StateManager*>(g_stateManager); }
 
 
 // Shared copy, 0x10027350 (comdat-folded into every non-texture vtable): *dst = *src.
-void __fastcall blockCopyPlain(void*, void*, unsigned int* dst, unsigned int* src)
+void __fastcall blockCopyPlain(void*, void*, StateWord* dst, StateWord* src)
 {
     *dst = *src;
 }
@@ -197,7 +203,7 @@ void __fastcall blockCopyPlain(void*, void*, unsigned int* dst, unsigned int* sr
 // The shipped body calls vtable +0x08 to release and +0x04 to add - IUnknown's Release/AddRef
 // slots, __stdcall with the object pushed - because what travels through these cells is the RAW
 // IDirect3DBaseTexture9 the setter was handed (see smSetTexture).
-void __fastcall blockCopyTextureRef(void*, void*, unsigned int* dst, unsigned int* src)
+void __fastcall blockCopyTextureRef(void*, void*, StateWord* dst, StateWord* src)
 {
     if (*dst)
         reinterpret_cast<IUnknown*>(*dst)->Release();
@@ -208,14 +214,15 @@ void __fastcall blockCopyTextureRef(void*, void*, unsigned int* dst, unsigned in
 
 // Applies render state with vendor-specific transparency AA codes.
 // Any nonzero unsigned request enables it when multisample AA is active.
-void __fastcall rsIssue(void* self, void*, unsigned int state, unsigned int value)
+void __fastcall rsIssue(void* self, void*, unsigned int state, StateWord value)
 {
     RenderStateBlock* block = static_cast<RenderStateBlock*>(self);
     IDirect3DDevice9* dev = rendererDevice();
+    const unsigned int rsVal = static_cast<unsigned int>(value);
 
     if (state != g_transparencyAAState)
     {
-        dev->SetRenderState(static_cast<D3DRENDERSTATETYPE>(state), value);
+        dev->SetRenderState(static_cast<D3DRENDERSTATETYPE>(state), rsVal);
         return;
     }
 
@@ -227,9 +234,9 @@ void __fastcall rsIssue(void* self, void*, unsigned int state, unsigned int valu
     ::memcpy(&onCode, g_transparencyAAOn, 4);
     ::memcpy(&offCode, g_transparencyAAOff, 4);
 
-    unsigned int snapped = value;
-    if (value != onCode && value != offCode)
-        snapped = (static_cast<double>(value) >= 0.5) ? onCode : offCode;
+    unsigned int snapped = rsVal;
+    if (rsVal != onCode && rsVal != offCode)
+        snapped = (static_cast<double>(rsVal) >= 0.5) ? onCode : offCode;
     dev->SetRenderState(static_cast<D3DRENDERSTATETYPE>(state), snapped);
 
     if (!msaaWasOn)
@@ -242,29 +249,31 @@ void __fastcall rsIssue(void* self, void*, unsigned int state, unsigned int valu
 // unwrapped by its callers. What travels through the texture cells is therefore the RAW
 // IDirect3DBaseTexture9 on the issue side and the refcounted wrapper never reaches the device.
 // See smSetTexture below - D3DX calls it with the raw pointer it got from FXParameter's unwrap.
-void __fastcall texIssue(void*, void*, unsigned int stage, unsigned int value)
+void __fastcall texIssue(void*, void*, unsigned int stage, StateWord value)
 {
     rendererDevice()->SetTexture(stage, reinterpret_cast<IDirect3DBaseTexture9*>(value));
 }
 
 // Sampler issue, the stage rides in the block's own tail dword.
-void __fastcall samplerIssue(void* self, void*, unsigned int type, unsigned int value)
+void __fastcall samplerIssue(void* self, void*, unsigned int type, StateWord value)
 {
     rendererDevice()->SetSamplerState(static_cast<SamplerBlock*>(self)->stage,
-                                      static_cast<D3DSAMPLERSTATETYPE>(type), value);
+                                      static_cast<D3DSAMPLERSTATETYPE>(type),
+                                      static_cast<DWORD>(value));
 }
 
 // Texture-transform issue, always D3DTSS 24 (texturetransformflags), index ignored.
-void __fastcall ttfIssue(void* self, void*, unsigned int, unsigned int value)
+void __fastcall ttfIssue(void* self, void*, unsigned int, StateWord value)
 {
     rendererDevice()->SetTextureStageState(static_cast<TtfBlock*>(self)->stage,
-                                           D3DTSS_TEXTURETRANSFORMFLAGS, value);
+                                           D3DTSS_TEXTURETRANSFORMFLAGS,
+                                           static_cast<DWORD>(value));
 }
 
 // The five block vtables, mirroring off_101DFF10..off_101DFF30. The abstract base's issue slot is
 // pure (0x101C450E is _purecall); nothing here ever dispatches through the base vtable because the
 // constructor immediately overwrites it, so the base slot aborts if it is ever reached.
-void __fastcall blockIssuePure(void* self, void*, unsigned int, unsigned int)
+void __fastcall blockIssuePure(void* self, void*, unsigned int, StateWord)
 {
     RD9_FRONTIER_AT("dice::hfe::dx9rend::StateManager - _purecall on a mirror block "
                     "(the base vtable at off_101DFF10 was left installed)", self, 0x00);
@@ -316,7 +325,7 @@ void blockConstruct(StateMirrorBlock<N>* b, void* const* vtbl)
 // (0x10026500 / 0x10026580 / 0x10026600 / 0x10026690): redundant-set filter against the device
 // value, wanted <- value through the copy slot, file on both lists.
 template <unsigned int N>
-void blockSet(StateMirrorBlock<N>* b, unsigned int index, unsigned int value)
+void blockSet(StateMirrorBlock<N>* b, unsigned int index, StateWord value)
 {
     StateCell& cell = b->cells[index];
     if ((cell.flags & 2u) == 0)
@@ -438,7 +447,7 @@ void blockReissueSeeded(StateMirrorBlock<N>* b)
 
 // Seed one cell's base value and mark it held - the reset's `|= 4; f1 = value` store pair.
 template <unsigned int N>
-inline void blockSeedBase(StateMirrorBlock<N>* b, unsigned int index, unsigned int value)
+inline void blockSeedBase(StateMirrorBlock<N>* b, unsigned int index, StateWord value)
 {
     b->cells[index].flags |= 4u;
     b->cells[index].f1Base = value;
@@ -665,7 +674,7 @@ int __stdcall smSetRenderState(StateManager* self, unsigned int state, unsigned 
 // AddRef/Releases D3D objects here - their IUnknown slots 1/2 line up with the wrapper convention.
 int __stdcall smSetTexture(StateManager* self, unsigned int stage, void* texture)
 {
-    blockSet(&self->textures, stage, reinterpret_cast<unsigned int>(texture));
+    blockSet(&self->textures, stage, reinterpret_cast<StateWord>(texture));
     return 0;
 }
 

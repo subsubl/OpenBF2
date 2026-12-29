@@ -151,8 +151,13 @@ struct RendDX9Base
 
     // Device-lost list: unused word, circular head, size, lost flag, sort-dirty flag.
     // Render-path list: active path at +0x00, head at +0x08, flag at +0x10.
+#if defined(_M_IX86) || defined(__i386__)
     /* 0x05C */ unsigned char          deviceLostList[0x06C - 0x05C];
     /* 0x06C */ unsigned char          renderPathList[0x080 - 0x06C];
+#else
+    alignas(8) unsigned char           deviceLostList[32];
+    alignas(8) unsigned char           renderPathList[40];
+#endif
 
     /* 0x080 */ unsigned int           adapter;           // base ctor: 0, set in sub_1000B0D0
     /* 0x084 */ unsigned int           deviceType;        // GSDeviceType,     default 1
