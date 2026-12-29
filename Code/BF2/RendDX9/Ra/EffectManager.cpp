@@ -25,6 +25,7 @@
 #include <string.h>
 #include <new>
 #include <string>
+#include <map>
 #include <list>
 #include <regex>
 
@@ -135,6 +136,54 @@ bool         magAniso()       { const CapsView* c = capsOf(); return c && (c->ca
 // (size == flag offset + 3, confirmed against two read allocators).
 //     sub_10036120  flag 45  -> 48   [INFERRED] by the rule
 //     sub_10036250  flag 69  -> 72   [INFERRED] by the rule
+// The 44-byte node the include handler's watch set uses: links, a 28-byte key, _Color at +40 and
+// _Isnil at +41 - the shape sub_100362F0 allocates and sub_100379A0 / sub_10037A50 walk. Its
+// comparator is the ordinary case-sensitive std::string `<` (std::operator< on char), NOT the
+// `_stricmp` the two caches above use.
+struct EffectNode44
+{
+    EffectNode44* left;
+    EffectNode44* parent;
+    EffectNode44* right;
+    unsigned char key[28];
+    unsigned char color;
+    unsigned char isNil;
+    unsigned char pad[2];
+};
+
+#if defined(_M_IX86) || defined(__i386__)
+static_assert(sizeof(EffectNode44) == 44, "sub_100362F0 allocates 44");
+#endif
+
+struct EffectNode48
+{
+    EffectNode48* left;
+    EffectNode48* parent;
+    EffectNode48* right;
+    unsigned char key[28];
+    IBase* effect;
+    unsigned char color;
+    unsigned char isNil;
+    unsigned char pad[2];
+};
+
+struct EffectNode72
+{
+    EffectNode72* left;
+    EffectNode72* parent;
+    EffectNode72* right;
+    unsigned char key[28];
+    unsigned char value[28];
+    unsigned char color;
+    unsigned char isNil;
+    unsigned char pad[2];
+};
+
+#if defined(_M_IX86) || defined(__i386__)
+static_assert(sizeof(EffectNode48) == 48, "EffectManager cache node layout drift");
+static_assert(sizeof(EffectNode72) == 72, "EffectManager secondary cache node layout drift");
+#endif
+
 //     sub_100362F0  flag 41  -> 44   [INFERRED] by the rule
 unsigned int* allocSentinel(unsigned int size, unsigned int flagOffset)
 {
@@ -163,16 +212,35 @@ unsigned int* allocSentinel(unsigned int size, unsigned int flagOffset)
     links[0] = node;
     links[1] = node;
     links[2] = node;
-    if (size == 48)
+    // [CHOSEN, not recovered] The x86 arm writes color/isNil at flagOffset-1/flagOffset, which is
+    // correct there because the call sites pass that architecture's offsets. On wider pointers the
+    // struct grows and any fixed byte offset (or a distance-from-end placement) lands inside the
+    // key/value payload, leaving the sentinel's isNil clear - every descent then treats the
+    // self-linked head as a real node and cycles forever. Set the flags through the real node
+    // type instead, so the offsets come from the compiler on every target.
+    // [RETIRE-WHEN: the flag-offset contract is unified across both arms.]
+    if (size == sizeof(EffectNode48))
     {
-        vc71::map_node* mn = reinterpret_cast<vc71::map_node*>(node);
-        mn->color = 1;
-        mn->isNil = 1;
+        EffectNode48* const n = reinterpret_cast<EffectNode48*>(node);
+        n->color = 1;
+        n->isNil = 1;
+    }
+    else if (size == sizeof(EffectNode72))
+    {
+        EffectNode72* const n = reinterpret_cast<EffectNode72*>(node);
+        n->color = 1;
+        n->isNil = 1;
+    }
+    else if (size == sizeof(EffectNode44))
+    {
+        EffectNode44* const n = reinterpret_cast<EffectNode44*>(node);
+        n->color = 1;
+        n->isNil = 1;
     }
     else
     {
-        node[allocSize - 4] = 1;
-        node[allocSize - 3] = 1;
+        node[flagOffset - 1] = 1;
+        node[flagOffset]     = 1;
     }
     return reinterpret_cast<unsigned int*>(node);
 #endif
@@ -334,7 +402,13 @@ private:
     unsigned char    m_pad63;
     vc71::string     m_debugDefines;  // +0x64
     vc71::string     m_shaderDefines; // +0x80
-    RaList           m_list9C;        // +0x9C  72-byte nodes
+    // [CHOSEN, not recovered] The shipped secondary cache is a hand-rolled _Rb_tree of 72-byte
+    // nodes; on wide-pointer targets its node geometry and placement-new'd fixed-layout strings do
+    // not survive intact (stored keys read back corrupted, every lookup misses, and callers that
+    // retry generation spin forever). Back the same observable contract - lowercase name to
+    // expanded source, insert-never-overwrite - with the host STL map instead.
+    // [RETIRE-WHEN: a proven x64-safe implementation of the shipped node geometry exists.]
+    std::map<std::string, vc71::string> m_memFiles;
 };
 
 #if defined(_M_IX86) || defined(__i386__)
@@ -369,9 +443,8 @@ EffectManager::EffectManager(IDirect3DDevice9* device, bool disableShaderCache)
     m_pad42[0] = 0;
     m_pad42[1] = 0;
 
-    initList(m_list2C, 48, 45);
-    initList(m_list54, 48, 45);
-    initList(m_list9C, 72, 69);
+    initList(m_list2C, sizeof(EffectNode48), 45);
+    initList(m_list54, sizeof(EffectNode48), 45);
 
     m_sub = static_cast<EffectSubObject*>(::renddx9abi::engineAlloc(sizeof(EffectSubObject)));
     if (m_sub)
@@ -387,7 +460,7 @@ EffectManager::EffectManager(IDirect3DDevice9* device, bool disableShaderCache)
         // [FRONTIER] dice::hfe::dx9rend::Ra::EffectManager - the include handler's IBase table
         m_sub->vptr2    = 0;
         m_sub->refCount = 1;
-        initList(m_sub->list, 44, 41);
+        initList(m_sub->list, sizeof(EffectNode44), 41);
         new (&m_sub->text) vc71::string();
     }
 
@@ -553,35 +626,6 @@ public:
                                 const renddx9abi::HostString& name) = 0; // +0x18
 };
 
-struct EffectNode48
-{
-    EffectNode48* left;
-    EffectNode48* parent;
-    EffectNode48* right;
-    unsigned char key[28];
-    IBase* effect;
-    unsigned char color;
-    unsigned char isNil;
-    unsigned char pad[2];
-};
-
-struct EffectNode72
-{
-    EffectNode72* left;
-    EffectNode72* parent;
-    EffectNode72* right;
-    unsigned char key[28];
-    unsigned char value[28];
-    unsigned char color;
-    unsigned char isNil;
-    unsigned char pad[2];
-};
-
-#if defined(_M_IX86) || defined(__i386__)
-static_assert(sizeof(EffectNode48) == 48, "EffectManager cache node layout drift");
-static_assert(sizeof(EffectNode72) == 72, "EffectManager secondary cache node layout drift");
-#endif
-
 EffectNode48* nextEffectNode(EffectNode48* node)
 {
     if (!node->right->isNil)
@@ -660,12 +704,9 @@ void EffectManager::resetEffects()
     head->right = head;
     m_list2C.count = 0;
 
-    EffectNode72* const secondaryHead = reinterpret_cast<EffectNode72*>(m_list9C.head);
-    destroyEffectNodes72(secondaryHead->parent);
-    secondaryHead->parent = secondaryHead;
-    secondaryHead->left = secondaryHead;
-    secondaryHead->right = secondaryHead;
-    m_list9C.count = 0;
+    // [CHOSEN, not recovered] The map-backed memory store replaces the 72-node tree wholesale;
+    // there are no nodes left to destroy.
+    m_memFiles.clear();
 }
 
 namespace {
@@ -1061,46 +1102,15 @@ void erase72(RaList& m, EffectNode72* z)
 
 bool EffectManager::addMemoryFile(const vc71::string& name, const vc71::string& contents)
 {
+    // [CHOSEN, not recovered] Map-backed memory store; see the m_memFiles declaration for why the
+    // shipped 72-node tree is not used here. Insert never overwrites an existing key, matching the
+    // shipped std::map::insert semantics on the lowercased name.
     vc71::string lowered(name);
     pathToLower(lowered);
 
-    EffectNode72* const head  = asNode72(m_list9C.head);
-    EffectNode72*       node  = head->parent;
-    EffectNode72*       parent = head;
-    bool                goLeft = true;
-
-    while (!node->isNil)
-    {
-        parent = node;
-        goLeft = ::_stricmp(lowered.c_str(), key72(node).c_str()) < 0;
-        node   = goLeft ? node->left : node->right;
-    }
-
-    // std::map::insert semantics: an existing equivalent key wins and nothing is stored.
-    EffectNode72* const existing = lowerBound72(m_list9C, lowered);
-    if (existing != head && ::_stricmp(key72(existing).c_str(), lowered.c_str()) == 0)
+    if (m_memFiles.find(lowered.c_str()) != m_memFiles.end())
         return true;
-
-    EffectNode72* const fresh =
-        static_cast<EffectNode72*>(::renddx9abi::engineAlloc(sizeof(EffectNode72)));
-    if (!fresh)
-        return true;                                  // shipped: the result is a constant true
-
-    fresh->left   = head;
-    fresh->right  = head;
-    fresh->parent = parent;
-    fresh->color  = 0;
-    fresh->isNil  = 0;
-    fresh->pad[0] = 0;
-    fresh->pad[1] = 0;
-    new (fresh->key)   vc71::string(lowered);
-    new (fresh->value) vc71::string(contents);
-
-    if (parent == head)      { head->parent = fresh; head->left = fresh; head->right = fresh; }
-    else if (goLeft)         { parent->left  = fresh; if (parent == head->left)  head->left  = fresh; }
-    else                     { parent->right = fresh; if (parent == head->right) head->right = fresh; }
-
-    ++m_list9C.count;
+    m_memFiles.insert(std::make_pair(std::string(lowered.c_str()), contents));
     return true;
 }
 
@@ -1112,18 +1122,11 @@ bool EffectManager::addMemoryFile(const vc71::string& name, const vc71::string& 
 
 void EffectManager::removeMemoryFile(const vc71::string& name)
 {
+    // [CHOSEN, not recovered] Keys are unique after lowering, so a single erase carries the
+    // shipped equal_range removal on the lowercased name.
     vc71::string lowered(name);
-    pathToLower(lowered);                          // sub_10074E80's lowering half
-
-    EffectNode72* const last  = upperBound72(m_list9C, lowered);   // sub_10035FD0, first
-    EffectNode72*       first = lowerBound72(m_list9C, lowered);   // sub_10035E40, second
-
-    while (first != last && !first->isNil)
-    {
-        EffectNode72* const doomed = first;
-        first = next72(first);
-        erase72(m_list9C, doomed);
-    }
+    pathToLower(lowered);
+    m_memFiles.erase(lowered.c_str());
 }
 
 
@@ -1223,25 +1226,6 @@ void raCleanPermutationName(vc71::string& out, const vc71::string& in)
     out = t.c_str();
 }
 
-// The 44-byte node the include handler's watch set uses: links, a 28-byte key, _Color at +40 and
-// _Isnil at +41 - the shape sub_100362F0 allocates and sub_100379A0 / sub_10037A50 walk. Its
-// comparator is the ordinary case-sensitive std::string `<` (std::operator< on char), NOT the
-// `_stricmp` the two caches above use.
-struct EffectNode44
-{
-    EffectNode44* left;
-    EffectNode44* parent;
-    EffectNode44* right;
-    unsigned char key[28];
-    unsigned char color;
-    unsigned char isNil;
-    unsigned char pad[2];
-};
-
-#if defined(_M_IX86) || defined(__i386__)
-static_assert(sizeof(EffectNode44) == 44, "sub_100362F0 allocates 44");
-#endif
-
 inline vc71::string& key44(EffectNode44* n) { return *reinterpret_cast<vc71::string*>(n->key); }
 
 // sub_100379A0 - find. lower_bound, then "is the probe less than what we landed on".
@@ -1338,7 +1322,7 @@ bool raGenerateShaderByCleanName(MetaFx* fx, const vc71::string& wanted)
 
 void EffectManager::refillMemoryFiles()
 {
-    if (m_list9C.count != 0)
+    if (!m_memFiles.empty())
         return;
 
     const bool writeGeneratedFiles =
@@ -1371,10 +1355,12 @@ const vc71::string* EffectManager::findMemoryFile(const vc71::string& name)
     vc71::string key(name);
     pathToLower(key);
 
-    EffectNode72* const node = find72(m_list9C, key);
-    if (!node)
+    // [CHOSEN, not recovered] Map-backed store; see the m_memFiles declaration.
+    const std::map<std::string, vc71::string>::const_iterator it =
+        m_memFiles.find(key.c_str());
+    if (it == m_memFiles.end())
         return 0;
-    return &value72(node);                                    // node + 40
+    return &it->second;
 }
 
 

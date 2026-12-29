@@ -352,13 +352,20 @@ struct FxParameterDesc
     unsigned int Bytes;
 };
 
+// [CHOSEN, not recovered] The null-object guards below stand in for the Linux createEffectCompiler
+// arm, which reports "no compiler object" instead of fabricating one; retail never passes null here.
+// [RETIRE-WHEN: that arm returns a real metadata-compiler object.]
 void* fxGetParameterByName(void* fx, void* parent, const char* name)
 {
+    if (!fx)
+        return 0;
     return ::renddx9abi::d3dxSlot<FxGetParameterByNameFn>(fx, 0x24)(fx, parent, name);
 }
 
 bool fxGetElementCount(void* fx, void* handle, unsigned int& elements)
 {
+    if (!fx || !handle)
+        return false;
     FxParameterDesc desc;
     ::memset(&desc, 0, sizeof(desc));
     if (::renddx9abi::d3dxSlot<FxGetParameterDescFn>(fx, 0x10)(fx, handle, &desc) != 0)
@@ -369,8 +376,12 @@ bool fxGetElementCount(void* fx, void* handle, unsigned int& elements)
 
 const char* fxGetElementString(void* fx, void* handle, unsigned int index)
 {
+    if (!fx || !handle)
+        return 0;
     void* const element =
         ::renddx9abi::d3dxSlot<FxGetParameterElementFn>(fx, 0x2C)(fx, handle, index);
+    if (!element)
+        return 0;
     const char* text = 0;
     ::renddx9abi::d3dxSlot<FxGetStringFn>(fx, 0xCC)(fx, element, &text);
     return text;
@@ -416,9 +427,25 @@ long createEffectCompiler(const char* srcData, unsigned int srcDataLen,
     return s_createEffectCompiler(srcData, srcDataLen, defines, include, flags,
                                   compilerOut, parseErrorsOut);
 #else
-    (void)srcData; (void)srcDataLen; (void)defines; (void)include;
-    (void)flags; (void)compilerOut; (void)parseErrorsOut;
-    return static_cast<long>(0x80004005);
+    // [CHOSEN, not recovered] There is no native counterpart of d3dx9_24's
+    // D3DXCreateEffectCompiler on this platform. Report "no compiler object" instead of a
+    // fabricated one: success with a null compilerOut routes MetaFx::generate through the
+    // source-text fallbacks (parseMfxStringList and the literal-block scan), which enumerate
+    // the same string arrays and annotations the reflection path would have returned.
+    // [RETIRE-WHEN: a native metadata compiler exists, or the fallback parsers are proven
+    // equivalent against retail-generated permutations for every shipped .mfx.]
+    static bool s_reported = false;
+    if (!s_reported)
+    {
+        s_reported = true;
+        ::renddx9abi::logf("RaShaderPermutator.cpp: [CHOSEN] no native D3DXCreateEffectCompiler; "
+                           "MetaFx metadata will be enumerated from the .mfx source text");
+    }
+    if (compilerOut)
+        *compilerOut = 0;
+    if (parseErrorsOut)
+        *parseErrorsOut = 0;
+    return static_cast<long>(0);
 #endif
 }
 
@@ -951,9 +978,11 @@ bool MetaFx::generate()
     }
 
     readDeprecationList(compiler);
-    ::renddx9abi::d3dxSlot<FxReleaseFn>(compiler, 0x08)(compiler);
+    // [CHOSEN, not recovered] The null guard stands in for the Linux createEffectCompiler arm's
+    // "no compiler object" report; retail always releases a real object here.
+    if (compiler)
+        ::renddx9abi::d3dxSlot<FxReleaseFn>(compiler, 0x08)(compiler);
 
-    return true;
 }
 
 
@@ -1118,13 +1147,105 @@ void MetaFx::readStringArrays(void* fx, MetaFxStruct& element, const vc71::strin
 // Reads flattened deprecation groups, using empty strings as row separators.
 // Creates a first row even for an empty array and retains a trailing empty row.
 
+// [CHOSEN, not recovered] Text-path counterpart of the reflected DeprecationList read below, for
+// the Linux createEffectCompiler arm's "no compiler object" report. Mirrors the shipped element
+// loop exactly: a non-empty string joins the current row; an empty string closes it and starts a
+// new one; the first row always exists. Scans the quoted literals inside `DeprecationList[] = {...}`
+// in source order, skipping // and /* */ comments.
+// [RETIRE-WHEN: that arm returns a real metadata-compiler object.]
+static void parseMfxDeprecationRows(const char* begin, const char* end,
+                                    std::vector<MetaFxStringArray>& out)
+{
+    static const char kName[] = "DeprecationList";
+    const size_t nameLen = sizeof(kName) - 1;
+    const char* p = begin;
+    while (p + nameLen <= end)
+    {
+        const char* hit = static_cast<const char*>(
+            ::memchr(p, kName[0], static_cast<size_t>(end - p)));
+        if (!hit || hit + nameLen > end)
+            return;
+        p = hit;
+        const bool leadOk = (p == begin) ||
+                            (!::isalnum(static_cast<unsigned char>(p[-1])) && p[-1] != '_');
+        const char* const after = p + nameLen;
+        const bool trailOk = (after >= end) ||
+                             (!::isalnum(static_cast<unsigned char>(*after)) && *after != '_');
+        if (!leadOk || !trailOk || ::memcmp(p, kName, nameLen) != 0)
+        {
+            ++p;                               // not the shipped key; keep scanning
+            continue;
+        }
+        const char* q = after;
+        while (q < end && (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')) ++q;
+        if (q + 1 < end && q[0] == '[' && q[1] == ']')
+        {
+            q += 2;
+            while (q < end && (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')) ++q;
+            if (q < end && *q == '=')
+            {
+                ++q;
+                while (q < end && *q != '{') ++q;
+            }
+        }
+        if (q < end && *q == '{')
+        {
+            ++q;
+            out.push_back(MetaFxStringArray());          // the shipped first-row push
+            MetaFxStringArray* row = &out.back();
+            int depth = 1;                               // the group braces below are nested
+            while (q < end)
+            {
+                if (q + 1 < end && q[0] == '/' && q[1] == '/')
+                {
+                    while (q < end && *q != '\n') ++q;
+                    continue;
+                }
+                if (q + 1 < end && q[0] == '/' && q[1] == '*')
+                {
+                    q += 2;
+                    while (q + 1 < end && !(q[0] == '*' && q[1] == '/')) ++q;
+                    q += 2;
+                    continue;
+                }
+                if (*q == '{') { ++depth; ++q; continue; }
+                if (*q == '}') { if (--depth == 0) break; ++q; continue; }
+                if (*q == '"')
+                {
+                    ++q;
+                    const char* s = q;
+                    while (q < end && *q != '"' && *q != '\n') ++q;
+                    if (q > s)
+                        row->push_back(vc71::string(s, static_cast<unsigned int>(q - s)));
+                    else
+                    {
+                        out.push_back(MetaFxStringArray());   // the empty-string separator
+                        row = &out.back();
+                    }
+                    if (q < end && *q == '"') ++q;
+                    continue;
+                }
+                ++q;
+            }
+            return;
+        }
+        ++p;
+    }
+}
+
 void MetaFx::readDeprecationList(void* fx)
 {
     m_deprecation.clear();                      // sub_10040EA0(&deprecation, 0, vector<string>())
 
     void* const handle = fxGetParameterByName(fx, 0, "DeprecationList");
     if (!handle)
+    {
+        // [CHOSEN, not recovered] No reflected parameter (the Linux arm reports no compiler
+        // object): enumerate the rows from the source text instead of shipping one empty row.
+        if (m_source && m_sourceSize > 0)
+            parseMfxDeprecationRows(m_source, m_source + m_sourceSize, m_deprecation);
         return;
+    }
 
     FxParameterDesc desc;
     ::memset(&desc, 0, sizeof(desc));
