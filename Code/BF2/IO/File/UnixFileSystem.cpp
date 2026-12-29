@@ -424,11 +424,20 @@ int UnixFileSystem::findFiles_recursionHelper(const std::string& path, bool recu
 // then hands back "/tmp" anyway. Line 435 of this file, and the source of its attested path.
 const std::string& UnixFileSystem::getHomeSubstitution() const
 {
+#if DEDICATED
     Debug(DEBUGTYPE_6, __FILE__, 435, std::string())
         << "dep: dedicated servers aren't allowed to write to @HOME@";
 
     static const std::string home("/tmp");
     return home;
+#else
+    static const std::string home = []() -> std::string {
+        if (const char* h = std::getenv("HOME"))
+            return std::string(h) + "/.openbf2";
+        return "/tmp";
+    }();
+    return home;
+#endif
 }
 
 // @root@ is the current directory.

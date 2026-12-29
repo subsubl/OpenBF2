@@ -134,9 +134,21 @@ bool File::read(std::wstring& out, wchar_t delimiter)
 {
     wchar_t buffer[4096];
     unsigned int count = 0;
-    while (m_file->read(buffer + count, sizeof(wchar_t)) == sizeof(wchar_t)
+#ifdef _WIN32
+    while (count < 4095
+           && m_file->read(buffer + count, sizeof(wchar_t)) == sizeof(wchar_t)
            && buffer[count] != delimiter)
         ++count;
+#else
+    unsigned short unit = 0;
+    while (count < 4095 && m_file->read(&unit, 2) == 2)
+    {
+        const wchar_t ch = static_cast<wchar_t>(unit);
+        if (ch == delimiter)
+            break;
+        buffer[count++] = ch;
+    }
+#endif
     buffer[count] = 0;
     out = buffer;
     return true;
