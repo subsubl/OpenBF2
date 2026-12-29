@@ -925,6 +925,25 @@ void fh2SetActiveZoomFactor(int index, float factor)
         comp->setZoomFactor(index, factor);
 }
 
+void fh2SetActiveAlwaysAllowReload(bool allow)
+{
+    if (AmmoCompTemplate* const comp = activeAmmoCompTemplate())
+        comp->setAlwaysAllowReload(allow);
+}
+
+void fh2SetActiveRoundsPerMinuteAlt(int rpm)
+{
+    if (FireCompTemplate* const comp = activeFireCompTemplate())
+        comp->setRoundsPerMinuteAlt(rpm);
+}
+
+std::string fh2GetActiveFireArmName()
+{
+    if (GenericFireArmTemplate* const fa = activeFireArm())
+        return fa->getName();
+    return std::string();
+}
+
 } // namespace world
 } // namespace hfe
 } // namespace dice

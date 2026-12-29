@@ -18,6 +18,9 @@
 
 namespace dice { namespace hfe { namespace world {
 void fh2SetActiveZoomFactor(int index, float factor);
+void fh2SetActiveAlwaysAllowReload(bool allow);
+void fh2SetActiveRoundsPerMinuteAlt(int rpm);
+std::string fh2GetActiveFireArmName();
 } } }
 
 namespace dice { namespace hfe { namespace hud {
@@ -46,6 +49,8 @@ struct Fh2UtilsConfig {
         int currentIndex = 0;
     };
     std::map<std::string, SniperRangingConfig> sniperRanging;
+    std::map<std::string, float> fireDelayAfterProne;
+    Fh2LeanConfig lean;
     float chatFadeTime = 0.1f;
 };
 
@@ -434,6 +439,82 @@ public:
     }
 };
 
+class AlwaysAllowReloadBinding final : public Fh2UtilsBindingBase {
+public:
+    AlwaysAllowReloadBinding()
+        : Fh2UtilsBindingBase("fh2utils", "ammo.alwaysAllowReload", 1, 1) {}
+    void executeObjectMethod() override
+    { world::fh2SetActiveAlwaysAllowReload(parseBool(arg(0))); }
+};
+
+class RoundsPerMinuteAltBinding final : public Fh2UtilsBindingBase {
+public:
+    RoundsPerMinuteAltBinding()
+        : Fh2UtilsBindingBase("fh2utils", "fire.roundsPerMinuteAlt", 1, 1) {}
+    void executeObjectMethod() override
+    { world::fh2SetActiveRoundsPerMinuteAlt(std::atoi(arg(0).c_str())); }
+};
+
+class FireDelayAfterProneBinding final : public Fh2UtilsBindingBase {
+public:
+    FireDelayAfterProneBinding()
+        : Fh2UtilsBindingBase("fh2utils", "fireDelayAfterProne", 1, 1) {}
+    void executeObjectMethod() override
+    {
+        const std::string name = world::fh2GetActiveFireArmName();
+        if (!name.empty())
+            config().fireDelayAfterProne[toLowerAscii(name)] = parseFloat(arg(0));
+    }
+};
+
+class LeanMaxAngleBinding final : public Fh2UtilsBindingBase {
+public:
+    LeanMaxAngleBinding() : Fh2UtilsBindingBase("fh2utils", "leanMaxAngle", 1, 1) {}
+    void executeObjectMethod() override { config().lean.maxAngle = parseFloat(arg(0)); }
+};
+class LeanChangeSpeedBinding final : public Fh2UtilsBindingBase {
+public:
+    LeanChangeSpeedBinding() : Fh2UtilsBindingBase("fh2utils", "leanChangeSpeed", 1, 1) {}
+    void executeObjectMethod() override { config().lean.changeSpeed = parseFloat(arg(0)); }
+};
+class LeanCameraLerpSpeedBinding final : public Fh2UtilsBindingBase {
+public:
+    LeanCameraLerpSpeedBinding() : Fh2UtilsBindingBase("fh2utils", "leanCameraLerpSpeed", 1, 1) {}
+    void executeObjectMethod() override { config().lean.cameraLerpSpeed = parseFloat(arg(0)); }
+};
+class LeanCameraRotationAmountBinding final : public Fh2UtilsBindingBase {
+public:
+    LeanCameraRotationAmountBinding() : Fh2UtilsBindingBase("fh2utils", "leanCameraRotationAmount", 1, 1) {}
+    void executeObjectMethod() override { config().lean.cameraRotationAmount = parseFloat(arg(0)); }
+};
+class LeanBlockRayLengthBinding final : public Fh2UtilsBindingBase {
+public:
+    LeanBlockRayLengthBinding() : Fh2UtilsBindingBase("fh2utils", "leanBlockRayLength", 1, 1) {}
+    void executeObjectMethod() override { config().lean.blockRayLength = parseFloat(arg(0)); }
+};
+class LeanTorsoPivotYOffsetBinding final : public Fh2UtilsBindingBase {
+public:
+    LeanTorsoPivotYOffsetBinding() : Fh2UtilsBindingBase("fh2utils", "leanTorsoPivotYOffset", 1, 1) {}
+    void executeObjectMethod() override { config().lean.torsoPivotYOffset = parseFloat(arg(0)); }
+};
+class LeanAngle3pScaleBinding final : public Fh2UtilsBindingBase {
+public:
+    LeanAngle3pScaleBinding() : Fh2UtilsBindingBase("fh2utils", "leanAngle3pScale", 2, 2) {}
+    void executeObjectMethod() override
+    {
+        const int idx = std::atoi(arg(0).c_str());
+        if (idx < 0 || idx > 1) return;
+        const std::string& spec = arg(1);
+        size_t pos = 0;
+        for (int k = 0; k < 5 && pos < spec.size(); ++k) {
+            size_t slash = spec.find('/', pos);
+            if (slash == std::string::npos) slash = spec.size();
+            config().lean.angle3pScale[idx][k] = parseFloat(spec.substr(pos, slash - pos));
+            pos = slash + 1;
+        }
+    }
+};
+
 SettingsRepoStringGetBinding g_settingsRepoStringGet;
 ToggleableHudSettingsBinding g_toggleableHudSettings;
 BindMinimapAlphaBinding g_bindMinimapAlpha;
@@ -453,6 +534,16 @@ SetIngameChatFadeTimeBinding g_setIngameChatFadeTime;
 CreateSniperRangingConfigBinding g_createSniperRangingConfig;
 SniperSaveScriptBinding g_sniperSaveScript;
 SetZoomFactorBinding g_setZoomFactor;
+AlwaysAllowReloadBinding g_alwaysAllowReload;
+RoundsPerMinuteAltBinding g_roundsPerMinuteAlt;
+FireDelayAfterProneBinding g_fireDelayAfterProne;
+LeanMaxAngleBinding g_leanMaxAngle;
+LeanChangeSpeedBinding g_leanChangeSpeed;
+LeanCameraLerpSpeedBinding g_leanCameraLerpSpeed;
+LeanCameraRotationAmountBinding g_leanCameraRotationAmount;
+LeanBlockRayLengthBinding g_leanBlockRayLength;
+LeanTorsoPivotYOffsetBinding g_leanTorsoPivotYOffset;
+LeanAngle3pScaleBinding g_leanAngle3pScale;
 
 } // namespace
 
@@ -500,6 +591,16 @@ bool fh2UtilsGetSniperRanging(const std::string& weaponName,
     nextOut = (idx + 1 < static_cast<int>(cfg.entries.size())) ? cfg.entries[idx + 1].label : std::string();
     return true;
 }
+
+bool fh2UtilsGetFireDelayAfterProne(const std::string& weaponName, float& delayOut)
+{
+    const auto it = config().fireDelayAfterProne.find(toLowerAscii(weaponName));
+    if (it == config().fireDelayAfterProne.end()) return false;
+    delayOut = it->second;
+    return true;
+}
+
+const Fh2LeanConfig& fh2UtilsGetLeanConfig() { return config().lean; }
 
 } } }
 #endif // !DEDICATED

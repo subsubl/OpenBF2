@@ -24,10 +24,25 @@ bool fh2UtilsGetHideTicketsInRoundWonText();
 float fh2UtilsGetMinimapRotationSpeed();
 float fh2UtilsGetMinimapInterpolationSpeed();
 float fh2UtilsGetWeaponScrollMenuDelay();
+struct Fh2LeanConfig {
+    float maxAngle = 25.0f;
+    float changeSpeed = 4.0f;
+    float cameraLerpSpeed = 0.3f;
+    float cameraRotationAmount = 0.4f;
+    float blockRayLength = 0.3f;
+    float torsoPivotYOffset = 0.52f;
+    float angle3pScale[2][5] = {
+        { 0.8f, 0.52f, 0.34f, 0.17f, 0.0f },
+        { 0.624f, 0.21f, 0.21f, 0.0f, -0.26f }
+    };
+};
+
 bool fh2UtilsGetSniperRanging(const std::string& weaponName,
                              std::string& prevOut,
                              std::string& currOut,
                              std::string& nextOut);
+bool fh2UtilsGetFireDelayAfterProne(const std::string& weaponName, float& delayOut);
+const Fh2LeanConfig& fh2UtilsGetLeanConfig();
 
 } } }
 #endif // !DEDICATED
