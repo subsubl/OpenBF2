@@ -45,6 +45,7 @@ namespace memory { void memory_update_modules(const char*) { } }
 #  include <cstdlib>
 #  include <SDL2/SDL.h>
 #  include "../../Menu/IMenuLogic.h"
+#  include "BF2Console.h"
 #endif
 
 // Rebuilds the single command-line string the engine expects. The C runtime has already stripped the
@@ -251,9 +252,57 @@ void BF2::handleInGameWinMessages()
                 menuLogic->onMouseButtonUp();
             }
             break;
+        case SDL_TEXTINPUT:
+            for (const char* p = ev.text.text; *p; ++p)
+            {
+                const char c = *p;
+                {
+                    int idx = (consoleCharWrite > 255) ? 0 : consoleCharWrite;
+                    consoleCharBuffer[idx] = c;
+                    consoleCharWrite = idx + 1;
+                    if (++consoleCharCount > 255) consoleCharCount = 0;
+                }
+                if (menuLogic && !(menuLogic->getConsole() && menuLogic->getConsole()->getConsoleActive()))
+                {
+                    int idx = (menuKeyWrite > 255) ? 0 : menuKeyWrite;
+                    menuKeyBuffer[idx] = c;
+                    menuKeyWrite = idx + 1;
+                    if (++menuKeyCount > 255) menuKeyCount = 0;
+                }
+            }
+            break;
         case SDL_KEYDOWN:
-            if (ev.key.keysym.sym == SDLK_ESCAPE && menuLogic)
-                menuLogic->onEscape();
+            if (menuLogic)
+            {
+                const SDL_Keycode sym = ev.key.keysym.sym;
+                if (sym == SDLK_ESCAPE)
+                    menuLogic->onEscape();
+                else
+                {
+                    char key = 0;
+                    if (sym == SDLK_BACKSPACE) key = 8;
+                    else if (sym == SDLK_TAB) key = 9;
+                    else if (sym == SDLK_RETURN || sym == SDLK_KP_ENTER) key = 13;
+                    else if (sym == SDLK_DELETE) key = 127;
+                    if (key)
+                    {
+                        if (key != 127)
+                        {
+                            int idx = (consoleCharWrite > 255) ? 0 : consoleCharWrite;
+                            consoleCharBuffer[idx] = key;
+                            consoleCharWrite = idx + 1;
+                            if (++consoleCharCount > 255) consoleCharCount = 0;
+                        }
+                        if (!(menuLogic->getConsole() && menuLogic->getConsole()->getConsoleActive()))
+                        {
+                            int idx = (menuKeyWrite > 255) ? 0 : menuKeyWrite;
+                            menuKeyBuffer[idx] = key;
+                            menuKeyWrite = idx + 1;
+                            if (++menuKeyCount > 255) menuKeyCount = 0;
+                        }
+                    }
+                }
+            }
             break;
         default:
             break;
