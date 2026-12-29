@@ -1210,7 +1210,9 @@ bool BfSoundModule::init()
         GetSoundEngineFn getSoundEngine =
             reinterpret_cast<GetSoundEngineFn>(GetProcAddress(s_audioLibrary, "getSoundEngine"));
 #else
-    s_audioLibrary = dlopen("./libBF2Audio.so", RTLD_NOW);
+    s_audioLibrary = dlopen("libBF2Audio.so", RTLD_NOW);
+    if (!s_audioLibrary)
+        s_audioLibrary = dlopen("./libBF2Audio.so", RTLD_NOW);
     if (s_audioLibrary)
     {
         typedef ISoundEngine* (*GetSoundEngineFn)();
