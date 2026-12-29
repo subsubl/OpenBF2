@@ -170,7 +170,8 @@ ui::ISwiffRender* BetweenRoundsLogic::getSwiffRender() const { return m_render; 
 // call is what MainMenuLogic::update does not do.
 void BetweenRoundsLogic::update(double wallDelta)
 {
-    m_player->update(static_cast<float>(wallDelta));                          // +0x18
+    if (m_player)
+        m_player->update(static_cast<float>(wallDelta));                      // +0x18
     static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->update(static_cast<float>(wallDelta));   // +0x24
 }
 
@@ -180,6 +181,8 @@ void BetweenRoundsLogic::update(double wallDelta)
 // The host is re-fetched from the player for each of the two questions, as shipped.
 bool BetweenRoundsLogic::beginFrame()
 {
+    if (!m_player || !m_render)
+        return false;
     const bool pending = m_player->getSwiffHost()->getFlag7B8();              // +0x5C then +0xCC
 #ifdef _WIN32
     if (m_player->getSwiffHost()->getFlagEA8() || pending)                    // +0x5C then +0x2A8
@@ -195,16 +198,19 @@ bool BetweenRoundsLogic::beginFrame()
     return true;
 }
 
-void BetweenRoundsLogic::display() { m_player->display(); }                   // +0x1C
+void BetweenRoundsLogic::display() { if (m_player) m_player->display(); }     // +0x1C
 void BetweenRoundsLogic::endFrame()
 {
-    m_render->endFrame();                                                     // +0xD0
+    if (m_render)
+        m_render->endFrame();                                                 // +0xD0
     m_frameActive = false;
 }
 
 // Queries menu input without clipboard handling.
 bool BetweenRoundsLogic::handleInput(io::GameInput&)
 {
+    if (!m_player)
+        return false;
     m_player->queueMouseState(m_mouseX, m_mouseY, m_mouseDown);               // +0x30
     io::IKeyboardDevice* keyboard = static_cast<io::IKeyboardDevice*>(
         static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFKeyboard));

@@ -573,7 +573,7 @@ void QuadPatch::loadDetailLayers(TerrainRawReader& reader)
         }
         else
         {
-            void* const storage = ::renddx9abi::engineAlloc(0x3C);
+            void* const storage = ::renddx9abi::engineAlloc(sizeof(QuadPatchDetailLayer));
             QuadPatchDetailLayer* const layer = storage ? new (storage) QuadPatchDetailLayer(t) : 0;
             detailIndex = layer->load(reader);                                    // unguarded, as shipped
             reinterpret_cast<QuadPatchDetailLayer**>(detailLayers.first)[detailIndex] = layer;

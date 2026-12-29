@@ -910,7 +910,7 @@ IBase* __fastcall createStaticMeshTemplate(unsigned int iid, IBase* outer)
     if (outer)
         return 0;
 
-    void* storage = ::renddx9abi::engineAlloc(0x2CC);
+    void* storage = ::renddx9abi::engineAlloc(sizeof(StaticMeshTemplate));
     StaticMeshTemplate* self = 0;
     if (storage)
         self = new (storage) StaticMeshTemplate();
@@ -1163,7 +1163,11 @@ unsigned int StaticMeshTemplate::getClassId() const
 
 void* StaticMeshTemplate::createInstance()
 {
+#if defined(_M_IX86) || defined(__i386__)
     void* storage = ::renddx9abi::engineAlloc(0x37C);
+#else
+    void* storage = ::renddx9abi::engineAlloc(0x37C * 2);
+#endif
     void* instance = 0;
     if (storage)
     {

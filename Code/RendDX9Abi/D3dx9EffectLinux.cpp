@@ -1509,7 +1509,10 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
     if (!device || !srcData || srcDataLen == 0)
         return E_INVALIDARG;
 
-    static const bool s_enabled = (std::getenv("BF2_VKD3D_FX") != 0);
+    static const bool s_enabled = []() {
+        const char* v = std::getenv("BF2_VKD3D_FX");
+        return !(v && v[0] == '0' && v[1] == '\0');
+    }();
     if (!s_enabled)
         return E_NOTIMPL;
 

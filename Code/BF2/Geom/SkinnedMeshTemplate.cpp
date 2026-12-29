@@ -87,7 +87,7 @@ IBase* __fastcall createSkinnedMeshTemplate(unsigned int iid, IBase* outer)
     if (outer)
         return 0;
 
-    void* storage = ::renddx9abi::engineAlloc(0x10C);
+    void* storage = ::renddx9abi::engineAlloc(sizeof(SkinnedMeshTemplate));
     SkinnedMeshTemplate* self = 0;
     if (storage)
         self = new (storage) SkinnedMeshTemplate();
@@ -918,7 +918,11 @@ void SkinnedMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* strea
 
 void* SkinnedMeshTemplate::createInstance()
 {
+#if defined(_M_IX86) || defined(__i386__)
     void* const storage = ::renddx9abi::engineAlloc(0x598);
+#else
+    void* const storage = ::renddx9abi::engineAlloc(0x598 * 2);
+#endif
     SkinnedMesh* const instance =
         storage ? skinnedMeshConstruct(storage, this) : 0;
 

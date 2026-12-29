@@ -50,7 +50,7 @@ void* __fastcall destroyedMaterialDestroy(void* self, void*, unsigned char flags
 // 24-byte ABI. Tree balancing is the existing RW-74 chosen-container policy.
 void bundledMeshMapConstruct(vc71::map_layout& map)
 {
-    BundledMeshMapNode* n = static_cast<BundledMeshMapNode*>(::renddx9abi::engineAlloc(24));
+    BundledMeshMapNode* n = static_cast<BundledMeshMapNode*>(::renddx9abi::engineAlloc(sizeof(BundledMeshMapNode)));
     if (n) n->left = 0;
     if (reinterpret_cast<unsigned int>(n) != 0xFFFFFFFCu) n->parent = 0;
     if (reinterpret_cast<unsigned int>(n) != 0xFFFFFFF8u) n->right = 0;
@@ -86,7 +86,7 @@ unsigned int& bundledMeshMapAt(vc71::map_layout& map, unsigned int key)
         left = key < cursor->key;
         cursor = left ? cursor->left : cursor->right;
     }
-    BundledMeshMapNode* n = static_cast<BundledMeshMapNode*>(::renddx9abi::engineAlloc(24));
+    BundledMeshMapNode* n = static_cast<BundledMeshMapNode*>(::renddx9abi::engineAlloc(sizeof(BundledMeshMapNode)));
     n->left = n->right = head;
     n->parent = parent;
     n->key = key;

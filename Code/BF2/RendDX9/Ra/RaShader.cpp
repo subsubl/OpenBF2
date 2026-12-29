@@ -1213,8 +1213,13 @@ RaShader::RaShader(const vc71::string& shaderName, void* renderQueue)
 
     // Temporary parameter blocks trigger one-time registry initialization.
     // Preserve construction and destruction order, including light-array teardown first.
+#if defined(_M_IX86) || defined(__i386__)
     unsigned int materialStorage[0x150 / 4];
     unsigned int constantsStorage[0xAFC / 4];
+#else
+    alignas(16) unsigned char materialStorage[0x150 * 2] = {};
+    alignas(16) unsigned char constantsStorage[0x3000] = {};
+#endif
     RaLightingParameters   lightingStorage;
     RaObjectParameters     objectStorage;
     RaLightArrayParameters lightArrayStorage;
@@ -1814,7 +1819,7 @@ RaShader* findOrCreateShader(RaShaderTable* table, const vc71::string& name, boo
             ? table->pointLightQueues      // +0xA4
             : table->worldQueues;          // +0x94
         const void* value = queue;
-        raRegistryPush(collection, &value, 4, &raCopyPointer);
+        raRegistryPush(collection, &value, sizeof(void*), &raCopyPointer);
     }
 
     void* const storage = ::renddx9abi::engineAlloc(sizeof(RaShader));   // sub_1005F320(0x178)

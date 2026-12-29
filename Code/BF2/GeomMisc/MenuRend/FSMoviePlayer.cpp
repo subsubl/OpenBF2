@@ -93,11 +93,19 @@ static_assert(sizeof(FSMoviePlayer) == 0x44,
 
 namespace {
 
-void __fastcall fsm_addRef(void* s, void*) { static_cast<FSMoviePlayer*>(s)->addRef(); }
-int  __fastcall fsm_getRef(void* s, void*) { return static_cast<FSMoviePlayer*>(s)->getRef(); }
-int  __fastcall fsm_release(void* s, void*) { return static_cast<FSMoviePlayer*>(s)->release(); }
+#if defined(_M_IX86) || defined(__i386__)
+#define BF2_FSM_THIS void* s, void*
+#define BF2_FSM_ARGS void* s, void*,
+#else
+#define BF2_FSM_THIS void* s
+#define BF2_FSM_ARGS void* s,
+#endif
 
-void* __fastcall fsm_queryInterface(void* s, void*, unsigned int iid)
+void __fastcall fsm_addRef(BF2_FSM_THIS) { static_cast<FSMoviePlayer*>(s)->addRef(); }
+int  __fastcall fsm_getRef(BF2_FSM_THIS) { return static_cast<FSMoviePlayer*>(s)->getRef(); }
+int  __fastcall fsm_release(BF2_FSM_THIS) { return static_cast<FSMoviePlayer*>(s)->release(); }
+
+void* __fastcall fsm_queryInterface(BF2_FSM_ARGS unsigned int iid)
 {
     return static_cast<FSMoviePlayer*>(s)->queryInterface(iid);
 }
@@ -106,7 +114,7 @@ void* __fastcall fsm_queryInterface(void* s, void*, unsigned int iid)
 #if BF2_PLUGIN_ABI_NATIVE
 // [CHOSEN, not recovered] Converts the host's by-value string once at the native movie boundary.
 // [RETIRE-WHEN: fsmovie-native-string-adapter] Replace the internal path with native storage while preserving the host's by-value load contract.
-bool __fastcall fsm_load(void* s, void*, ::renddx9abi::HostString path)
+bool __fastcall fsm_load(BF2_FSM_ARGS ::renddx9abi::HostString path)
 {
     const vc71::string internalPath(path.data(), static_cast<unsigned int>(path.size()));
     return static_cast<FSMoviePlayer*>(s)->load(internalPath);
@@ -123,20 +131,20 @@ bool __fastcall fsm_load(void* s, void*, const char* pathRaw0, int, int, int, in
 }
 #endif
 
-void __fastcall fsm_releaseAll(void* s, void*) { static_cast<FSMoviePlayer*>(s)->releaseAll(); }
+void __fastcall fsm_releaseAll(BF2_FSM_THIS) { static_cast<FSMoviePlayer*>(s)->releaseAll(); }
 
-void __fastcall fsm_drawFrame(void* s, void*)
+void __fastcall fsm_drawFrame(BF2_FSM_THIS)
 {
     static_cast<FSMoviePlayer*>(s)->drawFrame();
 }
 
 // Calls the video's playback query. Requires a successfully loaded video; no null guard is provided.
-int __fastcall fsm_videoPassthrough(void* s, void*)
+int __fastcall fsm_videoPassthrough(BF2_FSM_THIS)
 {
     return static_cast<FSMoviePlayer*>(s)->finished() ? 1 : 0;
 }
 
-void __fastcall fsm_dtor(void* s, void*, char flags) { static_cast<FSMoviePlayer*>(s)->dtor(flags); }
+void __fastcall fsm_dtor(BF2_FSM_ARGS char flags) { static_cast<FSMoviePlayer*>(s)->dtor(flags); }
 
 void* const kFSMoviePlayerVtable[9] =
 {
@@ -151,7 +159,7 @@ void* const kFSMoviePlayerVtable[9] =
     reinterpret_cast<void*>(&fsm_dtor)              // +0x20
 };
 
-void __fastcall fsm_listenerNoop(void*, void*) { /* all three shipped slots are no-ops */ }
+void __fastcall fsm_listenerNoop(BF2_FSM_THIS) { /* all three shipped slots are no-ops */ }
 
 void* const kFSMoviePlayerListenerVtable[3] =
 {

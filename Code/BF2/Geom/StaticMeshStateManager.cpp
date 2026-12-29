@@ -564,7 +564,7 @@ ShaderMaterial* StaticMeshStateManager::createMaterial(const vc71::string& path,
         return cached;
     }
 
-    ShaderMaterial* fresh = static_cast<ShaderMaterial*>(::renddx9abi::engineAlloc(0x4C));
+    ShaderMaterial* fresh = static_cast<ShaderMaterial*>(::renddx9abi::engineAlloc(sizeof(ShaderMaterial)));
     if (fresh)
     {
         fresh->vptr     = const_cast<void**>(shaderMaterialVtable());

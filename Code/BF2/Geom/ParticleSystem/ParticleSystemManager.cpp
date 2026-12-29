@@ -668,7 +668,7 @@ void psmRecomputeDerivedSettings(ParticleSystemManager* self)
 void __fastcall psm_applySettings(BF2_PSM_ARGS(rawSelf, const ParticleSystemSettings* config))
 {
     ParticleSystemManager* const self = static_cast<ParticleSystemManager*>(rawSelf);
-    psmField<float>(self, 0x8CA8) = config->distanceFactor;
+    self->m_distanceFactor = config->distanceFactor;
 
     const int gsViewDistance = dx9rend::readIntSetting("GSViewDistance", 500);
     IVideoOptions* const videoOptions = dx9rend::rendererGetVideoOptions();
@@ -677,29 +677,29 @@ void __fastcall psm_applySettings(BF2_PSM_ARGS(rawSelf, const ParticleSystemSett
                            config->distanceFactor;
     if (effectiveView <= 200.0)
         effectiveView = 200.0;
-    psmField<float>(self, 0x8CA0) = static_cast<float>(effectiveView);
+    self->m_effectiveViewDistance = static_cast<float>(effectiveView);
 
     for (unsigned int i = 0; i < 3; ++i)
     {
-        psmField<float>(self, 0x8BFC + i * 4) = config->tierThresholds[i];
-        psmField<float>(self, 0x8BAC + i * 4) = config->lodScales[i];
+        self->m_tierThresholds[i] = config->tierThresholds[i];
+        self->m_lodScales[i] = config->lodScales[i];
     }
-    psmField<float>(self, 0x8BDC) = config->nearRatio;
-    psmField<float>(self, 0x8BF8) = config->farRatio;
+    self->m_nearRatio = config->nearRatio;
+    self->m_farRatio = config->farRatio;
 
-    if (!psmField<unsigned char>(self, 0x8C92))
+    if (!self->m_poolsInitialized)
     {
-        psmField<int>(self, 0x5F24) = config->poolCount04;
-        psmField<int>(self, 0x85E4) = config->poolCount0C;
-        psmField<int>(self, 0x8B9C) = config->poolCount04;
-        psmField<int>(self, 0x7CC4) = config->poolCount08;
-        psmField<int>(self, 0x8BA4) = config->poolCount30;
+        self->m_type0PoolCount = config->poolCount04;
+        self->m_type2PoolCount = config->poolCount0C;
+        self->m_type4PoolCount = config->poolCount04;
+        self->m_type1PoolCount = config->poolCount08;
+        *reinterpret_cast<int*>(self->m_opaque8BA0 + 4) = config->poolCount30;
     }
 
-    psmField<int>(self, 0x8CAC) = config->shaderQuality;
-    psmField<int>(self, 0x8CB0) = config->qualityLevel;
+    self->m_shaderQuality = static_cast<unsigned int>(config->shaderQuality);
+    self->m_qualityLevel = static_cast<unsigned int>(config->qualityLevel);
     psmRecomputeDerivedSettings(self);
-    psmField<unsigned char>(self, 0x8C93) = 1;
+    self->m_settingsApplied = 1;
 }
 
 
@@ -747,12 +747,23 @@ void psmConstructPoolRecord(unsigned int* item, unsigned int type)
 void psmAllocatePool(void*& backing, void*& freeList, int& count,
                      unsigned int stride, unsigned int type)
 {
+    if (count <= 0)
+    {
+        backing = 0;
+        freeList = 0;
+        return;
+    }
     unsigned char* const items = static_cast<unsigned char*>(
         ::renddx9abi::engineAlloc(stride * static_cast<unsigned int>(count)));
     if (items)
         for (int i = 0; i < count; ++i)
             psmConstructPoolRecord(reinterpret_cast<unsigned int*>(items + stride * i), type);
     backing = items;
+    if (!items)
+    {
+        freeList = 0;
+        return;
+    }
     for (unsigned int i = 0; i < static_cast<unsigned int>(count) - 1u; ++i)
         *reinterpret_cast<void**>(items + stride * i) = items + stride * (i + 1u);
     *reinterpret_cast<void**>(items + stride * static_cast<unsigned int>(count) - stride) = 0;
@@ -989,6 +1000,7 @@ IParticleSystemTemplate* __fastcall psm_createParticleSystem(
     void* mem = 0;
     switch (type)
     {
+#if defined(_M_IX86) || defined(__i386__)
     case 0:
         mem = ::renddx9abi::engineAlloc(0x2A4u);
         if (mem) constructParticleSystemTemplateType0(mem, renderName);
@@ -1009,6 +1021,28 @@ IParticleSystemTemplate* __fastcall psm_createParticleSystem(
         mem = ::renddx9abi::engineAlloc(0x27Cu);
         if (mem) constructParticleSystemType4(mem, renderName);
         break;
+#else
+    case 0:
+        mem = ::renddx9abi::engineAlloc(0x2A4u * 2u);
+        if (mem) constructParticleSystemTemplateType0(mem, renderName);
+        break;
+    case 1:
+        mem = ::renddx9abi::engineAlloc(0x238u * 2u);
+        if (mem) constructParticleSystemType1(mem, renderName);
+        break;
+    case 2:
+        mem = ::renddx9abi::engineAlloc(0x250u * 2u);
+        if (mem) constructParticleSystemType2(mem, renderName);
+        break;
+    case 3:
+        mem = ::renddx9abi::engineAlloc(0x1A8u * 2u);
+        if (mem) constructParticleSystemType3(mem, renderName);
+        break;
+    case 4:
+        mem = ::renddx9abi::engineAlloc(0x27Cu * 2u);
+        if (mem) constructParticleSystemType4(mem, renderName);
+        break;
+#endif
     default:
         ::renddx9abi::logf("createParticleSystem: unknown particle type %d name='%s'", type, rawName);
         RD9_FRONTIER_AT("dice::hfe::geom::ParticleSystem unknown emitter type", self, 0x1C);
@@ -1020,7 +1054,12 @@ IParticleSystemTemplate* __fastcall psm_createParticleSystem(
     g_templatesByName[key] = system;
 
     const unsigned short id = manager->m_nextTemplateId;
+#if defined(_M_IX86) || defined(__i386__)
     *reinterpret_cast<unsigned short*>(static_cast<char*>(mem) + 4) = id;
+#else
+    // On x64, bytes [0..7] hold the vptr; store the template id past the 0x2A4 struct span.
+    *reinterpret_cast<unsigned short*>(static_cast<char*>(mem) + 0x348) = id;
+#endif
     ++manager->m_nextTemplateId;
     g_templatesById[id]    = system;
 

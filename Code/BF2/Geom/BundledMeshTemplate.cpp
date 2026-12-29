@@ -89,7 +89,7 @@ int rendererInt(unsigned int offset)
 { return *reinterpret_cast<const int*>(reinterpret_cast<const char*>(dx9rend::g_Renderer)+offset); }
 void constructSet(vc71::set_layout& s) //100EB000, comparator/key/padding untouched
 {
-    vc71::set_node* p=static_cast<vc71::set_node*>(::renddx9abi::engineAlloc(20));
+    vc71::set_node* p=static_cast<vc71::set_node*>(::renddx9abi::engineAlloc(sizeof(vc71::set_node)));
     if(p) p->left=0;
     if(reinterpret_cast<unsigned int>(p)!=0xFFFFFFFCu) p->parent=0;
     if(reinterpret_cast<unsigned int>(p)!=0xFFFFFFF8u) p->right=0;
@@ -170,7 +170,7 @@ void BundledMeshTemplate::setName(const vc71::string& n) { m_name=n; }
 IBase* __fastcall createBundledMeshTemplate(unsigned int iid,IBase* outer)
 {
     if(outer) return 0;
-    void* p=::renddx9abi::engineAlloc(0x1FC);
+    void* p=::renddx9abi::engineAlloc(sizeof(BundledMeshTemplate));
     BundledMeshTemplate* t=p?new(p) BundledMeshTemplate:0;
     IBase* result=static_cast<IBase*>(t->queryInterface(iid));
     if(!result) t->release();
@@ -178,7 +178,11 @@ IBase* __fastcall createBundledMeshTemplate(unsigned int iid,IBase* outer)
 }
 void* BundledMeshTemplate::createInstance()
 {
+#if defined(_M_IX86) || defined(__i386__)
     void* storage=::renddx9abi::engineAlloc(0x2F8);
+#else
+    void* storage=::renddx9abi::engineAlloc(0x2F8 * 2);
+#endif
     void* instance=storage?bundledMeshConstruct(storage,this):0;
     if(m_loaded || (m_instances.insert(reinterpret_cast<unsigned int>(instance)),m_loaded)
        || dx9rend::resourceManagerIsReady() || load())
@@ -421,7 +425,7 @@ void BundledMeshTemplate::readVertices(renddx9abi::HostNonlinearStream* stream)
             }
             else
             {
-                bound=static_cast<MeshBounds*>(renddx9abi::engineAlloc(60));
+                bound=static_cast<MeshBounds*>(renddx9abi::engineAlloc(sizeof(MeshBounds)));
                 if(bound) { bound->min=point; bound->max=point; bound->extent=Vec3{0,0,0}; bound->center=Vec3{0,0,0}; bound->dirty=1; }
             }
         }
@@ -582,7 +586,7 @@ void BundledMeshTemplate::readMaterials(renddx9abi::HostNonlinearStream* stream)
             lod.renderKind=3; lod.hasAlphaTest=0;
             for(unsigned int i=0;i<materialCount;++i)
             {
-                void* storage=renddx9abi::engineAlloc(0x1A0);
+                void* storage=renddx9abi::engineAlloc(sizeof(BundledMeshMaterial));
                 BundledMeshMaterial* m=storage?new(storage) BundledMeshMaterial(this,hasUv1,hasTangent):0;
                 data<BundledMeshMaterial*>(v)[i]=m;
                 if(m_version<5) m->m_kind=i==1?1:0; else stream->read(&m->m_kind,4);

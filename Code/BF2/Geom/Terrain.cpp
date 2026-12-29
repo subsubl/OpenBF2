@@ -516,7 +516,11 @@ Terrain::Terrain()
     // then patches: the +0x70..+0x7C vec4 to (1,1,1,1) and the +0x84 float to 64.0f. Neither
     // store tests the pointer, as shipped.
     {
+#if defined(_M_IX86) || defined(__i386__)
         void* const storage = ::renddx9abi::engineAlloc(0x150);
+#else
+        void* const storage = ::renddx9abi::engineAlloc(0x150 * 2);
+#endif
         float* block = 0;
         if (storage)
         {
@@ -815,7 +819,7 @@ void Terrain::init()
     m_surroundingFullDeclaration = dx9rend::vertexDeclarationCreate(kDeclSurroundingFull);
 
     // The culler, 0x7C bytes on the engine heap.
-    void* const storage = ::renddx9abi::engineAlloc(0x7C);
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(TerrainCuller));
     if (storage)
         m_culler = new (storage) TerrainCuller();
     else
@@ -1034,10 +1038,10 @@ void Terrain::loadDetailTextures(TerrainRawReader& reader)
         for (int n = 0; n < m_detailTextureCount; ++n)
         {
             TerrainDetailTexture* record = 0;
-            void* const storage = ::renddx9abi::engineAlloc(0x2C);
+            void* const storage = ::renddx9abi::engineAlloc(sizeof(TerrainDetailTexture));
             if (storage)
                 record = new (storage) TerrainDetailTexture();
-            vc71::vectorPushBackIn(m_detailTextures, 4u, &record);              // the +0x338 vector
+            vc71::vectorPushBackIn(m_detailTextures, sizeof(void*), &record);              // the +0x338 vector
 
             vc71::string name;
             reader.readLine(name, 10);
@@ -1454,7 +1458,7 @@ void Terrain::loadPatches(TerrainRawReader& reader)
         ::renddx9abi::engineAlloc(static_cast<unsigned int>(4 * m_patchCount * m_patchCount)));
     for (int i = 0; i < m_patchCount * m_patchCount; ++i)
     {
-        void* const storage = ::renddx9abi::engineAlloc(0x120);
+        void* const storage = ::renddx9abi::engineAlloc(sizeof(QuadPatch));
         QuadPatch* const patch = storage ? new (storage) QuadPatch(this) : 0;
         m_patches[i] = patch;
         patch->load(reader);
@@ -1476,7 +1480,7 @@ void Terrain::loadSurroundingPatches(TerrainRawReader& reader)
             buildSurroundingGeometry();                                           // vslot +0xCC
             m_surroundingBuilt = 1;
         }
-        void* const storage = ::renddx9abi::engineAlloc(0x168);
+        void* const storage = ::renddx9abi::engineAlloc(sizeof(SurroundingPatch));
         SurroundingPatch* const patch = storage ? new (storage) SurroundingPatch(this) : 0;
         m_surrounding[slot] = patch;
         patch->load(slot, reader);
@@ -1717,7 +1721,7 @@ void Terrain::setupWater()
             // the 2D water's animated normal-map frames, listed in
             // "common/textures/<volume>.txt" (stock: watervolume.txt, eight Waterbump frames).
             // The member is stored before the name is built (0x100DA61E), as shipped.
-            void* const storage = ::renddx9abi::engineAlloc(0x48);
+            void* const storage = ::renddx9abi::engineAlloc(sizeof(TerrainWaterFrameList));
             m_waterTextureList = storage ? new (storage) TerrainWaterFrameList() : 0;
             // `std::string("common/textures/") + m_waterVolumeName + ".txt"`: the two inlined
             // operator+ (0x100DA632..0x100DA67E; copy, +=, copy) - the carrier has no operator+.
@@ -1748,7 +1752,7 @@ void Terrain::setupWater()
 
     if (!m_waterEnvMap)
     {
-        void* const storage = ::renddx9abi::engineAlloc(0x14);
+        void* const storage = ::renddx9abi::engineAlloc(sizeof(TerrainEnvMapRecord));
         TerrainEnvMapRecord* record = 0;
         if (storage)
         {

@@ -665,7 +665,11 @@ void deleteAtlas(dx9rend::TextureAtlas* atlas)
 // operator new(0x14) + sub_10015E60, a failed allocation giving null.
 dx9rend::TextureAtlas* newAtlas()
 {
+#if defined(_M_IX86) || defined(__i386__)
     void* const memory = ::renddx9abi::engineAlloc(0x14);
+#else
+    void* const memory = ::renddx9abi::engineAlloc(0x14 * 2);
+#endif
     return memory ? dx9rend::textureAtlasCtor(memory) : 0;
 }
 

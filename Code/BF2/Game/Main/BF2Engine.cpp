@@ -2600,6 +2600,17 @@ void BF2Engine::renderMenu(int renderTicks, float renderDt, double wallDelta, bo
         static int s_autoMapFrames = 0;
         if (menuLogic && menuLogic->getClassId() == CID_MainMenuLogic && ++s_autoMapFrames == 60)
         {
+            if (IBase* lpmBase = classManager->getSingleton("LocalProfileManager"))
+            {
+                ILocalProfileManager* lpm = static_cast<ILocalProfileManager*>(lpmBase);
+                if (!lpm->getCurrentProfile())
+                {
+                    const std::string pName = settings->stringGet("GSPlayerName", std::string("Subsubl"));
+                    lpm->quickLogin(pName.empty() ? std::string("Subsubl") : pName, std::string());
+                }
+                if (!lpm->getCurrentProfile())
+                    settings->boolSet(std::string("GSDeveloper"), true);
+            }
             if (const char* autoAi = std::getenv("BF2_AUTO_AI"))
                 settings->boolSet(std::string("UseAI"), std::atoi(autoAi) != 0);
             settings->boolSet(std::string("GSMenu"), false);

@@ -52,14 +52,14 @@ IBase* templateBase(IGeometryTemplate* value)
 void setTemplateName(IGeometryTemplate* value, const vc71::string& name)
 {
     typedef void (__thiscall *Fn)(void*, const vc71::string&);
-    void* target = (*reinterpret_cast<void***>(value))[0x14 / sizeof(void*)];
+    void* target = (*reinterpret_cast<void***>(value))[0x14 / 4];
     reinterpret_cast<Fn>(target)(value, name);
 }
 
 void setTemplatePath(IGeometryTemplate* value, const vc71::string& path)
 {
     typedef void (__thiscall *Fn)(void*, const vc71::string&);
-    void* target = (*reinterpret_cast<void***>(value))[0x1C / sizeof(void*)];
+    void* target = (*reinterpret_cast<void***>(value))[0x1C / 4];
     reinterpret_cast<Fn>(target)(value, path);
 }
 
@@ -338,7 +338,7 @@ IGeometryTemplate* GeometryTemplateManager::createTemplate(unsigned int classId,
     }
 
     vc71::mapNodeValueRef(node) = value;
-    reinterpret_cast<unsigned char*>(value)[4] = 0; // GeometryTemplate's shipped load/keep byte.
+    reinterpret_cast<unsigned char*>(value)[sizeof(void*)] = 0; // GeometryTemplate's shipped load/keep byte.
     templateBase(value)->addRef();                  // registry ownership
     setTemplateName(value, name);
 
@@ -605,7 +605,7 @@ IGeometryTemplate* activeGeometryTemplate()
 
 void* templateVirtual(IGeometryTemplate* value, unsigned int byteOffset)
 {
-    return (*reinterpret_cast<void***>(value))[byteOffset / sizeof(void*)];
+    return (*reinterpret_cast<void***>(value))[byteOffset / 4];
 }
 
 bool getTemplateBool(unsigned int byteOffset)

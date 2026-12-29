@@ -37,15 +37,26 @@ inline float&         F (void* p, unsigned off) { return *reinterpret_cast<float
 inline unsigned char& Bt(void* p, unsigned off) { return *reinterpret_cast<unsigned char*>(static_cast<char*>(p) + off); }
 inline unsigned       fbits(float f) { unsigned u; ::memcpy(&u, &f, 4); return u; }
 
-#define PT_SET(name, off)  void     __fastcall name(void* s, void*, unsigned v){ U(s,(off)) = v; }
-#define PT_GETF(name, off) float    __fastcall name(void* s, void*){ return F(s,(off)); }
-#define PT_GETD(name, off) unsigned __fastcall name(void* s, void*){ return U(s,(off)); }
-#define PT_SETB(name, off) void     __fastcall name(void* s, void*, unsigned v){ Bt(s,(off)) = static_cast<unsigned char>(v); }
-#define PT_GETB(name, off) unsigned __fastcall name(void* s, void*){ return Bt(s,(off)); }
-#define PT_LEA(name, off)  void*    __fastcall name(void* s, void*){ return static_cast<char*>(s) + (off); }
-#define PT_SETVEC(name, off, n) void __fastcall name(void* s, void*, const float* v){ for (int i=0;i<(n);++i) F(s,(off)+4u*i)=v[i]; }
-#define PT_GETVEC(name, off, n) void* __fastcall name(void* s, void*, float* o){ for (int i=0;i<(n);++i) o[i]=F(s,(off)+4u*i); return o; }
-#define PT_VEC3A(name, off) void __fastcall name(void* s, void*, unsigned a, unsigned b, unsigned c){ U(s,(off))=a; U(s,(off)+4)=b; U(s,(off)+8)=c; }
+#if defined(_M_IX86) || defined(__i386__)
+#define BF2_PT_THIS(s) void* s, void*
+#define BF2_PT_ARGS(s, ...) void* s, void*, __VA_ARGS__
+#define BF2_PT_CALL(s) (s), 0
+#define BF2_PT_CALL_ARGS(s, ...) (s), 0, __VA_ARGS__
+#else
+#define BF2_PT_THIS(s) void* s
+#define BF2_PT_ARGS(s, ...) void* s, __VA_ARGS__
+#define BF2_PT_CALL(s) (s)
+#define BF2_PT_CALL_ARGS(s, ...) (s), __VA_ARGS__
+#endif
+#define PT_SET(name, off)  void     __fastcall name(BF2_PT_ARGS(s, unsigned v)){ U(s,(off)) = v; }
+#define PT_GETF(name, off) float    __fastcall name(BF2_PT_THIS(s)){ return F(s,(off)); }
+#define PT_GETD(name, off) unsigned __fastcall name(BF2_PT_THIS(s)){ return U(s,(off)); }
+#define PT_SETB(name, off) void     __fastcall name(BF2_PT_ARGS(s, unsigned v)){ Bt(s,(off)) = static_cast<unsigned char>(v); }
+#define PT_GETB(name, off) unsigned __fastcall name(BF2_PT_THIS(s)){ return Bt(s,(off)); }
+#define PT_LEA(name, off)  void*    __fastcall name(BF2_PT_THIS(s)){ return static_cast<char*>(s) + (off); }
+#define PT_SETVEC(name, off, n) void __fastcall name(BF2_PT_ARGS(s, const float* v)){ for (int i=0;i<(n);++i) F(s,(off)+4u*i)=v[i]; }
+#define PT_GETVEC(name, off, n) void* __fastcall name(BF2_PT_ARGS(s, float* o)){ for (int i=0;i<(n);++i) o[i]=F(s,(off)+4u*i); return o; }
+#define PT_VEC3A(name, off) void __fastcall name(BF2_PT_ARGS(s, unsigned a, unsigned b, unsigned c)){ U(s,(off))=a; U(s,(off)+4)=b; U(s,(off)+8)=c; }
 
 // simple slots
 PT_LEA (n3_s1,  0x16C)
@@ -143,11 +154,11 @@ PT_GETF(n3_s98, 0x168)
 
 // complex slots
 
-unsigned __fastcall n3_s3(void*, void*) { return 3; }   // emitter type id
+unsigned __fastcall n3_s3(BF2_PT_THIS()) { return 3; }   // emitter type id
 
 // slot 2 (0x101865F0): mode@+0x60 -> scale @+0x150 {0.5,0.7,1.0}; inverse lifetime @+0x14C. No
 // external calls (type 3 has no LightManager dependency).
-void __fastcall n3_s2(void* self, void*)
+void __fastcall n3_s2(BF2_PT_THIS(self))
 {
     unsigned mode = U(self, 0x60);
     F(self, 0x150) = (mode == 0) ? 0.5f : (mode == 1) ? 0.7f : 1.0f;
@@ -156,14 +167,14 @@ void __fastcall n3_s2(void* self, void*)
 }
 
 // slot 23 (0x10186DB0): setLifetime - store +0x0C, cache 1/lifetime at +0x14C (unconditional divide).
-void __fastcall n3_s23(void* self, void*, unsigned a)
+void __fastcall n3_s23(BF2_PT_ARGS(self, unsigned a))
 {
     U(self, 0x0C) = a;
     F(self, 0x14C) = 1.0f / F(self, 0x0C);
 }
 
 // slot 37 (0x10186A10): store Vec3 at +0x158, normalize in place.
-void __fastcall n3_s37(void* self, void*, const float* v)
+void __fastcall n3_s37(BF2_PT_ARGS(self, const float* v))
 {
     F(self, 0x158) = v[0]; F(self, 0x15C) = v[1]; F(self, 0x160) = v[2];
     float* p = reinterpret_cast<float*>(static_cast<char*>(self) + 0x158);
@@ -176,7 +187,7 @@ void __fastcall n3_s37(void* self, void*, const float* v)
 }
 
 // slot 45 (0x10186650): store +0x90; cache 1/x at +0x94 when positive.
-void __fastcall n3_s45(void* self, void*, unsigned a)
+void __fastcall n3_s45(BF2_PT_ARGS(self, unsigned a))
 {
     U(self, 0x90) = a;
     if (F(self, 0x90) > 0.0f) F(self, 0x94) = 1.0f / F(self, 0x90);
@@ -187,18 +198,25 @@ void __fastcall n3_s45(void* self, void*, unsigned a)
 // non-empty name (`cmp [esi+80h], 0`, the VC7.1 size word) - look the child up at once: a BY-value
 // copy of the name to 100D3410 on the manager (ds:1024B900), whose answer lands in +0x88. A child
 // defined later answers null here, and the instance constructor's re-resolve (10186540) picks it up.
-void __fastcall n3_s89(void* self, void*, const ParticleHostString& name)
+void __fastcall n3_s89(BF2_PT_ARGS(self, const ParticleHostString& name))
 {
     ParticleHostString& dst = *reinterpret_cast<ParticleHostString*>(static_cast<char*>(self) + 0x6C);
     dst = name;
+#if defined(_M_IX86) || defined(__i386__)
     if (U(self, 0x88))
         U(self, 0x88) = 0;
     if (!dst.empty())
         U(self, 0x88) = ::renddx9abi::addr(particleSystemManagerFindTemplateByName(dst.c_str()));
+#else
+    void*& child = *reinterpret_cast<void**>(static_cast<char*>(self) + 0x200);
+    child = 0;
+    if (!dst.empty())
+        child = particleSystemManagerFindTemplateByName(dst.c_str());
+#endif
 }
 
 // slot 0 (0x10187080): destroy the two strings, restore base vtable, free-if-flag.
-void* __fastcall n3_dtor(void* self, void*, int flags)
+void* __fastcall n3_dtor(BF2_PT_ARGS(self, int flags))
 {
     reinterpret_cast<ParticleHostString*>(static_cast<char*>(self) + 0x16C)->~ParticleHostString();
     reinterpret_cast<ParticleHostString*>(static_cast<char*>(self) + 0x6C)->~ParticleHostString();
@@ -207,9 +225,18 @@ void* __fastcall n3_dtor(void* self, void*, int flags)
     return self;
 }
 
+#if defined(_WIN32)
 const void* const kVtable[99] =
 {
     reinterpret_cast<void*>(&n3_dtor), reinterpret_cast<void*>(&n3_s1),  reinterpret_cast<void*>(&n3_s2),  reinterpret_cast<void*>(&n3_s3),
+#else
+void* __fastcall n3_dtor_complete(void* self) { return n3_dtor(BF2_PT_CALL_ARGS(self, 0)); }
+void* __fastcall n3_dtor_deleting(void* self) { return n3_dtor(BF2_PT_CALL_ARGS(self, 1)); }
+const void* const kVtable[100] =
+{
+    reinterpret_cast<void*>(&n3_dtor_complete), reinterpret_cast<void*>(&n3_dtor_deleting),
+    reinterpret_cast<void*>(&n3_s1),  reinterpret_cast<void*>(&n3_s2),  reinterpret_cast<void*>(&n3_s3),
+#endif
     reinterpret_cast<void*>(&n3_s4),   reinterpret_cast<void*>(&n3_s5),  reinterpret_cast<void*>(&n3_s6),  reinterpret_cast<void*>(&n3_s7),
     reinterpret_cast<void*>(&n3_s8),   reinterpret_cast<void*>(&n3_s9),  reinterpret_cast<void*>(&n3_s10), reinterpret_cast<void*>(&n3_s11),
     reinterpret_cast<void*>(&n3_s12),  reinterpret_cast<void*>(&n3_s13), reinterpret_cast<void*>(&n3_s14), reinterpret_cast<void*>(&n3_s15),
@@ -249,8 +276,8 @@ void initType3Defaults(void* self)
     F (self, 0x58) = 360.0f;
     U (self, 0x5C) = 0u;
 
-    n3_s45(self, 0, fbits(4.0f));         // +0x90 = 4.0, +0x94 = 0.25
-    n3_s43(self, 0, 0u);                   // +0x8C = 0
+    n3_s45(BF2_PT_CALL_ARGS(self, fbits(4.0f)));         // +0x90 = 4.0, +0x94 = 0.25
+    n3_s43(BF2_PT_CALL_ARGS(self, 0u));                   // +0x8C = 0
 
     F (self, 0x0C) = 32.0f;
     F (self, 0x14C) = 0.03125f;            // 1/32
@@ -273,11 +300,11 @@ void initType3Defaults(void* self)
     F (self, 0xC8) = 0.7f;
     F (self, 0xCC) = 0.8f;
 
-    { float v[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; n3_s39(self, 0, v); }
-    { float v[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; n3_s53(self, 0, v); }
-    { float v[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; n3_s55(self, 0, v); }
-    { float v[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; n3_s57(self, 0, v); }
-    { float v[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; n3_s59(self, 0, v); }
+    { float v[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; n3_s39(BF2_PT_CALL_ARGS(self, v)); }
+    { float v[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; n3_s53(BF2_PT_CALL_ARGS(self, v)); }
+    { float v[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; n3_s55(BF2_PT_CALL_ARGS(self, v)); }
+    { float v[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; n3_s57(BF2_PT_CALL_ARGS(self, v)); }
+    { float v[4] = { 0.0f, 0.0f, 0.0f, 1.0f }; n3_s59(BF2_PT_CALL_ARGS(self, v)); }
 
     U (self, 0x168)=0u; U(self,0x158)=0u; U(self,0x160)=0u;
     F (self, 0x15C) = 1.0f;
@@ -296,8 +323,12 @@ void initType3Defaults(void* self)
 // geom_ParticleSystem_type3_ctor, 0x10186AA0.
 void* constructParticleSystemType3(void* mem, const void* nameString)
 {
+#if defined(_M_IX86) || defined(__i386__)
     ::memset(mem, 0, 0x1A8u);
-    U(mem, 0x00) = ::renddx9abi::addr(kVtable);
+#else
+    ::memset(mem, 0, 0x1A8u * 2u);
+#endif
+    *reinterpret_cast<const void**>(mem) = kVtable;
 
     U(mem, 0x20) = 1065353216u;   // 1.0
     U(mem, 0x2C) = 1973272912u;   // range sentinel

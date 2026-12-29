@@ -138,6 +138,7 @@ bool         magAniso()       { const CapsView* c = capsOf(); return c && (c->ca
 //     sub_100362F0  flag 41  -> 44   [INFERRED] by the rule
 unsigned int* allocSentinel(unsigned int size, unsigned int flagOffset)
 {
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char* node = static_cast<unsigned char*>(::renddx9abi::engineAlloc(size));
     if (!node)
         return 0;
@@ -149,6 +150,32 @@ unsigned int* allocSentinel(unsigned int size, unsigned int flagOffset)
     const unsigned int self = reinterpret_cast<unsigned int>(node);
     w[0] = self; w[1] = self; w[2] = self;
     return w;
+#else
+    (void)flagOffset;
+    const unsigned int allocSize =
+        size < sizeof(vc71::map_node) ? static_cast<unsigned int>(sizeof(vc71::map_node)) : (size * 2u);
+    unsigned char* node = static_cast<unsigned char*>(::renddx9abi::engineAlloc(allocSize));
+    if (!node)
+        return 0;
+    for (unsigned int i = 0; i < allocSize; ++i)
+        node[i] = 0;
+    void** links = reinterpret_cast<void**>(node);
+    links[0] = node;
+    links[1] = node;
+    links[2] = node;
+    if (size == 48)
+    {
+        vc71::map_node* mn = reinterpret_cast<vc71::map_node*>(node);
+        mn->color = 1;
+        mn->isNil = 1;
+    }
+    else
+    {
+        node[allocSize - 4] = 1;
+        node[allocSize - 3] = 1;
+    }
+    return reinterpret_cast<unsigned int*>(node);
+#endif
 }
 
 struct RaList { void* alloc; unsigned int* head; unsigned int count; };
@@ -789,7 +816,7 @@ MetaFx* EffectManager::getMetaFx(const vc71::string& name)
         return static_cast<MetaFx*>(vc71::mapNodeValue(node));
 
     // Requires the render-queue table published by initializeD3DSubsystems.
-    const unsigned char flag = *(static_cast<const unsigned char*>(g_renderQueues) + 0xB4);
+    const unsigned char flag = static_cast<const RaShaderTable*>(g_renderQueues)->byteB4;
 
     return loadMetaFx(name, flag != 0);
 }
@@ -1315,7 +1342,7 @@ void EffectManager::refillMemoryFiles()
         return;
 
     const bool writeGeneratedFiles =
-        (*(static_cast<const unsigned char*>(g_renderQueues) + 0xB4)) == 0;
+        static_cast<const RaShaderTable*>(g_renderQueues)->byteB4 == 0;
 
     EffectNode48* const head = reinterpret_cast<EffectNode48*>(m_list54.head);
     for (EffectNode48* node = head->left; node != head; node = nextEffectNode(node))

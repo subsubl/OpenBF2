@@ -13,6 +13,7 @@
 #include "../RendMisc/IRenderer.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <stddef.h>
 #include <new>
@@ -68,7 +69,7 @@ namespace {
 
 struct RaShaderConstants
 {
-    unsigned int words[0xAFC / 4];
+    std::uintptr_t words[0xAFC / 4];
 #if !defined(_M_IX86) && !defined(__i386__)
     alignas(16) unsigned char x64TexBuf[0x1600];
 #endif
@@ -246,9 +247,9 @@ void* __fastcall raDeleteIntRecord(void* self, void*, unsigned int flags)
     return deleteRaRecord(self, flags, kRaIntVtable);
 }
 
-inline unsigned int ptrWord(const void* p)
+inline std::uintptr_t ptrWord(const void* p)
 {
-    return reinterpret_cast<unsigned int>(p);
+    return reinterpret_cast<std::uintptr_t>(p);
 }
 
 inline unsigned int floatWord(float f)
@@ -431,7 +432,7 @@ RaConstantRegistryLifetime g_raConstantRegistryLifetime;
 RaShaderConstants* constructRaShaderConstants(void* storage, IDirect3DDevice9* device)
 {
     RaShaderConstants* const constants = static_cast<RaShaderConstants*>(storage);
-    unsigned int* const w = constants->words;
+    std::uintptr_t* const w = constants->words;
 
     // +0x00..+0x58: DeviceLostResetListener, registry carrier and the view matrix.
     w[0] = ptrWord(kRaConstantsDeviceListenerVtable);
@@ -511,6 +512,8 @@ RaShaderConstants* constructRaShaderConstants(void* storage, IDirect3DDevice9* d
         w[at + 1] = 0;
     }
 
+    for (unsigned int i = 178; i < 306; ++i)
+        w[i] = 0;
     w[306] = floatWord(128.0f);
     for (unsigned int i = 691; i != 703; ++i)
         w[i] = 0;
@@ -585,7 +588,7 @@ void destroyRaShaderConstantsObject(RaShaderConstants* constants)
     unregisterDeviceLostResetListener(constants);
 
     IDirect3DBaseTexture9** array = reinterpret_cast<IDirect3DBaseTexture9**>(
-        reinterpret_cast<unsigned char*>(constants) + 0x2C8);
+        &constants->words[0x2C8 / 4]);
     for (unsigned int i = 0; i != 128; ++i)
         if (array[i])
             array[i]->Release();
@@ -1076,7 +1079,7 @@ const vc71::string& sharedDraw1pString()
 
 struct RenderQueueCollection
 {
-    unsigned int allocatorOpaque; // PE ctor deliberately leaves +0x94/+0xA4 unwritten
+    void*         allocatorOpaque; // PE ctor deliberately leaves +0x94/+0xA4 unwritten
     RenderQueue** first;
     RenderQueue** last;
     RenderQueue** end;
@@ -1088,7 +1091,7 @@ struct RenderQueueTable
     RenderQueue*  slots[32];          // +0x004 .. +0x083
     // Shares the RaShaderTable defaultShader position.
     void*         worldQueueOwner;     // +0x084  ctor: 0; Ra::RaShaderTable::defaultShader
-    unsigned int  map88;              // +0x088  comp
+    void*         map88;              // +0x088  comp
     void*         mapHead;            // +0x08C  the nil node (0x30, isnil, self-linked)
     unsigned int  mapSize;            // +0x090
     RenderQueueCollection worldCollections[2]; // +0x094 / +0x0A4
@@ -1462,16 +1465,17 @@ void createRenderQueues()
     t->vptr = kRenderQueueTableVtable;
     t->worldQueueOwner = 0;
     t->map88 = 0;
-    // sub_10043020 - the 0x30 nil node, isnil, self-linked in all three link slots.
-    unsigned char* nil = static_cast<unsigned char*>(::renddx9abi::engineAlloc(0x30));
+    // sub_10043020 - the nil node (0x30 on x86, sizeof(vc71::map_node) on x64), isnil, self-linked.
+    const unsigned int nilSize = static_cast<unsigned int>(sizeof(vc71::map_node));
+    unsigned char* nil = static_cast<unsigned char*>(::renddx9abi::engineAlloc(nilSize));
     if (nil)
     {
-        ::memset(nil, 0, 0x30);
-        void** links = reinterpret_cast<void**>(nil);
-        links[0] = nil;
-        links[1] = nil;
-        links[2] = nil;
-        nil[0x2D] = 1;                 // isnil
+        ::memset(nil, 0, nilSize);
+        vc71::map_node* node = reinterpret_cast<vc71::map_node*>(nil);
+        node->left   = node;
+        node->parent = node;
+        node->right  = node;
+        node->isNil  = 1;
     }
     t->mapHead = nil;
     t->mapSize = 0;

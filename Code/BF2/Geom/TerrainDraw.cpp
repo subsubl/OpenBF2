@@ -1144,7 +1144,7 @@ void Terrain::drawWaterCell(float x0, float z0, float x1, float z1, void* lightm
             desc = &Ra::g_desc_1023EF04; vc71::vectorPushBackIn(elements, 4u, &desc);   // Position
             desc = &Ra::g_desc_1023ED4C; vc71::vectorPushBackIn(elements, 4u, &desc);   // TBase2D
             desc = &Ra::g_desc_1023EF2C; vc71::vectorPushBackIn(elements, 4u, &desc);   // TLightMap2D
-            void* const storage = ::renddx9abi::engineAlloc(0x1A4);
+            void* const storage = ::renddx9abi::engineAlloc(sizeof(Ra::RaStreamDataEditable));
             Ra::RaStreamDataEditable* const grid = storage
                 ? new (storage) Ra::RaStreamDataEditable(4225u, 24576u, 28u, elements, Ra::raRendererDevice())
                 : 0;

@@ -117,9 +117,9 @@ MeshParticleMesh::MeshParticleMesh(MeshParticleMeshTemplate* objectTemplate)
     m_alternateView = 0;                                   // +0x7D
     m_template      = objectTemplate;                      // +0x84
 
-    m_partTransforms = static_cast<const Mat4**>(::renddx9abi::engineAlloc(0x68));
-    for (unsigned int offset = 0; offset < 0x68u; offset += 4)
-        m_partTransforms[offset / 4] = &s_partIdentity[0];
+    m_partTransforms = static_cast<const Mat4**>(::renddx9abi::engineAlloc(26 * sizeof(const Mat4*)));
+    for (unsigned int i = 0; i < 26u; ++i)
+        m_partTransforms[i] = &s_partIdentity[0];
 
     if (m_template->m_loaded)                              // [edi+4Ch]
         selectFromTemplate(this);

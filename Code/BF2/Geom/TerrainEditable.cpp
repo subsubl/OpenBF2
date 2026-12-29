@@ -272,7 +272,7 @@ void insertPatchQueue(vc71::map_layout& map, float key, QuadPatchEditable* value
 
     // _Buynode: engine heap, then the node constructor - left = head, parent = where, right = head,
     // the pair, red, not nil. A failed allocation is not tested: _Insert dereferences the null.
-    PatchQueueNode* const node = static_cast<PatchQueueNode*>(::renddx9abi::engineAlloc(0x18));
+    PatchQueueNode* const node = static_cast<PatchQueueNode*>(::renddx9abi::engineAlloc(sizeof(PatchQueueNode)));
     if (node)
     {
         node->left   = head;
@@ -671,10 +671,10 @@ void TerrainEditable::init()
     // both append; vectorPushBackIn is the tree's growth policy, RW-74).
     for (int count = 6; count != 0; --count)
     {
-        void* const storage = ::renddx9abi::engineAlloc(0x78);
+        void* const storage = ::renddx9abi::engineAlloc(sizeof(TerrainDetailTextureEditable));
         TerrainDetailTexture* const record =
             storage ? new (storage) TerrainDetailTextureEditable() : 0;
-        vc71::vectorPushBackIn(m_detailTextures, 4u, &record);
+        vc71::vectorPushBackIn(m_detailTextures, sizeof(void*), &record);
     }
 
     ::dice::hfe::eventManager->registerEventHandler(ECEditor, static_cast<IEventListener*>(this), 0);   // +0x2C
@@ -750,7 +750,7 @@ void TerrainEditable::init()
     {
         for (int x = m_patchCount / -2; x < m_patchCount / 2; ++x)
         {
-            void* const storage = ::renddx9abi::engineAlloc(0x32C);
+            void* const storage = ::renddx9abi::engineAlloc(sizeof(QuadPatchEditable));
             QuadPatchEditable* const patch = storage ? new (storage) QuadPatchEditable(this) : 0;
             patch->init(x, z);
             m_editablePatches[next] = patch;
@@ -1835,7 +1835,7 @@ void TerrainEditable::createSurroundingPatch(int slot)
     {
         if (!m_editableSurrounding[slot])
         {
-            void* const storage = ::renddx9abi::engineAlloc(0x2FC);
+            void* const storage = ::renddx9abi::engineAlloc(sizeof(SurroundingPatchEditable));
             SurroundingPatchEditable* const patch = storage ? new (storage) SurroundingPatchEditable(this) : 0;
             patch->init(slot);
             m_editableSurrounding[slot] = patch;

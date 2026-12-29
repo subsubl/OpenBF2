@@ -264,8 +264,8 @@ static_assert(offsetof(RaShader, m_buildSerial) == 0x174, "build serial at +0x17
 
 struct RaShaderTable
 {
-    unsigned char       opaque000[0x84];   // vptr + the thirty-two render-queue slots
-    RaShader*           defaultShader;     // +0x084
+    unsigned char       opaque000[sizeof(void*) * 33]; // vptr + the thirty-two render-queue slots
+    RaShader*           defaultShader;     // +0x084 (x86) / +0x108 (x64)
     vc71::map_layout    shaders;           // +0x088
     vc71::vector_layout worldQueues;       // +0x094
     vc71::vector_layout pointLightQueues;  // +0x0A4

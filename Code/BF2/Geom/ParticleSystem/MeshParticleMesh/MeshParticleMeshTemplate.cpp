@@ -203,7 +203,7 @@ IBase* __fastcall createMeshParticleMeshTemplate(unsigned int iid, IBase* outer)
     if (outer)
         return 0;
 
-    void* const storage = ::renddx9abi::engineAlloc(0x164);
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(MeshParticleMeshTemplate));
     MeshParticleMeshTemplate* self = 0;
     if (storage)
         self = new (storage) MeshParticleMeshTemplate();
@@ -392,7 +392,11 @@ void MeshParticleMeshTemplate::setName(const vc71::string& name)
 
 void* MeshParticleMeshTemplate::createInstance()
 {
+#if defined(_M_IX86) || defined(__i386__)
     void* const storage = ::renddx9abi::engineAlloc(0x88);
+#else
+    void* const storage = ::renddx9abi::engineAlloc(0x88 * 2);
+#endif
     MeshParticleMesh* const instance =
         storage ? meshParticleMeshConstruct(storage, this) : 0;
 

@@ -443,7 +443,11 @@ void* const kObjectDrawerEventVtable[1] =
 // as a _Tree rather than a list; see the header.
 void* objectDrawerTreeSentinel()
 {
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char* const node = static_cast<unsigned char*>(::renddx9abi::engineAlloc(0x20));
+#else
+    unsigned char* const node = static_cast<unsigned char*>(::renddx9abi::engineAlloc(0x20 * 2));
+#endif
     if (!node)
         return 0;
 
