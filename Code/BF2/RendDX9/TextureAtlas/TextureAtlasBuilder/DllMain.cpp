@@ -1,5 +1,5 @@
 // TextureAtlasBuilder DLL entry point. Allocations use the default memory bucket.
-#if defined(BF2_IMAGE_TEXTUREATLASBUILDER)
+#if defined(BF2_IMAGE_TEXTUREATLASBUILDER) && defined(_WIN32)
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN

@@ -14,10 +14,18 @@
 #include "SoundTrace.h"
 
 
+#if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <mmsystem.h>     // waveformatex, which dsound.h needs and WIN32_LEAN_AND_MEAN leaves out
 #include <dsound.h>
+#else
+#include <dlfcn.h>
+#include <pthread.h>
+#include <strings.h>
+#include <unistd.h>
+#include <cstdio>
+#endif
 
 namespace dice {
 namespace hfe {
@@ -25,6 +33,7 @@ namespace win32 {
 
 void* g_dllInstance = 0;        // ds:10048E68
 
+#if defined(_WIN32)
 void* loadLibrary(const char* fileName)              { return (void*) ::LoadLibraryA(fileName); }
 void  freeLibrary(void* module)                       { if (module) ::FreeLibrary((HMODULE) module); }
 void* getProcAddress(void* module, const char* name) { return module ? (void*) ::GetProcAddress((HMODULE) module, name) : 0; }
@@ -102,9 +111,78 @@ bool hasSoundDevice()
     return context != 0;
 }
 
+#else
+
+void* loadLibrary(const char* fileName)
+{
+    if (!fileName)
+        return 0;
+    if (::strcasecmp(fileName, "OpenAL32.dll") == 0 ||
+        ::strcasecmp(fileName, "BF2OpenAL.dll") == 0 ||
+        ::strcasecmp(fileName, "wrap_oal.dll") == 0)
+    {
+        void* h = ::dlopen("libopenal.so.1", RTLD_LAZY);
+        return h ? h : ::dlopen("libopenal.so", RTLD_LAZY);
+    }
+    return ::dlopen(fileName, RTLD_LAZY);
+}
+
+void  freeLibrary(void* module)                       { if (module) ::dlclose(module); }
+void* getProcAddress(void* module, const char* name)  { return (module && name) ? ::dlsym(module, name) : 0; }
+void  outputDebugString(const char* text)             { if (text) { std::fputs(text, stderr); std::fflush(stderr); } }
+void  sleep(unsigned int milliseconds)                { ::usleep(milliseconds * 1000u); }
+long  exchange(volatile long* target, long value)     { return __sync_lock_test_and_set(target, value); }
+
+namespace {
+
+void* pthreadStart(void* parameter)
+{
+    Thread* t = static_cast<Thread*>(parameter);
+    t->entry(t);
+    return 0;
+}
+
+} // namespace
+
+Thread* createThread(void (__cdecl* entry)(Thread*), void* argument)
+{
+    Thread* t = new Thread;
+    t->entry = entry;
+    t->argument = argument;
+    t->stopRequested = 0;
+    pthread_t* pt = new pthread_t;
+    ::pthread_create(pt, 0, pthreadStart, t);
+    t->handle = pt;
+    t->id = 0;
+    return t;
+}
+
+void joinAndDeleteThread(Thread* t)
+{
+    if (t)
+    {
+        __sync_add_and_fetch(&t->stopRequested, 1);
+        pthread_t* pt = static_cast<pthread_t*>(t->handle);
+        if (pt)
+        {
+            ::pthread_join(*pt, 0);
+            delete pt;
+        }
+        delete t;
+    }
+}
+
+bool  threadShouldStop(const Thread* t) { return t->stopRequested != 0; }
+void* threadArgument(const Thread* t)   { return t->argument; }
+bool  hasSoundDevice()                  { return true; }
+
+#endif
+
 } // namespace win32
 } // namespace hfe
 }
+
+#if defined(_WIN32)
 // Records the DLL instance.
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
 {
@@ -112,5 +190,6 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
     dice::hfe::win32::g_dllInstance = (void*) instance;
     return TRUE;
 }
+#endif
 
 #endif // BF2_IMAGE_BF2AUDIO

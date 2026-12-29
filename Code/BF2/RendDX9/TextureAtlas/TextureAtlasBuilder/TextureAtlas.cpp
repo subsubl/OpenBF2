@@ -180,7 +180,12 @@ void TextureAtlas::build(ITextureAtlasConfiguration* configuration)
         while (m_pending.size() != 0)
         {
             char buffer[16];
-            m_pages.push_back(Group(group->name + _itoa(subGroupIndex, buffer, 10), 0, 0,
+#ifdef _WIN32
+            _itoa(subGroupIndex, buffer, 10);
+#else
+            std::snprintf(buffer, sizeof(buffer), "%d", subGroupIndex);
+#endif
+            m_pages.push_back(Group(group->name + buffer, 0, 0,
                                     group->format, group->miplevels, group->border));
             Group& page = m_pages.back();
 
