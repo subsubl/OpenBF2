@@ -2400,8 +2400,13 @@ bool BF2Engine::startMission(const std::string& map, const std::string& /*mode -
 #endif
 
     const bool started = startGame(false, false);
-    fprintf(stderr, "[DIAG] startMission: startGame returned %d, menuLogic=%p\n", (int)started, (void*)menuLogic);
-    fflush(stderr);
+#if !DEDICATED
+    if (std::getenv("BF2_DEV_DIAG"))
+    {
+        fprintf(stderr, "[DIAG] startMission: startGame returned %d, menuLogic=%p\n", (int)started, (void*)menuLogic);
+        fflush(stderr);
+    }
+#endif
     if (!started)
     {
         activateMenu(0);
