@@ -110,7 +110,14 @@ the check executable; `dice_py_check_run` builds and runs it.
 glibc and the other system dependencies remain dynamic. Pass
 `-DBF2_LINUX_STATIC_RUNTIME=OFF` if you need dynamic compiler runtimes instead.
 
+The experimental native x86-64 **client** builds in a separate manual tree with extra
+dependencies; see [Native Linux x64 client](#native-linux-x64-client-experimental)
+below.
+
 ## Client and plugins
+
+This section covers the 32-bit Windows diagnostic client. The native Linux x64 client
+is documented separately under [Native Linux x64 client](#native-linux-x64-client-experimental).
 
 Use the x86 configuration and Python runtime above:
 
@@ -183,6 +190,125 @@ The renderer registration host currently reaches device-dependent LightManager
 construction without supplying a device. That fixture crashes with both the pre-removal
 and native-only DLLs; it is not a passing startup acceptance gate. Restore its required
 host services before using it to claim plugin initialization coverage.
+
+## Native Linux x64 client (experimental)
+
+The native x86-64 Linux client is an experimental port tracked in
+[Vulkan native porting notes](vulkan-native-porting-notes.md); component status, the
+milestone ledger and the current frontier live there. This section covers building and
+running it only.
+
+The CMake target `bf2_linux_client` (enabled automatically when CMake runs on a Linux
+host; `EXCLUDE_FROM_ALL`, so request it explicitly) links the real `/DDEDICATED=0`
+client image into `bin_linux/bf2_client`, the same output directory as the dedicated
+server artifacts. Unlike the Windows diagnostic client there is no force-link companion:
+the link must resolve the image's symbols, while recovered-code `[FRONTIER]` seams still
+abort at runtime by design where their bodies are missing.
+
+Prerequisites beyond the dedicated-server list: SDL2 development headers, a system
+OpenAL provider for linking (`libopenal`), and two prebuilt x64 prefixes that are not
+part of the repository:
+
+- A DXVK-Native install prefix (D3D9-over-Vulkan; provides `include/dxvk` and
+  `lib/libdxvk_d3d9.so`).
+- A vkd3d-shader 2.x install prefix (provides `include/vkd3d` and
+  `lib/libvkd3d-shader.so`), backing the native ID3DXEffect shim.
+
+For FH2-style mods that use Python 2.7 semantics, also provide a CPython 2.7 x64 prefix
+with headers (`include/python2.7`, `lib/libpython2.7.so`) through `BF2_PYTHON27_DIR`.
+Without it the client compiles against the vendored 2.3.4 headers and Python 2.7 mod
+scripts fail at load.
+
+Configure and build the executable, then build the four plugins with the checked-in
+script:
+
+```bash
+cmake -S . -B out/build/linux-x64-py27 -G Ninja \
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF \
+    -DBF2_PYTHON27_DIR="/path/to/python2.7-x64" \
+    -DBF2_GAME_DIR="/path/to/Battlefield 2"
+cmake --build out/build/linux-x64-py27 --target bf2_linux_client
+python3 Code/Build/build_linux_plugins.py --incremental
+```
+
+The plugin script writes `libRendDX9.so`, `libSwiffPlayer.so`,
+`libTextureAtlasBuilder.so` and `libBF2Audio.so` into the same `bin_linux` directory;
+their `$ORIGIN` runpaths resolve them beside `bf2_client`. It parses the renderer and
+SwiffPlayer translation-unit lists from the Windows manifests
+(`Code/Build/renddx9.cmd`, `Code/Build/swiffplayer.cmd`) so both platforms compile the
+same sources. Objects are positional (`NNN_Basename.o`) under
+`<tree>/plugins_obj/<plugin>`; `--incremental` reuses them by timestamp, so appending
+sources keeps the alignment but reordering or deleting sources requires a full rebuild
+(drop `--incremental`). Overrides:
+
+| Variable or flag | Effect |
+| --- | --- |
+| `BF2_DXVK_PREFIX` | DXVK-Native prefix for headers, link and rpath (defaults to the developer-machine install) |
+| `BF2_VKD3D_PREFIX` | vkd3d-shader prefix for the renderer (same default location) |
+| `BF2_LINUX_CLIENT_TREE` | Client build tree relative to the repository root (default `out/build/linux-x64-py27`) |
+| `--incremental`, `--asan` | Timestamp-based reuse; separate ASan object set and sanitized renderer link |
+| `--renddx9`, `--swiffplayer`, `--textureatlasbuilder`, `--bf2audio` | Plugin selection; no selection flag builds all four |
+
+Limitations stated directly:
+
+- The tree name above is a manual convention, not a preset. Nothing in CI configures or
+  builds this target, and the MSVC validation gates do not compile it.
+- `bf2_linux_client` in the root `CMakeLists.txt` bakes an absolute DXVK-Native prefix
+  into its link line and rpath, and the plugin script bakes absolute prefix paths into
+  the `.so` runpaths. On another machine, reproduce those locations or adjust the CMake
+  properties and script defaults; the script's environment overrides cover the plugin
+  side only.
+- `BF2_VKD3D_FX` controls the native effect compiler. It is enabled by default; an exact
+  value of `0` makes `D3DXCreateEffect` return `E_NOTIMPL`, so effects fail visibly
+  (logged compile error, then the shipped-order stop in `MetaFx::generate`) instead of
+  silently.
+- Movie playback (Bink) has no native implementation yet; intro and menu movies are
+  unhandled on this path.
+- Runtime testing follows the same rules as every other image: run from the game
+  installation directory with the usual switches (for example `+modPath mods/fh2
+  +menu 1 +restart 1`), keep test ports off 16567, and report which switches and load
+  paths a run exercised.
+
+### Launching a native smoke run
+
+The engine expects a Windows-shaped command line even on ELF, and two contracts are easy
+to miss:
+
+- **`+multi 1` is mandatory.** The reconstructed single-instance guard never marks an
+  instance "first" outside Windows (there is no mutex emulation), so the init-time gate
+  vetoes every launch unless `GSAllowMultipleInstances` is set, and the generic failure
+  message ("fatal error: argument parsing failed") hides that. Pass `+multi 1`.
+- **One instance at a time.** Check for a running `bf2_client` before launching; the
+  plugins mmap their `.so`, so rebuilding while one runs corrupts the live process.
+
+A proven invocation (from the installation directory that contains the mod):
+
+```bash
+cd "<game dir>"
+DISPLAY=:1 \
+DXVK_WSI_DRIVER=SDL2 XMODIFIERS=@im=none \
+LD_LIBRARY_PATH="$PWD/../../OpenBF2/out/build/linux-x64-py27/bin_linux" \
+BF2_RENDDX9_FRONTIER=continue BF2_SWIFFPLAYER_FRONTIER=continue \
+[BF2_AUTO_MAP=<level>] [BF2_DEV_DIAG=1] \
+timeout --signal=TERM 240 <repo>/out/build/linux-x64-py27/bin_linux/bf2_client \
+    +modPath mods/fh2 +multi 1 +menu 1 +restart 1 +fullscreen 0 +szx 1024 +szy 640 \
+    [+noSound 1]
+```
+
+- `DXVK_WSI_DRIVER=SDL2` selects the SDL window-system integration; `XMODIFIERS=@im=none`
+  keeps X input-method filtering from swallowing events; `LD_LIBRARY_PATH` beside the
+  binaries supplements the `$ORIGIN` runpath.
+- The `BF2_*_FRONTIER=continue` variables disarm the frontier traps so unrecovered seams
+  log and continue instead of aborting; leaving them unset arms the traps (abort on first
+  hit), which is the safe default for diagnostic runs.
+- `BF2_AUTO_MAP=<level>` drives the main menu into `startMission(<level>, sp1)` after the
+  profile loads - the shortest path to level-load code without clicking through menus.
+- `+noSound 1` skips the sound provider when no audio device is available.
+- Plugin diagnostics (`RendDX9Rebuilt.log`, `SwiffPlayerRebuilt.log`, `BF2AudioRebuilt.log`)
+  and the DXVK log land in the working directory; back them up before re-running.
+- Known open seams on this path: the Flash-menu font renderer (RW-80) leaves menus without
+  text, and mouse/focus forwarding through the guarded Win32 input seams is still being
+  traced. Neither blocks level loading via `BF2_AUTO_MAP`.
 
 ## Editor
 
