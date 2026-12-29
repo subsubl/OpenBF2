@@ -250,9 +250,63 @@ meme::OStream* Ref2System::createOutputStream(const char* name)
     return storage ? new(storage) meme::FileOStream(path.c_str()) : nullptr;
 }
 
+#if !defined(_M_IX86) && !defined(__i386__)
+int Ref2System::handleForTexture(geom::IMemeTexture* tex)
+{
+    if (!tex) return 0;
+    for (size_t i = 0; i < m_textureHandles.size(); ++i)
+        if (m_textureHandles[i] == tex) return static_cast<int>(i + 1);
+    for (size_t i = 0; i < m_textureHandles.size(); ++i) {
+        if (!m_textureHandles[i]) {
+            m_textureHandles[i] = tex;
+            return static_cast<int>(i + 1);
+        }
+    }
+    m_textureHandles.push_back(tex);
+    return static_cast<int>(m_textureHandles.size());
+}
+
+geom::IMemeTexture* Ref2System::textureFromHandle(int handle) const
+{
+    if (handle <= 0 || static_cast<size_t>(handle) > m_textureHandles.size()) return nullptr;
+    return m_textureHandles[static_cast<size_t>(handle - 1)];
+}
+
+void Ref2System::clearTextureHandle(int handle)
+{
+    if (handle > 0 && static_cast<size_t>(handle) <= m_textureHandles.size())
+        m_textureHandles[static_cast<size_t>(handle - 1)] = nullptr;
+}
+
+int Ref2System::handleForFont(Font* font)
+{
+    if (!font) return 0;
+    for (size_t i = 0; i < m_fontHandles.size(); ++i)
+        if (m_fontHandles[i] == font) return static_cast<int>(i + 1);
+    for (size_t i = 0; i < m_fontHandles.size(); ++i) {
+        if (!m_fontHandles[i]) {
+            m_fontHandles[i] = font;
+            return static_cast<int>(i + 1);
+        }
+    }
+    m_fontHandles.push_back(font);
+    return static_cast<int>(m_fontHandles.size());
+}
+
+Font* Ref2System::fontFromHandle(int handle) const
+{
+    if (handle <= 0 || static_cast<size_t>(handle) > m_fontHandles.size()) return nullptr;
+    return m_fontHandles[static_cast<size_t>(handle - 1)];
+}
+#endif
+
 bool Ref2System::drawCharacter(int character, int handle, meme::Quad* quad)
 {
+#if defined(_M_IX86) || defined(__i386__)
     Font* font = reinterpret_cast<Font*>(handle);
+#else
+    Font* font = fontFromHandle(handle);
+#endif
     if (!font) {
         if (m_fonts.empty()) return false;
         font = m_fonts.begin()->second;
@@ -261,29 +315,54 @@ bool Ref2System::drawCharacter(int character, int handle, meme::Quad* quad)
 }
 bool Ref2System::getGlyphMetrics(int character, int handle, meme::GlyphMetrics* out)
 {
+#if defined(_M_IX86) || defined(__i386__)
     Font* font = reinterpret_cast<Font*>(handle);
+#else
+    Font* font = fontFromHandle(handle);
+#endif
     if (!font) font = m_fonts.begin()->second; // Shipped missing empty-map guard.
     return font->getGlyphMetrics(character, out);
 }
 float Ref2System::getKerning(int previous, int current, int handle)
 {
+#if defined(_M_IX86) || defined(__i386__)
     Font* font = reinterpret_cast<Font*>(handle);
+#else
+    Font* font = fontFromHandle(handle);
+#endif
     if (!font) font = m_fonts.begin()->second;
     return font->getKerning(previous, current);
 }
 float Ref2System::getFontHeight(int handle)
 {
+#if defined(_M_IX86) || defined(__i386__)
     Font* font = reinterpret_cast<Font*>(handle);
+#else
+    Font* font = fontFromHandle(handle);
+#endif
     if (!font) font = m_fonts.begin()->second;
     return font->getHeight();
 }
 const char* Ref2System::getFontName(int handle)
-{ return handle ? reinterpret_cast<Font*>(handle)->getName() : nullptr; }
+{
+#if defined(_M_IX86) || defined(__i386__)
+    return handle ? reinterpret_cast<Font*>(handle)->getName() : nullptr;
+#else
+    Font* font = fontFromHandle(handle);
+    return font ? font->getName() : nullptr;
+#endif
+}
 
 int Ref2System::loadFont(const char* name)
 {
     const auto own = m_fonts.find(std::string(name));
-    if (own != m_fonts.end()) return reinterpret_cast<int>(own->second);
+    if (own != m_fonts.end()) {
+#if defined(_M_IX86) || defined(__i386__)
+        return reinterpret_cast<int>(own->second);
+#else
+        return handleForFont(own->second);
+#endif
+    }
     const auto shared = sharedFonts.find(std::string(name));
     Font* font;
     if (shared != sharedFonts.end()) {
@@ -312,8 +391,13 @@ int Ref2System::loadFont(const char* name)
                 extension[0] = '\0';
             }
 #endif
+#ifdef _WIN32
             std::string path("Fonts\\");
             path += settings->stringGet("GSLanguage", "") + "\\";
+#else
+            std::string path("Fonts/");
+            path += settings->stringGet("GSLanguage", "") + "/";
+#endif
             path += filename;
             path += extension;
             font = loadFontFile(path.c_str());
@@ -323,17 +407,29 @@ int Ref2System::loadFont(const char* name)
         sharedFonts.insert(std::make_pair(std::string(name), font));
     }
     ++font->referenceCount();
+#if defined(_M_IX86) || defined(__i386__)
     return reinterpret_cast<int>(font);
+#else
+    return handleForFont(font);
+#endif
 }
 
 bool Ref2System::drawTexture(int texture, meme::Quad* request)
 {
     if (texture) {
+#if defined(_M_IX86) || defined(__i386__)
         geom::IMemeTexture* object = reinterpret_cast<geom::IMemeTexture*>(texture);
+#else
+        geom::IMemeTexture* object = textureFromHandle(texture);
+#endif
         return object->drawOther(object, request);
     }
     if (m_field054) {
+#if defined(_M_IX86) || defined(__i386__)
         geom::IMemeTexture* object = reinterpret_cast<geom::IMemeTexture*>(m_field054);
+#else
+        geom::IMemeTexture* object = textureFromHandle(m_field054);
+#endif
         return object->drawOther(object, request);
     }
     return m_blankTexture->drawOther(nullptr, request);
@@ -352,12 +448,21 @@ int Ref2System::loadTexture(const char* name, bool menuPath)
         texture->setUserObject(m_textureList);
         m_textureList = texture;
     }
+#if defined(_M_IX86) || defined(__i386__)
     return reinterpret_cast<int>(texture);
+#else
+    return handleForTexture(texture);
+#endif
 }
 void Ref2System::releaseTexture(int handle)
 {
     if (!handle) return;
+#if defined(_M_IX86) || defined(__i386__)
     geom::IMemeTexture* texture = reinterpret_cast<geom::IMemeTexture*>(handle);
+#else
+    geom::IMemeTexture* texture = textureFromHandle(handle);
+    if (!texture) return;
+#endif
     geom::IMemeTexture* previous = nullptr;
     geom::IMemeTexture* current = m_textureList;
     while (current && current != texture) {
@@ -365,6 +470,9 @@ void Ref2System::releaseTexture(int handle)
         current = static_cast<geom::IMemeTexture*>(current->getUserObject());
     }
     if (!current) return;
+#if !defined(_M_IX86) && !defined(__i386__)
+    clearTextureHandle(handle);
+#endif
     if (previous) previous->setUserObject(texture->getUserObject());
     else m_textureList = static_cast<geom::IMemeTexture*>(texture->getUserObject());
     texture->releaseTexture();
@@ -373,15 +481,30 @@ void Ref2System::releaseTexture(int handle)
 }
 const char* Ref2System::getTextureName(int handle)
 {
+#if defined(_M_IX86) || defined(__i386__)
     return handle ? reinterpret_cast<geom::IMemeTexture*>(handle)->getName() : nullptr;
+#else
+    geom::IMemeTexture* texture = textureFromHandle(handle);
+    return texture ? texture->getName() : nullptr;
+#endif
 }
 float Ref2System::getTextureWidth(int handle) // 7AD330, signed integer conversion
 {
+#if defined(_M_IX86) || defined(__i386__)
     return handle ? static_cast<float>(reinterpret_cast<geom::IMemeTexture*>(handle)->getPixelWidth()) : 0.0f;
+#else
+    geom::IMemeTexture* texture = textureFromHandle(handle);
+    return texture ? static_cast<float>(texture->getPixelWidth()) : 0.0f;
+#endif
 }
 float Ref2System::getTextureHeight(int handle)
 {
+#if defined(_M_IX86) || defined(__i386__)
     return handle ? static_cast<float>(reinterpret_cast<geom::IMemeTexture*>(handle)->getPixelHeight()) : 0.0f;
+#else
+    geom::IMemeTexture* texture = textureFromHandle(handle);
+    return texture ? static_cast<float>(texture->getPixelHeight()) : 0.0f;
+#endif
 }
 
 // repeated object reads/calls and fixed 800x600 size are intentional.

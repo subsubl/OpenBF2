@@ -355,7 +355,7 @@ TextureAtlasEntry* textureAtlasFind(TextureAtlas* atlas, const vc71::string& nam
     vc71::map_node* node = vc71::mapFind(atlas->entries, key.c_str());
     if (!node)
         return 0;
-    return reinterpret_cast<TextureAtlasEntry*>(node->value + 28);
+    return reinterpret_cast<TextureAtlasEntry*>(node->value + vc71::kMapNodeValueOffset);
 }
 
 

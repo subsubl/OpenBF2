@@ -1413,7 +1413,7 @@ bool atlasCacheLoadAtlases(const vc71::string& prefix)
                     ++c->listSize;
                 }
 
-                void* storage = ::renddx9abi::engineAlloc(0x14);
+                void* storage = ::renddx9abi::engineAlloc(sizeof(TextureAtlas));
                 TextureAtlas* atlas = storage ? textureAtlasCtor(storage) : 0;
                 if (atlas && textureAtlasLoadTAI(atlas, full))
                 {

@@ -81,6 +81,9 @@ std::string Registry::getString(RegKeyCategory category, const std::string& name
     std::string result = defaultValue;
     readRegistryString(category, name, defaultValue, result, modName);
     return result;
+#elif !DEDICATED
+    (void)category; (void)name; (void)modName;
+    return defaultValue;
 #else
     return std::string("");
 #endif

@@ -10,6 +10,9 @@
 #include "../GeomMisc/MenuRend/IMemeTexture.h"
 #include <map>
 #include <string>
+#if !defined(_M_IX86) && !defined(__i386__)
+#include <vector>
+#endif
 
 namespace dice { namespace hfe { namespace menu {
 class Font;                                        // [INFERRED] map payload name
@@ -61,6 +64,13 @@ private:
     // [INFERRED] nonvirtual helper names, read complete at 0x7AD450/0x7AD6D0.
     void prepareRenderView();
     void prepareViewMatrix();
+#if !defined(_M_IX86) && !defined(__i386__)
+    int handleForTexture(geom::IMemeTexture* tex);
+    geom::IMemeTexture* textureFromHandle(int handle) const;
+    void clearTextureHandle(int handle);
+    int handleForFont(Font* font);
+    Font* fontFromHandle(int handle) const;
+#endif
 
     std::map<std::string, Font*> m_fonts;           // retail +58, native STL
     geom::IMemeTexture* m_textureList;            // +64; texture link uses +28
@@ -75,6 +85,10 @@ private:
     IBase* m_field684;                            // released only by destructor
     unsigned char m_textureFlags;                // +688
     std::uint32_t m_field68c;
+#if !defined(_M_IX86) && !defined(__i386__)
+    std::vector<geom::IMemeTexture*> m_textureHandles;
+    std::vector<Font*> m_fontHandles;
+#endif
 };
 
 } } }

@@ -64,8 +64,16 @@ bool IStream::streamWideString(wchar_t** value, const char*)
     int length;
     if (!getSource()->streamInt(&length, "Int")) return false;
     if (length) {
-        *value = static_cast<wchar_t*>(::operator new((static_cast<unsigned int>(length) + 1) * 2));
-        if (getSource()->read(*value, 2 * length) != 2 * length) return false;
+        *value = static_cast<wchar_t*>(::operator new((static_cast<unsigned int>(length) + 1) * sizeof(wchar_t)));
+        if (sizeof(wchar_t) == 2) {
+            if (getSource()->read(*value, 2 * length) != 2 * length) return false;
+        } else {
+            for (int i = 0; i < length; ++i) {
+                unsigned short ch = 0;
+                if (getSource()->read(&ch, 2) != 2) return false;
+                (*value)[i] = static_cast<wchar_t>(ch);
+            }
+        }
         (*value)[length] = 0;
     }
     return true;
