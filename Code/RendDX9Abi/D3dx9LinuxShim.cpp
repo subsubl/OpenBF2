@@ -77,6 +77,136 @@ inline unsigned short float32ToHalf(float value)
     return static_cast<unsigned short>(sign | (static_cast<uint32_t>(exp) << 10) | (mant >> 13));
 }
 
+inline uint32_t readU32LE(const unsigned char* p)
+{
+    return static_cast<uint32_t>(p[0])
+         | (static_cast<uint32_t>(p[1]) << 8)
+         | (static_cast<uint32_t>(p[2]) << 16)
+         | (static_cast<uint32_t>(p[3]) << 24);
+}
+
+inline uint32_t makeFourCC(char a, char b, char c, char d)
+{
+    return static_cast<uint32_t>(static_cast<unsigned char>(a))
+         | (static_cast<uint32_t>(static_cast<unsigned char>(b)) << 8)
+         | (static_cast<uint32_t>(static_cast<unsigned char>(c)) << 16)
+         | (static_cast<uint32_t>(static_cast<unsigned char>(d)) << 24);
+}
+
+bool parseDdsImageInfo(const void* data, UINT size, D3DXIMAGE_INFO* out)
+{
+    // TextureManager probes 0x7C (124) bytes, which covers magic through dwCaps4.
+    if (!data || !out || size < 0x7C)
+        return false;
+
+    const unsigned char* p = static_cast<const unsigned char*>(data);
+    if (readU32LE(p + 0) != makeFourCC('D', 'D', 'S', ' '))
+        return false;
+
+    const uint32_t dwSize = readU32LE(p + 4);
+    if (dwSize != 124)
+        return false;
+
+    const uint32_t dwFlags       = readU32LE(p + 8);
+    const uint32_t dwHeight      = readU32LE(p + 12);
+    const uint32_t dwWidth       = readU32LE(p + 16);
+    const uint32_t dwDepth       = readU32LE(p + 24);
+    const uint32_t dwMipMapCount = readU32LE(p + 28);
+
+    const uint32_t pfFlags = readU32LE(p + 80);
+    const uint32_t pfFourCC = readU32LE(p + 84);
+    const uint32_t pfBits   = readU32LE(p + 88);
+    const uint32_t pfR      = readU32LE(p + 92);
+    const uint32_t pfG      = readU32LE(p + 96);
+    const uint32_t pfB      = readU32LE(p + 100);
+    const uint32_t pfA      = readU32LE(p + 104);
+
+    const uint32_t dwCaps2 = readU32LE(p + 112);
+
+    const uint32_t DDPF_ALPHAPIXELS = 0x00000001u;
+    const uint32_t DDPF_ALPHA       = 0x00000002u;
+    const uint32_t DDPF_FOURCC      = 0x00000004u;
+    const uint32_t DDPF_RGB         = 0x00000040u;
+    const uint32_t DDPF_LUMINANCE   = 0x00020000u;
+    const uint32_t DDSD_MIPMAPCOUNT = 0x00020000u;
+    const uint32_t DDSD_DEPTH       = 0x00800000u;
+    const uint32_t DDSCAPS2_CUBEMAP = 0x00000200u;
+    const uint32_t DDSCAPS2_VOLUME  = 0x00200000u;
+
+    D3DFORMAT fmt = D3DFMT_UNKNOWN;
+    if (pfFlags & DDPF_FOURCC)
+    {
+        if      (pfFourCC == makeFourCC('D','X','T','1')) fmt = D3DFMT_DXT1;
+        else if (pfFourCC == makeFourCC('D','X','T','2')) fmt = D3DFMT_DXT2;
+        else if (pfFourCC == makeFourCC('D','X','T','3')) fmt = D3DFMT_DXT3;
+        else if (pfFourCC == makeFourCC('D','X','T','4')) fmt = D3DFMT_DXT4;
+        else if (pfFourCC == makeFourCC('D','X','T','5')) fmt = D3DFMT_DXT5;
+        else if (pfFourCC == 36u || pfFourCC == 110u || pfFourCC == 111u ||
+                 pfFourCC == 112u || pfFourCC == 113u || pfFourCC == 114u ||
+                 pfFourCC == 115u || pfFourCC == 116u)
+            fmt = static_cast<D3DFORMAT>(pfFourCC);
+        else
+            fmt = static_cast<D3DFORMAT>(pfFourCC);
+    }
+    else if (pfFlags & DDPF_RGB)
+    {
+        if (pfBits == 32)
+        {
+            if (pfR == 0x00FF0000u && pfG == 0x0000FF00u && pfB == 0x000000FFu)
+                fmt = (pfFlags & DDPF_ALPHAPIXELS) ? D3DFMT_A8R8G8B8 : D3DFMT_X8R8G8B8;
+            else if (pfR == 0x000000FFu && pfG == 0x0000FF00u && pfB == 0x00FF0000u)
+                fmt = (pfFlags & DDPF_ALPHAPIXELS) ? D3DFMT_A8B8G8R8 : D3DFMT_X8B8G8R8;
+            else if (pfR == 0x0000FFFFu && pfG == 0xFFFF0000u)
+                fmt = D3DFMT_G16R16;
+            else
+                fmt = (pfFlags & DDPF_ALPHAPIXELS) ? D3DFMT_A8R8G8B8 : D3DFMT_X8R8G8B8;
+        }
+        else if (pfBits == 24)
+        {
+            fmt = D3DFMT_R8G8B8;
+        }
+        else if (pfBits == 16)
+        {
+            if (pfR == 0xF800u && pfG == 0x07E0u && pfB == 0x001Fu)
+                fmt = D3DFMT_R5G6B5;
+            else if (pfR == 0x7C00u && pfG == 0x03E0u && pfB == 0x001Fu)
+                fmt = (pfA == 0x8000u) ? D3DFMT_A1R5G5B5 : D3DFMT_X1R5G5B5;
+            else if (pfR == 0x0F00u && pfG == 0x00F0u && pfB == 0x000Fu)
+                fmt = (pfA == 0xF000u) ? D3DFMT_A4R4G4B4 : D3DFMT_X4R4G4B4;
+        }
+    }
+    else if (pfFlags & DDPF_LUMINANCE)
+    {
+        if (pfBits == 8)
+            fmt = D3DFMT_L8;
+        else if (pfBits == 16)
+            fmt = (pfFlags & DDPF_ALPHAPIXELS) ? D3DFMT_A8L8 : D3DFMT_L16;
+    }
+    else if (pfFlags & DDPF_ALPHA)
+    {
+        if (pfBits == 8)
+            fmt = D3DFMT_A8;
+    }
+
+    if (fmt == D3DFMT_UNKNOWN)
+        return false;
+
+    std::memset(out, 0, sizeof(*out));
+    out->Width  = dwWidth;
+    out->Height = dwHeight;
+    out->Depth  = (dwFlags & DDSD_DEPTH) ? (dwDepth ? dwDepth : 1u) : 1u;
+    out->MipLevels = (dwFlags & DDSD_MIPMAPCOUNT) ? (dwMipMapCount ? dwMipMapCount : 1u) : 1u;
+    out->Format = fmt;
+    if (dwCaps2 & DDSCAPS2_CUBEMAP)
+        out->ResourceType = D3DRTYPE_CUBETEXTURE;
+    else if (dwCaps2 & DDSCAPS2_VOLUME)
+        out->ResourceType = D3DRTYPE_VOLUMETEXTURE;
+    else
+        out->ResourceType = D3DRTYPE_TEXTURE;
+    out->ImageFileFormat = D3DXIFF_DDS;
+    return true;
+}
+
 } // anonymous namespace
 
 extern "C" {
@@ -272,17 +402,128 @@ HRESULT WINAPI D3DXCreateTexture(IDirect3DDevice9*, UINT, UINT, UINT, DWORD, D3D
     return E_NOTIMPL;
 }
 
-HRESULT WINAPI D3DXCreateTextureFromFileInMemory(IDirect3DDevice9*, const void*, UINT,
-                                                 IDirect3DTexture9** texture)
+HRESULT WINAPI D3DXCreateTextureFromFileInMemory(IDirect3DDevice9* device, const void* data,
+                                                 UINT size, IDirect3DTexture9** texture)
 {
-    SHIM_LOG_ONCE("D3DXCreateTextureFromFileInMemory");
     if (texture) *texture = 0;
-    return E_NOTIMPL;
+    if (!device || !data || !texture || size < 128)
+        return E_INVALIDARG;
+
+    D3DXIMAGE_INFO info;
+    if (!parseDdsImageInfo(data, size, &info) || info.ResourceType != D3DRTYPE_TEXTURE)
+    {
+        SHIM_LOG_ONCE("D3DXCreateTextureFromFileInMemory (non-DDS or non-2D)");
+        return E_NOTIMPL;
+    }
+
+    IDirect3DTexture9* tex = 0;
+    HRESULT hr = device->CreateTexture(info.Width, info.Height, info.MipLevels, 0,
+                                       info.Format, D3DPOOL_MANAGED, &tex, 0);
+    if (FAILED(hr) || !tex)
+        return hr;
+
+    const unsigned char* src = static_cast<const unsigned char*>(data) + 128;
+    const unsigned char* end = static_cast<const unsigned char*>(data) + size;
+
+    uint32_t blockBytes = 0;
+    uint32_t pixelBytes = 0;
+    switch (info.Format)
+    {
+    case D3DFMT_DXT1:
+        blockBytes = 8;
+        break;
+    case D3DFMT_DXT2:
+    case D3DFMT_DXT3:
+    case D3DFMT_DXT4:
+    case D3DFMT_DXT5:
+        blockBytes = 16;
+        break;
+    case D3DFMT_A8R8G8B8:
+    case D3DFMT_X8R8G8B8:
+    case D3DFMT_A8B8G8R8:
+    case D3DFMT_X8B8G8R8:
+    case D3DFMT_G16R16:
+    case D3DFMT_G16R16F:
+    case D3DFMT_R32F:
+        pixelBytes = 4;
+        break;
+    case D3DFMT_R8G8B8:
+        pixelBytes = 3;
+        break;
+    case D3DFMT_R5G6B5:
+    case D3DFMT_A1R5G5B5:
+    case D3DFMT_X1R5G5B5:
+    case D3DFMT_A4R4G4B4:
+    case D3DFMT_X4R4G4B4:
+    case D3DFMT_A8L8:
+    case D3DFMT_L16:
+    case D3DFMT_R16F:
+        pixelBytes = 2;
+        break;
+    case D3DFMT_A8:
+    case D3DFMT_L8:
+        pixelBytes = 1;
+        break;
+    case D3DFMT_A16B16G16R16F:
+        pixelBytes = 8;
+        break;
+    case D3DFMT_A32B32G32R32F:
+        pixelBytes = 16;
+        break;
+    default:
+        tex->Release();
+        SHIM_LOG_ONCE("D3DXCreateTextureFromFileInMemory (unsupported DDS fmt)");
+        return E_NOTIMPL;
+    }
+
+    for (UINT mip = 0; mip < info.MipLevels; ++mip)
+    {
+        UINT w = info.Width >> mip;  if (w == 0) w = 1;
+        UINT h = info.Height >> mip; if (h == 0) h = 1;
+        UINT rowBytes = 0;
+        UINT rows = 0;
+        if (blockBytes)
+        {
+            UINT bw = (w + 3u) / 4u;
+            UINT bh = (h + 3u) / 4u;
+            rowBytes = bw * blockBytes;
+            rows = bh;
+        }
+        else
+        {
+            rowBytes = w * pixelBytes;
+            rows = h;
+        }
+
+        const size_t levelBytes = static_cast<size_t>(rowBytes) * rows;
+        if (src + levelBytes > end)
+            break;
+
+        D3DLOCKED_RECT lr;
+        std::memset(&lr, 0, sizeof(lr));
+        if (SUCCEEDED(tex->LockRect(mip, &lr, 0, 0)) && lr.pBits)
+        {
+            unsigned char* dst = static_cast<unsigned char*>(lr.pBits);
+            for (UINT r = 0; r < rows; ++r)
+            {
+                std::memcpy(dst + static_cast<size_t>(r) * lr.Pitch,
+                            src + static_cast<size_t>(r) * rowBytes,
+                            rowBytes);
+            }
+            tex->UnlockRect(mip);
+        }
+        src += levelBytes;
+    }
+
+    *texture = tex;
+    return S_OK;
 }
 
-HRESULT WINAPI D3DXGetImageInfoFromFileInMemory(const void*, UINT, D3DXIMAGE_INFO*)
+HRESULT WINAPI D3DXGetImageInfoFromFileInMemory(const void* data, UINT size, D3DXIMAGE_INFO* info)
 {
-    SHIM_LOG_ONCE("D3DXGetImageInfoFromFileInMemory");
+    if (parseDdsImageInfo(data, size, info))
+        return S_OK;
+    SHIM_LOG_ONCE("D3DXGetImageInfoFromFileInMemory (non-DDS)");
     return E_NOTIMPL;
 }
 
