@@ -293,7 +293,25 @@ int Ref2System::loadFont(const char* name)
         font = loadFontFile(name);
         if (!font) {
             char filename[260], extension[32];
+#ifdef _WIN32
             _splitpath(name, nullptr, nullptr, filename, extension);
+#else
+            const char* base = name;
+            for (const char* p = name; *p; ++p)
+                if (*p == '/' || *p == '\\') base = p + 1;
+            const char* dot = strrchr(base, '.');
+            if (dot) {
+                const size_t stemLen = static_cast<size_t>(dot - base) < 259 ? static_cast<size_t>(dot - base) : 259;
+                memcpy(filename, base, stemLen);
+                filename[stemLen] = '\0';
+                strncpy(extension, dot, 31);
+                extension[31] = '\0';
+            } else {
+                strncpy(filename, base, 259);
+                filename[259] = '\0';
+                extension[0] = '\0';
+            }
+#endif
             std::string path("Fonts\\");
             path += settings->stringGet("GSLanguage", "") + "\\";
             path += filename;

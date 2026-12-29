@@ -5,13 +5,19 @@
 #if !DEDICATED
 #include "Input.h"
 #include "../../External/NovintHFX/NovintHFX.h"
+#include <cstdint>
 #include <list>
 namespace dice { namespace hfe { namespace io {
+#ifndef _WIN32
+using FalconDword = uint32_t;
+#else
+using FalconDword = DWORD;
+#endif
 // Type name attested in the ELF list specialization; fields from PE 0x6A5C90.
 struct FalconInputFormat {
     unsigned int buttons;
     double position[3];
-    DWORD time;
+    FalconDword time;
 };
 extern NovintHFX::Device* g_falconDevice; // [INFERRED] name, PE 0xA03940
 extern int g_falconMouseMode; // [INFERRED] name, PE978FC4 initialized1; HUD/updateCurrentState writers
@@ -62,13 +68,13 @@ private:
     float m_axisScale[3];                   // +44
     bool m_invertAxis[3];                   // +50
     float m_buttonLatency[32];              // +54; ctor leaves untouched
-    DWORD m_pollTime, m_sampleTime;          // +D4/+D8; D8 untouched
+    FalconDword m_pollTime, m_sampleTime;     // +D4/+D8; D8 untouched
     NovintHFX::HapticsSystem* m_haptics;      // +DC
     NovintHFX::Device* m_device;             // +E0
     std::list<FalconInputFormat> m_samples;  // +E4, native STL size
-    DWORD m_field0f0, m_field0f4, m_field0f8;  // [UNRESOLVED] initialized zero
+    FalconDword m_field0f0, m_field0f4, m_field0f8;  // [UNRESOLVED] initialized zero
     bool m_field0fc;                        // [UNRESOLVED] initialized false
-    DWORD m_field100;                       // [UNRESOLVED] initialized zero
+    FalconDword m_field100;                       // [UNRESOLVED] initialized zero
 };
 } } }
 #endif

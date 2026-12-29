@@ -93,7 +93,9 @@
 #include "../../Menu/IMenuLogic.h"          // menuLogic
 #include "../../Sound/BfSound/MusicPlayer.h"
 #include "../../IO/Input/PlayerInput.h"     // updateInput's per-tick copy
+#ifdef _WIN32
 #include <shellapi.h>                       // ShellExecuteA - restartBF2 / activateMod / browseModHomepage
+#endif
 #endif
 
 // Middleware attribution functions have global scope. Preserve their startup call order.

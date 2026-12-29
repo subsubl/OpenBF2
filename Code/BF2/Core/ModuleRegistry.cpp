@@ -100,10 +100,14 @@ std::list<ConsoleObject*>& toolObjectConsoleObjects();      // Scene/Object/Tool
 #include "../IO/Input/InputManager.h"
 #endif
 #if !DEDICATED
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>                      // LoadLibraryA / GetProcAddress / FreeLibrary - BfSoundModule
+#else
+#include <dlfcn.h>
+#endif
 #include "../Game/Utility/Vars.h"         // Vars::getInt("opt-nosound") - BfSoundModule::init
 #endif
 #include "System.h"          // g_system - io::ModuleIO::init calls resetExactTime
@@ -1171,7 +1175,11 @@ bool MathModule::init()
 bool MathModule::close() { closeMath(); return true; }
 
 #if !DEDICATED
+#ifdef _WIN32
 static HMODULE s_audioLibrary = 0;                          // BF2.exe ds:0xA24CB0 - the BF2Audio.dll handle
+#else
+static void* s_audioLibrary = 0;
+#endif
 #endif
 bool BfSoundModule::init()
 {
@@ -1194,12 +1202,21 @@ bool BfSoundModule::init()
     }
     BfSound* facade = new BfSound;
     g_bfSound = facade;
+#ifdef _WIN32
     s_audioLibrary = LoadLibraryA("BF2Audio.dll");
     if (s_audioLibrary)
     {
         typedef ISoundEngine* (*GetSoundEngineFn)();
         GetSoundEngineFn getSoundEngine =
             reinterpret_cast<GetSoundEngineFn>(GetProcAddress(s_audioLibrary, "getSoundEngine"));
+#else
+    s_audioLibrary = dlopen("./libBF2Audio.so", RTLD_NOW);
+    if (s_audioLibrary)
+    {
+        typedef ISoundEngine* (*GetSoundEngineFn)();
+        GetSoundEngineFn getSoundEngine =
+            reinterpret_cast<GetSoundEngineFn>(dlsym(s_audioLibrary, "getSoundEngine"));
+#endif
         if (getSoundEngine)
             g_soundEngine = getSoundEngine();
         else
@@ -1226,6 +1243,7 @@ bool BfSoundModule::close()
     if (s_audioLibrary)
     {
         typedef void (*ShutdownSoundEngineFn)();
+#ifdef _WIN32
         ShutdownSoundEngineFn shutdownSoundEngine =
             reinterpret_cast<ShutdownSoundEngineFn>(GetProcAddress(s_audioLibrary, "shutdownSoundEngine"));
         if (shutdownSoundEngine)
@@ -1233,6 +1251,14 @@ bool BfSoundModule::close()
         FreeLibrary(s_audioLibrary);
         if (s_audioLibrary)
             FreeLibrary(s_audioLibrary);
+#else
+        ShutdownSoundEngineFn shutdownSoundEngine =
+            reinterpret_cast<ShutdownSoundEngineFn>(dlsym(s_audioLibrary, "shutdownSoundEngine"));
+        if (shutdownSoundEngine)
+            shutdownSoundEngine();
+        dlclose(s_audioLibrary);
+        s_audioLibrary = 0;
+#endif
     }
 #endif
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AC0DBC));

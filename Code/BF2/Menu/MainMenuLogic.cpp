@@ -169,8 +169,10 @@ bool MainMenuLogic::init()
     m_scaleY = movieHeight / static_cast<float>(height);
     io::IInputDevice* mouse = static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse);
     mouse->deActivate();                                                      // +0x20, unguarded in the binary
+#ifdef _WIN32
     ShowCursor(TRUE);
     SetCursor(static_cast<HCURSOR>(m_host->getCursor(0)));                    // +0x6C
+#endif
     io::g_falconMouseMode = 1;                                                // ds:0x978FC4
     if (!s_firstInitDone)
     {
@@ -201,8 +203,10 @@ void MainMenuLogic::deactivate()
     }
     m_swiffActive = false;
     m_frameActive = false;
+#ifdef _WIN32
     SetCursor(0);
     ShowCursor(FALSE);
+#endif
 }
 
 ui::ISwiffPlayer* MainMenuLogic::getSwiffPlayer() const { return m_player; }
@@ -221,7 +225,11 @@ bool MainMenuLogic::beginFrame()
 {
     ui::ISwiffHost* host = m_host;
     const int busy = host->getBusy();                                         // +0x2B8
+#ifdef _WIN32
     SetCursor(static_cast<HCURSOR>(host->getCursor(busy)));                   // +0x6C
+#else
+    (void)busy;
+#endif
     if (!m_render->beginFrame() || !m_player->isMovieLoaded())                // +0xCC / +0x20
         return false;
     m_frameActive = true;

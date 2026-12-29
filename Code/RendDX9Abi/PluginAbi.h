@@ -26,7 +26,7 @@
 #include <vector>
 #include "../BF2/Core/ClassManager.h"
 
-#if !defined(_MSC_VER) || !defined(_MT) || !defined(_DLL)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(_MT) || !defined(_DLL))
 #error BF2_PLUGIN_ABI_NATIVE requires the supported MSVC dynamic-CRT (/MD) build
 #endif
 #if !defined(_ITERATOR_DEBUG_LEVEL) || _ITERATOR_DEBUG_LEVEL != 0

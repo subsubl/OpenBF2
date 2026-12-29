@@ -2,8 +2,16 @@
 // [RETIRE-WHEN: swiff-host-bodies] Complete and validate the corresponding SwiffHost operation.
 #include "../Core/BuildConfig.h"
 #if !DEDICATED
+#ifdef _WIN32
 #include <winsock2.h>                       // before windows.h: gethostbyname / inet_addr / inet_ntoa / ntohl
 #include <windows.h>
+#else
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 #include "SwiffHost.h"
 #include "IMenuTeamManager.h"
 #include "ISwiffPlayer.h"

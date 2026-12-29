@@ -32,12 +32,18 @@ namespace io { extern IBase* inputDeviceManager; }    // Core/Globals.cpp; PE 0x
 // Returns the number of characters written, or zero when keyboard-state retrieval fails.
 int menuScanCodeToChar(unsigned int scanCode, unsigned short* character)
 {
+#ifdef _WIN32
     static const HKL layout = GetKeyboardLayout(0);
     static BYTE keyState[256];
     if (!GetKeyboardState(keyState))
         return 0;
     return ToAsciiEx(MapVirtualKeyExA(scanCode, MAPVK_VSC_TO_VK, layout),
                      scanCode, keyState, character, 0, layout);
+#else
+    (void)scanCode;
+    (void)character;
+    return 0;
+#endif
 }
 
 // The string is constructed between the console pointer and the mouse state, which is
@@ -125,8 +131,10 @@ bool BetweenRoundsLogic::init()
     setConsole(bf2Engine->bf2Console);                                        // BF2Engine +0x14
     io::IInputDevice* mouse = static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse);
     mouse->deActivate();                                                      // +0x20, unguarded in the binary
+#ifdef _WIN32
     ShowCursor(TRUE);
     SetCursor(static_cast<HCURSOR>(m_host->getCursor(0)));                    // +0x6C
+#endif
     io::g_falconMouseMode = 1;                                                // ds:0x978FC4
     return true;
 }
@@ -148,8 +156,10 @@ void BetweenRoundsLogic::deactivate()
     }
     m_swiffActive = false;
     m_frameActive = false;
+#ifdef _WIN32
     SetCursor(0);
     ShowCursor(FALSE);
+#endif
 }
 
 ui::ISwiffPlayer* BetweenRoundsLogic::getSwiffPlayer() const { return m_player; }
@@ -171,10 +181,14 @@ void BetweenRoundsLogic::update(double wallDelta)
 bool BetweenRoundsLogic::beginFrame()
 {
     const bool pending = m_player->getSwiffHost()->getFlag7B8();              // +0x5C then +0xCC
+#ifdef _WIN32
     if (m_player->getSwiffHost()->getFlagEA8() || pending)                    // +0x5C then +0x2A8
         SetCursor(static_cast<HCURSOR>(m_host->getCursor(1)));                // +0x6C, the busy cursor
     else
         SetCursor(static_cast<HCURSOR>(m_host->getCursor(m_host->getBusy())));// +0x2B8 then +0x6C
+#else
+    (void)pending;
+#endif
     if (!m_render->beginFrame())                                              // +0xCC
         return false;
     m_frameActive = true;

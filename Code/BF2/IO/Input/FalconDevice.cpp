@@ -25,10 +25,16 @@ const float lowerTravel[3] = { -0.0025f, -0.0025f, -0.001f };
 const float upperTravel[3] = { 0.0025f, 0.0025f, 0.001f };
 }
 FalconDevice::FalconDevice()
+#ifdef _WIN32
     : m_refCount(1), m_active(false), m_pollTime(0), m_haptics(&Haptics), m_device(0)
+#else
+    : m_refCount(1), m_active(false), m_pollTime(0), m_haptics(nullptr), m_device(0)
+#endif
 {
+#if defined(_M_IX86) || defined(__i386__)
     static_assert(offsetof(FalconDevice, m_samples) == 0xE4, "x86 scalar prefix");
     static_assert(sizeof(FalconInputFormat) == 40, "x86 input sample alignment");
+#endif
     m_field100 = 0;
     g_falconDevice = 0;
     m_buttons = 0;
@@ -124,6 +130,7 @@ float FalconDevice::buttonPressedSampleLatency(InputDeviceButtons button) const
 }
 bool FalconDevice::init()
 {
+#ifdef _WIN32
     if (!inputDeviceManager) return false;
     const HWND window = GetForegroundWindow();
     NovintHFX::ApplicationData application;
@@ -141,6 +148,12 @@ bool FalconDevice::init()
     m_numButtons = 4;
     // AttachApplication failure still returns true; zero devices returns false.
     return true;
+#else
+    m_active = false;
+    m_numAxes = 3;
+    m_numButtons = 4;
+    return false;
+#endif
 }
 bool FalconDevice::getNextInput(InputDeviceAxes& axis, InputDeviceButtons& button,
                                InputDeviceKeys& key, bool& negative)
@@ -197,10 +210,12 @@ void FalconDevice::update(float dt)
     inputBuffer[0].position[2] = position[2];
     int pressed, released;
     m_device->GetButtonData(reinterpret_cast<int*>(&inputBuffer[0].buttons), &pressed, &released);
+#ifdef _WIN32
     inputBuffer[0].time = GetTickCount();
     m_sampleTime = m_pollTime;
     m_pollTime = GetTickCount();
     for (unsigned int i = 0; i < 1; ++i) m_samples.push_back(inputBuffer[i]);
+#endif
 }
 } } }
 #endif

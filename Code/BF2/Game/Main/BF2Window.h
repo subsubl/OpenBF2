@@ -6,7 +6,19 @@
 #ifndef GAME_MAIN_BF2WINDOW_H       // [INFERRED] guard style
 #define GAME_MAIN_BF2WINDOW_H
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <cstdint>
+using HWND = void*;
+using UINT = unsigned int;
+using WPARAM = uintptr_t;
+using LPARAM = intptr_t;
+using LRESULT = intptr_t;
+#ifndef CALLBACK
+#define CALLBACK
+#endif
+#endif
 #include <list>
 #include <string>
 
