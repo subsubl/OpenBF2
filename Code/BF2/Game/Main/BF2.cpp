@@ -41,6 +41,10 @@ namespace memory { void memory_update_modules(const char*) { } }
 #    include "../../Menu/IMenuLogic.h"               // menuLogic - the active menu
 #    include "BF2Console.h"                          // IMenuLogic::getConsole()->getConsoleActive()
 #  endif
+#elif !DEDICATED
+#  include <cstdlib>
+#  include <SDL2/SDL.h>
+#  include "../../Menu/IMenuLogic.h"
 #endif
 
 // Rebuilds the single command-line string the engine expects. The C runtime has already stripped the
@@ -215,6 +219,44 @@ void BF2::handleInGameWinMessages()
                 engine->setMasterVolume(hasFocus ? 1.0f : 0.0f);             // ISoundEngine +0x1C
             }
 #  endif
+        }
+    }
+#elif !DEDICATED
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev))
+    {
+        switch (ev.type)
+        {
+        case SDL_QUIT:
+            std::exit(0);
+            break;
+        case SDL_MOUSEMOTION:
+            if (menuLogic)
+                menuLogic->onMouseMove(ev.motion.x, ev.motion.y);
+            break;
+        case SDL_MOUSEBUTTONDOWN:
+            if (ev.button.button == SDL_BUTTON_LEFT && menuLogic)
+            {
+                menuLogic->onMouseMove(ev.button.x, ev.button.y);
+                if (ev.button.clicks >= 2)
+                    menuLogic->onMouseDoubleClick();
+                else
+                    menuLogic->onMouseButtonDown();
+            }
+            break;
+        case SDL_MOUSEBUTTONUP:
+            if (ev.button.button == SDL_BUTTON_LEFT && menuLogic)
+            {
+                menuLogic->onMouseMove(ev.button.x, ev.button.y);
+                menuLogic->onMouseButtonUp();
+            }
+            break;
+        case SDL_KEYDOWN:
+            if (ev.key.keysym.sym == SDLK_ESCAPE && menuLogic)
+                menuLogic->onEscape();
+            break;
+        default:
+            break;
         }
     }
 #endif
