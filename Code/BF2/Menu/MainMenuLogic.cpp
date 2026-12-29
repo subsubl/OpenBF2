@@ -294,9 +294,9 @@ bool MainMenuLogic::handleInput(io::GameInput&)
 // input, 'c' and 'x' copy the player's text out; any other Ctrl character is swallowed.
 bool MainMenuLogic::handleClipboardShortcut(char character)
 {
+#ifdef _WIN32
     if (!GetAsyncKeyState(VK_CONTROL) || (GetAsyncKeyState(VK_CONTROL) && GetAsyncKeyState(VK_MENU)))
         return false;
-#ifdef _WIN32
     if (character != 'v')
     {
         if (character == 'c' || character == 'x')

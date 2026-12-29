@@ -445,12 +445,14 @@ void* SwiffHost::getCursor(int which)
 {
     if (s_cursorsLoaded)
         return m_cursors[which];
+#ifdef _WIN32
     std::string arrow = io::fileManager->fileExistsEx(std::string("menu/external/flashmenu/cursor/cursor_arrow.ani"), true);
     m_cursors[0] = LoadCursorFromFileA(arrow.c_str());
     std::string busy = io::fileManager->fileExistsEx(std::string("menu/external/flashmenu/cursor/cursor_busy.ani"), true);
     m_cursors[1] = LoadCursorFromFileA(busy.c_str());
     std::string keybinding = io::fileManager->fileExistsEx(std::string("menu/external/flashmenu/cursor/cursor_keybinding.ani"), true);
     m_cursors[2] = LoadImageA(GetModuleHandleA(0), keybinding.c_str(), IMAGE_CURSOR, 0, 0, LR_LOADFROMFILE | LR_SHARED);
+#endif
     s_cursorsLoaded = true;
     return m_cursors[which];
 }
@@ -1587,6 +1589,7 @@ void SwiffHost::setViewportSize(int width, int height)
 }
 void SwiffHost::getViewportSize(unsigned int* width, unsigned int* height)
 {
+#ifdef _WIN32
     if (m_viewportWidth == 800 && m_viewportHeight == 600)
     {
         HWND hwnd = GetActiveWindow();
@@ -1599,6 +1602,7 @@ void SwiffHost::getViewportSize(unsigned int* width, unsigned int* height)
             m_viewportHeight = rc.bottom - rc.top;
         }
     }
+#endif
     *width = static_cast<unsigned int>(m_viewportWidth);
     *height = static_cast<unsigned int>(m_viewportHeight);
 }
@@ -1860,13 +1864,17 @@ void SwiffHost::handleProfileTransition(const std::string& name)
 // 0x488440 (188 B): Winsock 1.1, gethostbyname, the first address as a dotted quad in a static buffer.
 std::string SwiffHost::resolveHostName(const std::string& name)
 {
+#ifdef _WIN32
     WSADATA data;
     if (WSAStartup(0x101, &data))
         return std::string("");
+#endif
     hostent* host = gethostbyname(name.c_str());
     if (!host)
     {
+#ifdef _WIN32
         WSACleanup();
+#endif
         return std::string("");
     }
     in_addr address;
@@ -1881,7 +1889,9 @@ std::string SwiffHost::resolveHostName(const std::string& name)
         *out++ = *text++;
     }
     while (c);
+#ifdef _WIN32
     WSACleanup();
+#endif
     return std::string(s_resolvedAddress);
 }
 // inet_addr, or a host lookup when the text is not numeric; the RFC 1918 test on it.

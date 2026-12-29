@@ -1713,7 +1713,9 @@ bool BF2Engine::mainLoop()
     {
         if (s_cursorShown)
         {
+#ifdef _WIN32
             ShowCursor(FALSE);
+#endif
             s_cursorShown = false;
         }
         byte70 = true;
@@ -1741,8 +1743,10 @@ bool BF2Engine::mainLoop()
         {
             if (byte70)
             {
+#ifdef _WIN32
                 if (ShowCursor(TRUE) == 1)
                     ShowCursor(FALSE);
+#endif
                 if (musicPlayer)
                 {
                     musicTraceSite("mainLoop byte70");               // [TEMP] BF2_TRACE_MUSIC
@@ -2766,7 +2770,7 @@ void BF2Engine::playSound(const std::string&)                              {}
 //  (mov eax,1) / BF2.exe 0x4035E0: minimise the game window, open the URL, quit.
 void BF2Engine::browseModHomepage(const std::string& url)
 {
-#if !DEDICATED
+#if !DEDICATED && defined(_WIN32)
     ShowWindow(window->getHwnd(), SW_MINIMIZE);             // Window vslot +0x2C
     if (reinterpret_cast<INT_PTR>(ShellExecuteA(0, "open", url.c_str(), 0, 0, SW_SHOWNORMAL)) <= 32)
         return;
@@ -2780,7 +2784,7 @@ void BF2Engine::browseModHomepage(const std::string& url)
 // its arguments and quit.
 void BF2Engine::restartBF2()
 {
-#if !DEDICATED
+#if !DEDICATED && defined(_WIN32)
     char fileName[MAX_PATH];
     GetModuleFileNameA(0, fileName, MAX_PATH);
     if (reinterpret_cast<INT_PTR>(ShellExecuteA(0, "open", fileName, commandLine.c_str(), 0, SW_SHOWNORMAL)) <= 32)
