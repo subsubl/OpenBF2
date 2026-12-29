@@ -368,16 +368,6 @@ DWORD WINAPI D3DXGetShaderVersion(const DWORD* byte_code)
 
 // --- Logging D3DX9 stubs ---
 
-HRESULT WINAPI D3DXCreateEffect(IDirect3DDevice9*, const void*, UINT, const D3DXMACRO*,
-                                ID3DXInclude*, DWORD, ID3DXEffectPool*,
-                                ID3DXEffect** effect, ID3DXBuffer** compilation_errors)
-{
-    SHIM_LOG_ONCE("D3DXCreateEffect");
-    if (effect) *effect = 0;
-    if (compilation_errors) *compilation_errors = 0;
-    return E_NOTIMPL;
-}
-
 HRESULT WINAPI D3DXCreateBuffer(DWORD, ID3DXBuffer** buffer)
 {
     SHIM_LOG_ONCE("D3DXCreateBuffer");

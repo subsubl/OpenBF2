@@ -23,6 +23,7 @@
 #include "../IO/File/FileManager.h"
 #endif
 
+#include <cstddef>
 #include <new>
 #include <stdio.h>
 #include <string.h>
@@ -717,7 +718,9 @@ const char* ShaderManagerDefines::at(unsigned int i) const
 // Returns the embedded ID3DXInclude interface that resolves files through mounted archives.
 void* shaderManagerInclude(void* shaderManager)
 {
-    return shaderManager ? static_cast<unsigned char*>(shaderManager) + 4 : 0;
+    return shaderManager
+        ? static_cast<unsigned char*>(shaderManager) + offsetof(ShaderManager, vptr2)
+        : 0;
 }
 
 // +132 == +0x84, the D3DXSHADER_* flag word handed to D3DXCreateEffect.
