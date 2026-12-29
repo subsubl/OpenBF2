@@ -10,6 +10,9 @@
 #include "../../../../RendDX9Abi/HfeAbi.h"
 #include "../../../../RendDX9Abi/BfMemory.h"
 #include "../../../../RendDX9Abi/Vc71Vector.h"
+#ifndef _WIN32
+#include "../../../Core/EventManager.h"
+#endif
 
 namespace dice {
 namespace hfe {
@@ -17,7 +20,9 @@ namespace hfe {
 // The host services initDll pulled, reached by the module the same way the shipped image reaches its
 // globals: classManager for register/unregisterSingleton, eventManager for the (10,*) handler.
 extern IClassManager* classManager;
+#ifdef _WIN32
 extern IBase*         eventManager;
+#endif
 
 namespace ui {
 
@@ -74,6 +79,7 @@ void SwiffModule::getSingletonList(RD9_HOST_VECTOR_PARAMETER(SingletonRegInfo, /
 // handler is `this + 4` - the ECCoreEventHandler subobject, which is what
 // static_cast<ECCoreEventHandler*>(this) yields.
 
+#ifdef _WIN32
 namespace {
 typedef int (__thiscall* EmRegisterFn)  (void* self, int category, void* handler, int priority);
 typedef int (__thiscall* EmUnregisterFn)(void* self, int category, void* handler);
@@ -91,6 +97,23 @@ inline void eventManagerUnregister(int category, void* handler)
     reinterpret_cast<EmUnregisterFn>(vtbl[0x30 / 4])(em, category, handler);
 }
 } // anonymous namespace
+#else
+namespace {
+inline void eventManagerRegister(int category, void* handler, int priority)
+{
+    eventManager->registerEventHandler(
+        static_cast<EventCategory>(category),
+        static_cast<IEventListener*>(handler),
+        priority);
+}
+inline void eventManagerUnregister(int category, void* handler)
+{
+    eventManager->unregisterEventHandler(
+        static_cast<EventCategory>(category),
+        static_cast<IEventListener*>(handler));
+}
+} // anonymous namespace
+#endif
 
 // register the event-handler subobject for core-module event category 10, priority 0.
 bool SwiffModule::init()

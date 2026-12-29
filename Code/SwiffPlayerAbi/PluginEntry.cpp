@@ -24,8 +24,13 @@ IBase* mainConsole                    = 0;
 IBase* fileManager                    = 0;
 IBase* fileChangeManager              = 0;
 IBase* bfGlobal_callback              = 0;
+#ifdef _WIN32
 IBase* bfGlobal_callbackData          = 0;
 IBase* debugOn                        = 0;
+#else
+static IBase* bfGlobal_callbackData   = 0;
+static IBase* debugOn                 = 0;
+#endif
 IBase* debugModules                   = 0;
 IBase* profilerClient                 = 0;
 IBase* g_system                       = 0;

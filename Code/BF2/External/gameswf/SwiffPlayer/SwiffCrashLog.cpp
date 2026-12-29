@@ -3,6 +3,7 @@
 // Frame-chain tracing requires frame pointers; stack scans can include stale return addresses.
 // [RETIRE-WHEN: RW-89] Remove with the other SwiffPlayer tracers.
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -125,3 +126,6 @@ void swiffCrashLogInstall()
     ::atexit(&swiffCrashLogUninstall);
     ::renddx9abi::logf("[crash] logger installed (BF2_SWIFFPLAYER_CRASHLOG)");
 }
+#else
+void swiffCrashLogInstall() {}
+#endif

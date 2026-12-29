@@ -56,7 +56,9 @@ namespace ui {
 // The internal object layout remains fixed while the rebuilt client and gameswf share it.
 // Reject an accidental reorder or added member at compile time.
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(SwiffPlayer) == 1120, "SwiffPlayer must be 0x460 bytes (IDB dice_hfe_SwiffPlayer_BF2)");
+#endif
 
 // dword_100F2F20 in the shipped image - the ctor stores `this` here. Read by the fscommand sink to
 // find the live player. File-scope, one instance, matching the shipped global.
@@ -267,8 +269,13 @@ private:
     static void nativeMethodFrontier(const gameswf::fn_call&)
     {
         // [TEMP] Also log through the windowed-client channel, where stderr may be unavailable.
+#ifdef _MSC_VER
         ::renddx9abi::logf("[FRONTIER] dice::hfe::ui::SwiffAsNamespace::nativeMethodFrontier reached: %s (native host ABI unresolved)", __FUNCSIG__);
         ::fprintf(stderr, "[FRONTIER] dice::hfe::ui::SwiffAsNamespace::nativeMethodFrontier reached: %s (native host ABI unresolved)\n", __FUNCSIG__);
+#else
+        ::renddx9abi::logf("[FRONTIER] dice::hfe::ui::SwiffAsNamespace::nativeMethodFrontier reached: %s (native host ABI unresolved)", __PRETTY_FUNCTION__);
+        ::fprintf(stderr, "[FRONTIER] dice::hfe::ui::SwiffAsNamespace::nativeMethodFrontier reached: %s (native host ABI unresolved)\n", __PRETTY_FUNCTION__);
+#endif
         ::fflush(stderr);
         ::abort(); // deliberately independent of BF2_SWIFFPLAYER_FRONTIER=continue
     }
@@ -498,15 +505,17 @@ struct Vc71Vector { int alloc; char* first; char* last; char* end; };
 // Fields the original list bodies read: [0] the profile id GlobalSettings compares,
 // [1] profileName, [2] the offline display name, [3] the GameSpy nick (empty = offline), [5] password.
 struct LocalProfileRecord { vc71::string s[6]; char tail[8]; };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(LocalProfileRecord) == 176, "LocalProfileRecord must be 176 bytes (sub_10015040)");
+#endif
 
 static void destroyLocalProfiles(Vc71Vector& v)
 {
     if (!v.first) return;
-    const int n = static_cast<int>((v.last - v.first) / 176);
+    const int n = static_cast<int>((v.last - v.first) / sizeof(LocalProfileRecord));
     for (int i = 0; i < n; ++i)
     {
-        LocalProfileRecord* r = reinterpret_cast<LocalProfileRecord*>(v.first + 176 * i);
+        LocalProfileRecord* r = reinterpret_cast<LocalProfileRecord*>(v.first + sizeof(LocalProfileRecord) * i);
         for (int k = 5; k >= 0; --k) r->s[k].~string();
     }
     ::renddx9abi::engineFree(v.first);
@@ -1483,7 +1492,11 @@ static const char* serverOsIcon(const char* os)
 // queries use separate caches; sponsors may issue a query on a cache miss. Joining clears
 // the separate in-game server-info keys.
 
+#ifdef _WIN32
 extern "C" __declspec(dllimport) void* __stdcall SetCursor(void* cursor);
+#else
+static inline void* SetCursor(void*) { return 0; }
+#endif
 typedef ServerBrowserRecord CachedRecord;
 struct RecordCache
 {
@@ -3027,7 +3040,9 @@ struct SwiffHostRequest
     vc71::string* last;
     vc71::string* end;
 };
+#ifdef _WIN32
 extern "C" __declspec(dllimport) void* __stdcall SetCursor(void* cursor);
+#endif
 void as_profile_logout(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_profile_logout");
@@ -3139,7 +3154,11 @@ void as_logic_joinCommandlineServer(const gameswf::fn_call& fn)
 }
 
 // sub_1004D450 - dice.bf2.Logic.isCapsLockPressed: GetKeyState(VK_CAPITAL) & 1, a boolean. No host.
+#ifdef _WIN32
 extern "C" __declspec(dllimport) short __stdcall GetKeyState(int vkey);
+#else
+static inline short GetKeyState(int) { return 0; }
+#endif
 void as_logic_isCapsLockPressed(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_logic_isCapsLockPressed");
@@ -3768,7 +3787,16 @@ static int hostPlayerId()
 // The 20-byte rank-change record SwiffHost +644(playerId, record&) fills: {time(now), 0, rank,
 // promoted, demoted} as sub_10059A80/sub_10059C40 lay it out on their stacks.
 struct RankChangeRecord { int now; int zero; int rank; int promoted; int demoted; };
+#ifdef _WIN32
 extern "C" __int64 __cdecl _time64(__int64*);
+#else
+static inline long long _time64(long long* out)
+{
+    const long long t = static_cast<long long>(std::time(0));
+    if (out) *out = t;
+    return t;
+}
+#endif
 
 // ISwiffHost +0x284 (getRankInfo). The native host's IPlayerRankInfo::RankInfo
 // {timestamp, profileId, rank, change, decrease} is the same five ints in the same order; a record
@@ -5653,9 +5681,14 @@ void as_generalsettings_updateLastAwardsCheckDate(const gameswf::fn_call& fn)
     SWF_AS_TRACE("as_generalsettings_updateLastAwardsCheckDate");
     (void) fn;
     (void) generalSettingsSingleton();
+#ifdef _WIN32
     __time32_t now;
     ::_time32(&now);
     generalSettingsOf(generalSettingsSingleton())->setLastAwardsCheckDate(static_cast<int>(now));   // +0xCC
+#else
+    std::time_t now = std::time(0);
+    generalSettingsOf(generalSettingsSingleton())->setLastAwardsCheckDate(static_cast<int>(now));   // +0xCC
+#endif
 }
 
 void as_generalsettings_getAllowPunkBuster(const gameswf::fn_call& fn)           { SWF_AS_TRACE("as_generalsettings_getAllowPunkBuster");           publishGeneralBool(fn, GS_SLOT(getAllowPunkBuster, 0xD0)); }

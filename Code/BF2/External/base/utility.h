@@ -76,9 +76,13 @@ void	operator delete[](void* ptr);
 
 inline int	iabs(int i) { if (i < 0) return -i; else return i; }
 inline int	imax(int a, int b) { if (a < b) return b; else return a; }
+#ifdef _WIN32
 inline float	fmax(float a, float b) { if (a < b) return b; else return a; }
+#endif
 inline int	imin(int a, int b) { if (a < b) return a; else return b; }
+#ifdef _WIN32
 inline float	fmin(float a, float b) { if (a < b) return a; else return b; }
+#endif
 
 
 inline int	iclamp(int i, int min, int max) {
@@ -94,7 +98,9 @@ inline float	fclamp(float f, float xmin, float xmax) {
 inline float flerp(float a, float b, float f) { return (b - a) * f + a; }
 
 const float LN_2 = 0.693147180559945f;
+#ifdef _WIN32
 inline float	log2(float f) { return logf(f) / LN_2; }
+#endif
 
 inline int	fchop( float f ) { return (int) f; }	// replace w/ inline asm if desired
 inline int	frnd(float f) { return fchop(f + 0.5f); }	// replace with inline asm if desired

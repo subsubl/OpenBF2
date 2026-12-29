@@ -1083,21 +1083,37 @@ void collectFill(SwiffRender* s, const short* verts, unsigned int count)
 }
 
 
-// The 67 primary slots. Shims are __fastcall(self, edx, ...) == __thiscall at the call site.
+// The 67 primary slots. Shims are __fastcall(self, edx, ...) == __thiscall at the call site on x86;
+// on x86-64 System V AMD64 omit the dummy 2nd parameter so register arguments match C++ virtual calls.
+#if defined(_M_IX86) || defined(__i386__)
+#define BF2_SR_THIS void* self, void*
+#define BF2_SR_ARGS void* self, void*,
+#define BF2_SR_CALL(self) (self), 0
+#define BF2_SR_CALL_ARGS(self) (self), 0,
+#define BF2_SR_SUB_THIS void* sub, void*
+#define BF2_SR_SUB_ARGS void* sub, void*,
+#else
+#define BF2_SR_THIS void* self
+#define BF2_SR_ARGS void* self,
+#define BF2_SR_CALL(self) (self)
+#define BF2_SR_CALL_ARGS(self) (self),
+#define BF2_SR_SUB_THIS void* sub
+#define BF2_SR_SUB_ARGS void* sub,
+#endif
 
 
-void __fastcall sr_addRef(void* self, void*)
+void __fastcall sr_addRef(BF2_SR_THIS)
 {
     ++static_cast<SwiffRender*>(self)->refCount;
 }
-int __fastcall sr_getRef(void* self, void*)
+int __fastcall sr_getRef(BF2_SR_THIS)
 {
     return static_cast<SwiffRender*>(self)->refCount;
 }
 
 void swiffRenderDestroy(SwiffRender* s);       // the dtor, below
 
-int __fastcall sr_release(void* self, void*)
+int __fastcall sr_release(BF2_SR_THIS)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     const int remaining = --s->refCount;
@@ -1109,23 +1125,23 @@ int __fastcall sr_release(void* self, void*)
     return remaining;
 }
 
-void* __fastcall sr_queryInterfaceById(void* self, void*, unsigned int iid)
+void* __fastcall sr_queryInterfaceById(BF2_SR_ARGS unsigned int iid)
 {
     if (iid == 1u || iid == IID_ISwiffRender)
         return self;
     return 0;
 }
 
-int  __fastcall sr_init(void* self, void*);            // 0x10152200, below
-int  __fastcall sr_shutdown(void* self, void*);        // 0x10153FE0, below
+int  __fastcall sr_init(BF2_SR_THIS);            // 0x10152200, below
+int  __fastcall sr_shutdown(BF2_SR_THIS);        // 0x10153FE0, below
 
-int __fastcall sr_slot6(void*, void*)
+int __fastcall sr_slot6(BF2_SR_THIS)
 {
     return -1;
 }
 
 // upload an A8 alpha image (font glyph pages). D3DFMT_A8 == 28.
-int __fastcall sr_uploadAlpha(void* self, void*, unsigned int w, unsigned int h, const void* data)
+int __fastcall sr_uploadAlpha(BF2_SR_ARGS unsigned int w, unsigned int h, const void* data)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     void* device = ::dice::hfe::dx9rend::renderDevice();
@@ -1151,14 +1167,14 @@ int __fastcall sr_uploadAlpha(void* self, void*, unsigned int w, unsigned int h,
     return id;
 }
 
-int __fastcall sr_slot8(void*, void*, int)
+int __fastcall sr_slot8(BF2_SR_ARGS int)
 {
     return -1;
 }
 
 // upload an RGBA image: swap R<->B in place, load as A8R8G8B8 (21), register.
 // The descriptor: {data, width, height, pitch}.
-int __fastcall sr_uploadRgba(void* self, void*, unsigned int* desc)
+int __fastcall sr_uploadRgba(BF2_SR_ARGS unsigned int* desc)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     void* device = ::dice::hfe::dx9rend::renderDevice();
@@ -1200,7 +1216,7 @@ int __fastcall sr_uploadRgba(void* self, void*, unsigned int* desc)
 }
 
 // load by name through the routing loader. Note the raw char* argument.
-int __fastcall sr_loadTexture(void* self, void*, const char* name,
+int __fastcall sr_loadTexture(BF2_SR_ARGS const char* name,
                               unsigned int* outW, unsigned int* outH)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -1214,14 +1230,14 @@ int __fastcall sr_loadTexture(void* self, void*, const char* name,
     return id;
 }
 
-int __fastcall sr_releaseTexture(void* self, void*, int id)
+int __fastcall sr_releaseTexture(BF2_SR_ARGS int id)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     return registryReleaseId(s->registry, id) ? 1 : 0;
 }
 
 // beginDisplay. Nine stack arguments; the first is unused in the shipped body too.
-void __fastcall sr_beginDisplay(void* self, void*, int bgUnused, int vpX, int vpY,
+void __fastcall sr_beginDisplay(BF2_SR_ARGS int bgUnused, int vpX, int vpY,
                                 int vpWidth, int vpHeight, float xMin, float xMax,
                                 float yMin, float yMax)
 {
@@ -1336,7 +1352,7 @@ void __fastcall sr_beginDisplay(void* self, void*, int bgUnused, int vpX, int vp
 }
 
 // endDisplay: flush, credits rain under a scissor, viewport restore, texture unbind.
-void __fastcall sr_endDisplay(void* self, void*)
+void __fastcall sr_endDisplay(BF2_SR_THIS)
 {
     using namespace ::dice::hfe::dx9rend;
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -1420,9 +1436,9 @@ void __fastcall sr_endDisplay(void* self, void*)
                         float m[6] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, r->points[i].y };
                         // ISwiffRender slot 30, exactly as the shipped rain calls it virtually
                         void** vtbl = s->vtPrimary;
-                        typedef void (__fastcall* DrawGlyphFn)(void*, void*, void*, const float*,
+                        typedef void (__fastcall* DrawGlyphFn)(BF2_SR_ARGS void*, const float*,
                                                                int, int);
-                        reinterpret_cast<DrawGlyphFn>(vtbl[30])(s, 0, r->points[i].font, m, -1, 0);
+                        reinterpret_cast<DrawGlyphFn>(vtbl[30])(BF2_SR_CALL_ARGS(s) r->points[i].font, m, -1, 0);
                     }
                     r->points[i].y -= speed * dt;
                 }
@@ -1471,7 +1487,7 @@ void __fastcall sr_endDisplay(void* self, void*)
 }
 
 // setTransform: SWF 2x3 -> 4x4, x M616 x M552, latched and pushed to transform.
-void __fastcall sr_setTransform(void* self, void*, const float* m2x3)
+void __fastcall sr_setTransform(BF2_SR_ARGS const float* m2x3)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     if (sstEnabled())   // [TEMP] tracer
@@ -1498,12 +1514,12 @@ void __fastcall sr_setTransform(void* self, void*, const float* m2x3)
     paramSetValue(s->paramTransform, combined, 0);
 }
 
-void __fastcall sr_setCxform(void* self, void*, const float* cx)
+void __fastcall sr_setCxform(BF2_SR_ARGS const float* cx)
 {
     ::memcpy(static_cast<SwiffRender*>(self)->cxform, cx, 32);
 }
 
-int __fastcall sr_recordStat(void* self, void*, int value)
+int __fastcall sr_recordStat(BF2_SR_ARGS int value)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     s->statPrev = s->statCur;
@@ -1515,7 +1531,7 @@ int __fastcall sr_recordStat(void* self, void*, int value)
 
 // drawVertices: the solid arm accumulates a stitched triangle strip; the textured
 // arm routes through the fill collector; an inactive fill style just flushes.
-void __fastcall sr_drawVertices(void* self, void*, const short* verts, unsigned int count)
+void __fastcall sr_drawVertices(BF2_SR_ARGS const short* verts, unsigned int count)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     if (sstEnabled())   // [TEMP] tracer
@@ -1604,7 +1620,7 @@ void __fastcall sr_drawVertices(void* self, void*, const short* verts, unsigned 
 
 // the line-strip draw: line style + "Line" technique, transformed into the static
 // scratch (unk_1025E9E0's role), drawn per pass with DrawPrimitiveUP(linestrip).
-void __fastcall sr_drawLineStrip(void* self, void*, const short* verts, unsigned int count)
+void __fastcall sr_drawLineStrip(BF2_SR_ARGS const short* verts, unsigned int count)
 {
     using namespace ::dice::hfe::dx9rend;
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -1661,7 +1677,7 @@ void __fastcall sr_drawLineStrip(void* self, void*, const short* verts, unsigned
     effectEnd(s->effect);
 }
 
-int __fastcall sr_fillStyleDisable(void* self, void*, int index)
+int __fastcall sr_fillStyleDisable(BF2_SR_ARGS int index)
 {
     SST("[swiff]   fillStyleDisable side=%d", index);   // [TEMP] tracer
     static_cast<SwiffRender*>(self)->style[index].mode = 0;
@@ -1669,7 +1685,7 @@ int __fastcall sr_fillStyleDisable(void* self, void*, int index)
 }
 
 // solid fill: cxform-transform the color, mode 1.
-void __fastcall sr_fillStyleColor(void* self, void*, int index, unsigned int rgba)
+void __fastcall sr_fillStyleColor(BF2_SR_ARGS int index, unsigned int rgba)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     const unsigned int transformed =
@@ -1685,7 +1701,7 @@ void __fastcall sr_fillStyleColor(void* self, void*, int index, unsigned int rgb
 }
 
 // 0x10152D50 / sub_10152130 - textured fill: id, dims, matrix, wrap/clamp, cxform snapshot.
-void __fastcall sr_setTexture(void* self, void*, int index, int texId, int w, int h,
+void __fastcall sr_setTexture(BF2_SR_ARGS int index, int texId, int w, int h,
                               const float* matrix, int clamp)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -1709,14 +1725,14 @@ void __fastcall sr_setTexture(void* self, void*, int index, int texId, int w, in
     }
 }
 
-void __fastcall sr_lineStyleDisable(void* self, void*)
+void __fastcall sr_lineStyleDisable(BF2_SR_THIS)
 {
     SST("[swiff]   lineStyleDisable");   // [TEMP] tracer
     static_cast<SwiffRender*>(self)->style[2].mode = 0;
 }
 
 // line color, cxform-transformed.
-int __fastcall sr_lineStyleColor(void* self, void*, unsigned int rgba)
+int __fastcall sr_lineStyleColor(BF2_SR_ARGS unsigned int rgba)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     const unsigned int transformed =
@@ -1729,7 +1745,7 @@ int __fastcall sr_lineStyleColor(void* self, void*, unsigned int rgba)
 
 // the shipped body clamps the OLD width to >= 1.0 and then overwrites it with the
 // raw new dword - the clamp is dead. Reproduced as-is.
-void __fastcall sr_lineStyleWidth(void* self, void*, unsigned int widthAsDword)
+void __fastcall sr_lineStyleWidth(BF2_SR_ARGS unsigned int widthAsDword)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     if (s->style[2].width < 1.0f)
@@ -1740,16 +1756,16 @@ void __fastcall sr_lineStyleWidth(void* self, void*, unsigned int widthAsDword)
 
 // No-op slots retain their stack arguments so fastcall adapters perform the required
 // thiscall cleanup: five words for drawBitmap, one each for slots 38 and 48.
-void __fastcall sr_nullsub25(void*, void*, const void*, int, const void*, const void*, unsigned int) { }
-void __fastcall sr_nullsub38(void*, void*, int) { }
-void __fastcall sr_nullsub48(void*, void*, int) { }
+void __fastcall sr_nullsub25(BF2_SR_ARGS const void*, int, const void*, const void*, unsigned int) { }
+void __fastcall sr_nullsub38(BF2_SR_ARGS int) { }
+void __fastcall sr_nullsub48(BF2_SR_ARGS int) { }
 
 
 // The font slots, 26..37. All of them ride the withheld FontRenderer/FontSystem (RW-80): createFont
 // resolves the FontSystem singleton (null here) and every forward dereferences the wrapper the
 // caller got from it. Null guards + a one-time note stand in for the always-present singletons.
 
-void* __fastcall sr_createFont(void* self, void*, const char* name, int size)
+void* __fastcall sr_createFont(BF2_SR_ARGS const char* name, int size)
 {
     (void)self;
     void* font = createSwiffFont(name, size, 0);
@@ -1762,7 +1778,7 @@ void* __fastcall sr_createFont(void* self, void*, const char* name, int size)
     return font;
 }
 
-void __fastcall sr_releaseFontHandle(void* self, void*, void* font)
+void __fastcall sr_releaseFontHandle(BF2_SR_ARGS void* font)
 {
     (void)self;
     if (!font)
@@ -1771,7 +1787,7 @@ void __fastcall sr_releaseFontHandle(void* self, void*, void* font)
                 "(RW-80)");
 }
 
-int __fastcall sr_fontForward16(void* self, void*, void* font, int arg)
+int __fastcall sr_fontForward16(BF2_SR_ARGS void* font, int arg)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     SST("[swiff]   font.setText font=%p arg=%08X", font, (unsigned)arg);   // [TEMP] tracer
@@ -1782,7 +1798,7 @@ int __fastcall sr_fontForward16(void* self, void*, void* font, int arg)
     return reinterpret_cast<Fn>(vtbl[16 / 4])(font, arg, 0);
 }
 
-int __fastcall sr_destroyFont(void* self, void*, void* font)
+int __fastcall sr_destroyFont(BF2_SR_ARGS void* font)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     if (!font || s->fontsDisabled)
@@ -1795,7 +1811,7 @@ int __fastcall sr_destroyFont(void* self, void*, void* font)
 
 // draw one glyph/name object: flush, cxform the color, build the pixel-snapped 4x4,
 // font vslot +20. The credits rain calls this through the vtable.
-void __fastcall sr_drawGlyphBitmap(void* self, void*, void* font, const float* m2x3,
+void __fastcall sr_drawGlyphBitmap(BF2_SR_ARGS void* font, const float* m2x3,
                                    unsigned int rgba, int /*unused*/)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -1832,7 +1848,7 @@ void __fastcall sr_drawGlyphBitmap(void* self, void*, void* font, const float* m
     reinterpret_cast<DrawFn>(vtbl[20 / 4])(font, m, color);
 }
 
-char __fastcall sr_fontGetExtent(void* self, void*, void* font, int arg,
+char __fastcall sr_fontGetExtent(BF2_SR_ARGS void* font, int arg,
                                  float* outW, float* outH)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -1849,7 +1865,7 @@ char __fastcall sr_fontGetExtent(void* self, void*, void* font, int arg,
     return ok;
 }
 
-char __fastcall sr_fontForward32(void* self, void*, void* font, int arg,
+char __fastcall sr_fontForward32(BF2_SR_ARGS void* font, int arg,
                                  float x, float y)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -1860,7 +1876,7 @@ char __fastcall sr_fontForward32(void* self, void*, void* font, int arg,
     return reinterpret_cast<Fn>(vtbl[32 / 4])(font, arg, x * s->scaleX, y * s->scaleY);
 }
 
-char __fastcall sr_fontForward40(void* self, void*, void* font, int a, int b)
+char __fastcall sr_fontForward40(BF2_SR_ARGS void* font, int a, int b)
 {
     if (static_cast<SwiffRender*>(self)->fontsDisabled || !font)
         return 0;
@@ -1869,7 +1885,7 @@ char __fastcall sr_fontForward40(void* self, void*, void* font, int a, int b)
     return reinterpret_cast<Fn>(vtbl[40 / 4])(font, a, b);
 }
 
-char __fastcall sr_fontForward44(void* self, void*, void* font,
+char __fastcall sr_fontForward44(BF2_SR_ARGS void* font,
                                  float x1, float y1, float x2, float y2)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -1881,7 +1897,7 @@ char __fastcall sr_fontForward44(void* self, void*, void* font,
                                               x2 * s->scaleX, y2 * s->scaleY);
 }
 
-int __fastcall sr_fontForward48(void* self, void*, void* font)
+int __fastcall sr_fontForward48(BF2_SR_ARGS void* font)
 {
     if (static_cast<SwiffRender*>(self)->fontsDisabled || !font)
         return 0;
@@ -1889,7 +1905,7 @@ int __fastcall sr_fontForward48(void* self, void*, void* font)
     return reinterpret_cast<HostIntFn>(vtbl[48 / 4])(font);
 }
 
-int __fastcall sr_fontSetSize(void* self, void*, void* font, float size, int flag)
+int __fastcall sr_fontSetSize(BF2_SR_ARGS void* font, float size, int flag)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     if (s->fontsDisabled || !font)
@@ -1902,7 +1918,7 @@ int __fastcall sr_fontSetSize(void* self, void*, void* font, float size, int fla
     return (int)(uintptr_t)font;
 }
 
-int __fastcall sr_fontSetField104(void* self, void*, void* font, int value)
+int __fastcall sr_fontSetField104(BF2_SR_ARGS void* font, int value)
 {
     if (static_cast<SwiffRender*>(self)->fontsDisabled || !font)
         return 0;
@@ -1915,7 +1931,7 @@ int __fastcall sr_fontSetField104(void* self, void*, void* font, int value)
 }
 
 // the Flash clip-mask trio over the stencil buffer.
-void __fastcall sr_beginMask(void* self, void*)
+void __fastcall sr_beginMask(BF2_SR_THIS)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     if (sstEnabled()) { ++g_sst.nMasks; SST("[swiff]   beginMask (ref %u)", s->stencilRef); }   // [TEMP] tracer
@@ -1936,7 +1952,7 @@ void __fastcall sr_beginMask(void* self, void*)
     smSetRenderState(168, 0);                // colorwriteenable off - the mask is stencil-only
 }
 
-void __fastcall sr_endMask(void* self, void*)
+void __fastcall sr_endMask(BF2_SR_THIS)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     SST("[swiff]   endMask (ref %u)", s->stencilRef);   // [TEMP] tracer
@@ -1952,7 +1968,7 @@ void __fastcall sr_endMask(void* self, void*)
     smSetRenderState(54, 1);
 }
 
-void __fastcall sr_disableMask(void* self, void*)
+void __fastcall sr_disableMask(BF2_SR_THIS)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     SST("[swiff]   disableMask");   // [TEMP] tracer
@@ -1963,29 +1979,29 @@ void __fastcall sr_disableMask(void* self, void*)
     smSetRenderState(52, 0);
 }
 
-void __fastcall sr_setMovieWidth(void* self, void*, unsigned int w)
+void __fastcall sr_setMovieWidth(BF2_SR_ARGS unsigned int w)
 {
     if (sstEnabled()) ::renddx9abi::logf("[swiff] setMovieWidth(%u)", w);   // [TEMP] tracer
     static_cast<SwiffRender*>(self)->movieWidth = w;
 }
-void __fastcall sr_setMovieHeight(void* self, void*, int h)
+void __fastcall sr_setMovieHeight(BF2_SR_ARGS int h)
 {
     if (sstEnabled()) ::renddx9abi::logf("[swiff] setMovieHeight(%d)", h);   // [TEMP] tracer
     static_cast<SwiffRender*>(self)->movieHeight = h;
 }
-void __fastcall sr_setScale(void* self, void*, float sx, float sy)
+void __fastcall sr_setScale(BF2_SR_ARGS float sx, float sy)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     if (sstEnabled()) ::renddx9abi::logf("[swiff] setScale(%.4f, %.4f)", sx, sy);   // [TEMP] tracer
     s->scaleX = sx;
     s->scaleY = sy;
 }
-void __fastcall sr_setBackgroundColor(void* self, void*, unsigned int rgb)
+void __fastcall sr_setBackgroundColor(BF2_SR_ARGS unsigned int rgb)
 {
     SST("[swiff]   setBackgroundColor %08X", rgb);   // [TEMP] tracer
     static_cast<SwiffRender*>(self)->bgColor = rgb;
 }
-void __fastcall sr_setMouseState(void* self, void*, int x, int y, int buttons)
+void __fastcall sr_setMouseState(BF2_SR_ARGS int x, int y, int buttons)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     SST("[swiff]   setMouseState (%d,%d,%d)", x, y, buttons);   // [TEMP] tracer
@@ -1994,13 +2010,13 @@ void __fastcall sr_setMouseState(void* self, void*, int x, int y, int buttons)
     s->mouseButtons = buttons;
 }
 
-int __fastcall sr_slot47(void*, void*, int) { return -1; }
-char __fastcall sr_slot49(void*, void*, int) { return 1; }             // (a no-op preload)
-char __fastcall sr_slot50(void*, void*, int) { return 1; }
+int __fastcall sr_slot47(BF2_SR_ARGS int) { return -1; }
+char __fastcall sr_slot49(BF2_SR_ARGS int) { return 1; }             // (a no-op preload)
+char __fastcall sr_slot50(BF2_SR_ARGS int) { return 1; }
 
 // beginFrame: the background clear color (when the host says the movie has one), the
 // per-frame stats reset, and the renderer's beginScene. This is the call BF2 crashed reaching.
-int __fastcall sr_beginFrame(void* self, void*)
+int __fastcall sr_beginFrame(BF2_SR_THIS)
 {
     using namespace ::dice::hfe::dx9rend;
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -2024,7 +2040,7 @@ int __fastcall sr_beginFrame(void* self, void*)
 }
 
 // endFrame: endScene + Present. The menu's actual present call.
-int __fastcall sr_endFrame(void* self, void*)
+int __fastcall sr_endFrame(BF2_SR_THIS)
 {
     using namespace ::dice::hfe::dx9rend;
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -2035,7 +2051,7 @@ int __fastcall sr_endFrame(void* self, void*)
 }
 
 // assign a per-texture technique index (into techRecord[]) by texture name.
-void* __fastcall sr_setTextureTechnique(void* self, void*, const vc71::string* name, int index)
+void* __fastcall sr_setTextureTechnique(BF2_SR_ARGS const vc71::string* name, int index)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     vc71::map_node* node = vc71::mapInsert(s->texTechniqueMap, 0x30, name->c_str());
@@ -2044,7 +2060,7 @@ void* __fastcall sr_setTextureTechnique(void* self, void*, const vc71::string* n
     return node;
 }
 
-int __fastcall sr_updateTime(void* self, void*, unsigned int t, float dt)
+int __fastcall sr_updateTime(BF2_SR_ARGS unsigned int t, float dt)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     SST("[swiff]   updateTime t=%u dt=%.5f", t, dt);   // [TEMP] tracer
@@ -2059,13 +2075,13 @@ int __fastcall sr_updateTime(void* self, void*, unsigned int t, float dt)
     return (int)t;
 }
 
-void* __fastcall sr_getTextureRegistry(void* self, void*)
+void* __fastcall sr_getTextureRegistry(BF2_SR_THIS)
 {
     return &static_cast<SwiffRender*>(self)->registry;
 }
 
 // uploadTexture: the loader with the cache skipped. Note the string-pointer argument.
-int __fastcall sr_uploadTexture(void* self, void*, const vc71::string* name,
+int __fastcall sr_uploadTexture(BF2_SR_ARGS const vc71::string* name,
                                 unsigned int* outW, unsigned int* outH)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -2073,7 +2089,7 @@ int __fastcall sr_uploadTexture(void* self, void*, const vc71::string* name,
 }
 
 // Copies the device driver version; returns zeros when caps are absent.
-unsigned int* __fastcall sr_getDriverVersion(void*, void*, unsigned int* out)
+unsigned int* __fastcall sr_getDriverVersion(BF2_SR_ARGS unsigned int* out)
 {
     void* caps = ::dice::hfe::dx9rend::g_deviceCaps;
     if (caps)
@@ -2090,7 +2106,7 @@ unsigned int* __fastcall sr_getDriverVersion(void*, void*, unsigned int* out)
     return out;
 }
 
-char __fastcall sr_isNvidia(void*, void*)      // adapter.VendorId == 0x10DE (4318)
+char __fastcall sr_isNvidia(BF2_SR_THIS)      // adapter.VendorId == 0x10DE (4318)
 {
     void* caps = ::dice::hfe::dx9rend::g_deviceCaps;
     if (!caps)
@@ -2100,16 +2116,16 @@ char __fastcall sr_isNvidia(void*, void*)      // adapter.VendorId == 0x10DE (43
 }
 
 unsigned char g_swiffFlag1023D950 = 0;         // byte_1023D950 - a host-toggled flag pair
-char __fastcall sr_getFlag(void*, void*) { return (char)g_swiffFlag1023D950; }
-char __fastcall sr_setFlag(void*, void*, char v) { g_swiffFlag1023D950 = (unsigned char)v; return v; }
+char __fastcall sr_getFlag(BF2_SR_THIS) { return (char)g_swiffFlag1023D950; }
+char __fastcall sr_setFlag(BF2_SR_ARGS char v) { g_swiffFlag1023D950 = (unsigned char)v; return v; }
 
-int __fastcall sr_creditsCount(void* self, void*);     // slot 62, forward-declared for 61
+int __fastcall sr_creditsCount(BF2_SR_THIS);     // slot 62, forward-declared for 61
 
 // preload images/credits/1..113.png and remember each name that resolved.
-char __fastcall sr_preloadCredits(void* self, void*)
+char __fastcall sr_preloadCredits(BF2_SR_THIS)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
-    if (sr_creditsCount(self, 0))
+    if (sr_creditsCount(BF2_SR_CALL(self)))
         return 1;
 
     for (unsigned int i = 1; i <= 0x71; ++i)
@@ -2155,7 +2171,7 @@ char __fastcall sr_preloadCredits(void* self, void*)
     return 1;
 }
 
-int __fastcall sr_creditsCount(void* self, void*)
+int __fastcall sr_creditsCount(BF2_SR_THIS)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
     if (!s->creditsFirst)
@@ -2164,10 +2180,10 @@ int __fastcall sr_creditsCount(void* self, void*)
 }
 
 // copy the i-th credits name out; empty string when out of range.
-vc71::string* __fastcall sr_getCreditsName(void* self, void*, vc71::string* out, unsigned int index)
+vc71::string* __fastcall sr_getCreditsName(BF2_SR_ARGS vc71::string* out, unsigned int index)
 {
     SwiffRender* s = static_cast<SwiffRender*>(self);
-    const int count = sr_creditsCount(self, 0);
+    const int count = sr_creditsCount(BF2_SR_CALL(self));
     if (count && index < (unsigned int)count)
         new (out) vc71::string(s->creditsFirst[index]);
     else
@@ -2193,21 +2209,21 @@ int swiffRandomRange(int lo, int hi)
     return lo - (int)((double)::rand() * range * -0.000030518509);
 }
 
-vc71::string* __fastcall sr_getRandomCreditsName(void* self, void*, vc71::string* out)
+vc71::string* __fastcall sr_getRandomCreditsName(BF2_SR_ARGS vc71::string* out)
 {
-    const int count = sr_creditsCount(self, 0);
+    const int count = sr_creditsCount(BF2_SR_CALL(self));
     const int pick  = swiffRandomRange(0, count - 1);
     // slot 63, virtually - as the shipped body dispatches through its own vtable
     void** vtbl = static_cast<SwiffRender*>(self)->vtPrimary;
-    typedef vc71::string* (__fastcall* GetNameFn)(void*, void*, vc71::string*, unsigned int);
-    return reinterpret_cast<GetNameFn>(vtbl[63])(self, 0, out, (unsigned int)pick);
+    typedef vc71::string* (__fastcall* GetNameFn)(BF2_SR_ARGS vc71::string*, unsigned int);
+    return reinterpret_cast<GetNameFn>(vtbl[63])(BF2_SR_CALL_ARGS(self) out, (unsigned int)pick);
 }
 
-char __fastcall sr_getWasDeviceLost(void* self, void*)
+char __fastcall sr_getWasDeviceLost(BF2_SR_THIS)
 {
     return (char)static_cast<SwiffRender*>(self)->wasLostSticky;
 }
-void __fastcall sr_clearWasDeviceLost(void* self, void*)
+void __fastcall sr_clearWasDeviceLost(BF2_SR_THIS)
 {
     static_cast<SwiffRender*>(self)->wasLostSticky = 0;
 }
@@ -2216,7 +2232,7 @@ void __fastcall sr_clearWasDeviceLost(void* self, void*)
 // init - 0x10152200. Singletons, the effect + six parameters, eight technique records, the vertex
 // declaration, three ring VBs under a pool swap, the listener/event registrations, the rain.
 
-int __fastcall sr_init(void* self, void*)
+int __fastcall sr_init(BF2_SR_THIS)
 {
     using namespace ::dice::hfe::dx9rend;
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -2263,8 +2279,8 @@ int __fastcall sr_init(void* self, void*)
     // Slot 49 with "default" - the shipped no-op preload, dispatched virtually as shipped.
     {
         void** vtbl = s->vtPrimary;
-        typedef char (__fastcall* PreloadFn)(void*, void*, const char*);
-        reinterpret_cast<PreloadFn>(vtbl[49])(s, 0, "default");
+        typedef char (__fastcall* PreloadFn)(BF2_SR_ARGS const char*);
+        reinterpret_cast<PreloadFn>(vtbl[49])(BF2_SR_CALL_ARGS(s) "default");
     }
 
     // sub_100A1240 - FontRenderer attach (its effect, decls, FONT_VBS ring). Withheld (RW-80).
@@ -2330,14 +2346,14 @@ int __fastcall sr_init(void* self, void*)
                 const int type = *reinterpret_cast<int*>(e + 28);
 #endif
                 void** vtbl = s->vtPrimary;
-                typedef void* (__fastcall* CreateFontFn)(void*, void*, const char*, int);
+                typedef void* (__fastcall* CreateFontFn)(BF2_SR_ARGS const char*, int);
                 void* font = 0;
                 if (type == 1)
-                    font = reinterpret_cast<CreateFontFn>(vtbl[26])(s, 0, "StandardTextBold", 13);
+                    font = reinterpret_cast<CreateFontFn>(vtbl[26])(BF2_SR_CALL_ARGS(s) "StandardTextBold", 13);
                 else if (type == 2)
-                    font = reinterpret_cast<CreateFontFn>(vtbl[26])(s, 0, "StandardTextBold", 15);
+                    font = reinterpret_cast<CreateFontFn>(vtbl[26])(BF2_SR_CALL_ARGS(s) "StandardTextBold", 15);
                 else
-                    font = reinterpret_cast<CreateFontFn>(vtbl[26])(s, 0, "DynamicText", 11);
+                    font = reinterpret_cast<CreateFontFn>(vtbl[26])(BF2_SR_CALL_ARGS(s) "DynamicText", 11);
                 if (!font)
                     continue;       // withheld fonts (RW-80); the shipped dereferences here
                 // the size/flag fields, the localized setText, the release, and the push - all in
@@ -2361,7 +2377,7 @@ int __fastcall sr_init(void* self, void*)
 // shutdown - 0x10153FE0. The rain, the event handler, the paired releases, the fonts vector, the
 // VB ring + declaration, the six parameters, the effect, the FontRenderer detach.
 
-int __fastcall sr_shutdown(void* self, void*)
+int __fastcall sr_shutdown(BF2_SR_THIS)
 {
     using namespace ::dice::hfe::dx9rend;
     SwiffRender* s = static_cast<SwiffRender*>(self);
@@ -2376,9 +2392,9 @@ int __fastcall sr_shutdown(void* self, void*)
             for (void** f = r->first; f != r->last; ++f)
             {
                 void** vtbl = s->vtPrimary;
-                typedef void (__fastcall* ReleaseFontFn)(void*, void*, void*);
+                typedef void (__fastcall* ReleaseFontFn)(BF2_SR_ARGS void*);
                 if (*f)
-                    reinterpret_cast<ReleaseFontFn>(vtbl[27])(s, 0, *f);
+                    reinterpret_cast<ReleaseFontFn>(vtbl[27])(BF2_SR_CALL_ARGS(s) *f);
             }
             ::renddx9abi::engineFree(r->first);
         }
@@ -2484,16 +2500,18 @@ int __fastcall sr_shutdown(void* self, void*)
 
 SwiffRender* ownerFromDevLost(void* sub)
 {
-    return reinterpret_cast<SwiffRender*>(static_cast<unsigned char*>(sub) - 4);
+    return reinterpret_cast<SwiffRender*>(
+        static_cast<unsigned char*>(sub) - offsetof(SwiffRender, vtDevLost));
 }
 SwiffRender* ownerFromEcCore(void* sub)
 {
-    return reinterpret_cast<SwiffRender*>(static_cast<unsigned char*>(sub) - 8);
+    return reinterpret_cast<SwiffRender*>(
+        static_cast<unsigned char*>(sub) - offsetof(SwiffRender, vtEcCore));
 }
 
 // Marks device loss, stops host rendering, and unlocks the ring buffer before the lower
 // priority BufferManager releases it. Initialization must have supplied a valid host.
-void __fastcall sr_onDeviceLost(void* sub, void*)
+void __fastcall sr_onDeviceLost(BF2_SR_SUB_THIS)
 {
     using namespace ::dice::hfe::dx9rend;
     SwiffRender* s = ownerFromDevLost(sub);
@@ -2509,7 +2527,7 @@ void __fastcall sr_onDeviceLost(void* sub, void*)
 
 // Rebuilds cached techniques and resets menu modifier state after device reset.
 // The restart flag gates host flag updates and is re-read before requesting a menu restart.
-void __fastcall sr_onDeviceReset(void* sub, void*)
+void __fastcall sr_onDeviceReset(BF2_SR_SUB_THIS)
 {
     using namespace ::dice::hfe::dx9rend;
     SwiffRender* s = ownerFromDevLost(sub);
@@ -2549,10 +2567,10 @@ void __fastcall sr_onDeviceReset(void* sub, void*)
     }
 }
 
-void __fastcall sr_onDeviceDestroy(void*, void*) { }       // 0x10152870, SwiffRender's own `ret` (not the shared 0x10037D40)
+void __fastcall sr_onDeviceDestroy(BF2_SR_THIS) { (void)self; }       // 0x10152870, SwiffRender's own `ret` (not the shared 0x10037D40)
 
 // the ECCore handler: event (11,3) disables font rendering.
-void __fastcall sr_handleECCoreEvent(void* sub, void*, int category, int id, int, int)
+void __fastcall sr_handleECCoreEvent(BF2_SR_SUB_ARGS int category, int id, int, int)
 {
     SwiffRender* s = ownerFromEcCore(sub);
     if (category == 11 && id == 3)
@@ -2730,7 +2748,7 @@ void swiffRenderDestroy(SwiffRender* s)
     s->vtDevLost = const_cast<void**>(kSwiffRenderVtableDevLost);
     s->vtEcCore  = const_cast<void**>(kSwiffRenderVtableEcCore);
 
-    sr_shutdown(s, 0);
+    sr_shutdown(BF2_SR_CALL(s));
 
     // sub_100111E0 - the credits names at +1104.
     if (s->creditsFirst)
@@ -2787,13 +2805,13 @@ IBase* __fastcall createSwiffRender(unsigned int iid, IBase* outer)
 {
     if (outer)
         return 0;
-    void* storage = ::renddx9abi::engineAlloc(0x460);
+    void* storage = ::renddx9abi::engineAlloc(sizeof(SwiffRender));
     if (!storage)
         return 0;
     SwiffRender* self = swiffRenderConstruct(storage);
-    void* itf = sr_queryInterfaceById(self, 0, iid);
+    void* itf = sr_queryInterfaceById(BF2_SR_CALL_ARGS(self) iid);
     if (!itf)
-        sr_release(self, 0);
+        sr_release(BF2_SR_CALL(self));
     return static_cast<IBase*>(itf);
 }
 
