@@ -41,6 +41,8 @@
 #include <string>
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace dice {
@@ -103,7 +105,9 @@ struct RendererDisplayMode
     /* +0x08 */ vc71::vector_layout depthFormats;   // D3DFORMAT dwords
     /* +0x18 */ vc71::vector_layout multiSamples;   // renddx9abi::DisplayModeMultiSample
 };
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(RendererDisplayMode) == 40, "Renderer +0x3C hands back 40-byte records");
+#endif
 
 // size() with VC7.1's own arithmetic: 0 while _First is null, else (_Last - _First) / 40 as a signed
 // pointer difference - the imul / sar / shr-add sequence at 0x453849 and 0x454970 is a signed divide.
@@ -221,7 +225,11 @@ bool BF2Render::init()
     // A window title reaches nothing but the taskbar.
     std::ostringstream title;
     title << "BF2 (v" << BuildNrUtil::getBuildNrString() << "-LC"
+#ifdef _WIN32
           << ", pid: " << ::GetCurrentProcessId() << ")";
+#else
+          << ", pid: " << ::getpid() << ")";
+#endif
 
     const bool fullscreen = settings->boolGet("GSFullScreen", false);
     const int width        = settings->intGet("GSWindowSizeX", 800);

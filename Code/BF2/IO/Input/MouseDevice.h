@@ -5,11 +5,23 @@
 #include "../../Core/BuildConfig.h"
 #if !DEDICATED
 #include "Input.h"
+#ifdef _WIN32
 #include <windows.h>
 #ifndef DIRECTINPUT_VERSION
 #define DIRECTINPUT_VERSION 0x0800
 #endif
 #include <dinput.h>
+#else
+#include <cstdint>
+using DWORD = uint32_t;
+#ifndef BF2_DUMMY_DINPUT_TYPES
+#define BF2_DUMMY_DINPUT_TYPES
+using HWND = void*;
+struct DIDEVICEOBJECTDATA { unsigned int dwOfs, dwData, dwTimeStamp, dwSequence; void* uAppData; };
+struct IDirectInputDevice8A;
+struct IDirectInput8A;
+#endif
+#endif
 #include <list>
 
 namespace dice { namespace hfe { namespace io {

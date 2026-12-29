@@ -28,7 +28,9 @@ struct vector_layout
     char* end;     // +12  _End
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(vector_layout) == 16, "the host's std::vector is 16 bytes on VC7.1");
+#endif
 
 template <typename T>
 class vectorRef

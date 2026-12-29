@@ -5,11 +5,21 @@
 #if !DEDICATED
 #include "Input.h"
 #include <list>
+#ifdef _WIN32
 #include <windows.h>
 #ifndef DIRECTINPUT_VERSION
 #define DIRECTINPUT_VERSION 0x0800
 #endif
 #include <dinput.h>
+#else
+#ifndef BF2_DUMMY_DINPUT_TYPES
+#define BF2_DUMMY_DINPUT_TYPES
+using HWND = void*;
+struct DIDEVICEOBJECTDATA { unsigned int dwOfs, dwData, dwTimeStamp, dwSequence; void* uAppData; };
+struct IDirectInputDevice8A;
+struct IDirectInput8A;
+#endif
+#endif
 
 namespace dice { namespace hfe { namespace io {
 class KeyboardDevice : public IKeyboardDevice

@@ -1,7 +1,7 @@
 // attested: BF2.exe 0x912388 names IO/Input/KeyboardDevice.cpp.
 // Complete 18-slot client device, primary table 0x912408.
 #include "KeyboardDevice.h"
-#if !DEDICATED
+#if !DEDICATED && defined(_WIN32)
 #include "../../Core/Debug.h"
 #include "../../Core/Ids.h"
 #include "../../Game/Main/BF2ClientSeams.h"

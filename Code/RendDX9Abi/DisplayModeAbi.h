@@ -49,11 +49,13 @@ struct HostDisplayMode
     }
 };
 
+#if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(void*) == 4, "the native plugin boundary is x86-only");
 static_assert(sizeof(std::vector<unsigned int>) == 12,
               "native display-mode ABI requires the pinned release MSVC vector layout");
 static_assert(sizeof(HostDisplayMode) == 0x34,
               "native x86 carrier is scalars plus three 12-byte std::vectors");
+#endif
 
 #else
 

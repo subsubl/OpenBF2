@@ -1,6 +1,6 @@
 // Game-controller device sampling and callbacks.
 #include "GameControllerDevice.h"
-#if !DEDICATED
+#if !DEDICATED && defined(_WIN32)
 #include "../../Core/Debug.h"
 #include "../../Core/Ids.h"
 #include <Windows.h>

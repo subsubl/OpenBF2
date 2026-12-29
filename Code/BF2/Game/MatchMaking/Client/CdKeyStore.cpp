@@ -4,7 +4,7 @@
 //           address named above it; nothing here is a stub and nothing returns a fabricated value.
 
 #include "CdKeyStore.h"
-#if !DEDICATED
+#if !DEDICATED && defined(_WIN32)
 
 #include <windows.h>
 #include <wincrypt.h>

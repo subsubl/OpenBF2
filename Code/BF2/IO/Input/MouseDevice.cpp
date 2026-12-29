@@ -1,7 +1,7 @@
 // DirectInput mouse initialization, sampling and state accumulation.
 
 #include "MouseDevice.h"
-#if !DEDICATED
+#if !DEDICATED && defined(_WIN32)
 #include "../../Core/Debug.h"
 #include "../../Core/Ids.h"
 #include "../../Game/Main/BF2ClientSeams.h"
