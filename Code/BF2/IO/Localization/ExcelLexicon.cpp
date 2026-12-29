@@ -67,6 +67,22 @@ void* ExcelLexicon::queryInterface(unsigned int iid) const
 // Loads ESC-delimited localization pairs. Empty values are skipped and the first key insertion wins.
 // Failures retain earlier entries. The BOM is two bytes; later units use native wchar_t width.
 // A final nonspace character at EOF is consumed by trailing-whitespace handling.
+static bool readUtf16Esc(File& file, std::wstring& out)
+{
+    out.clear();
+    unsigned short ch = 0;
+    while (file.read(&ch, 2))
+    {
+        if (ch == 27)
+        {
+            file.seek(static_cast<SeekOrigin>(1), 2);
+            return true;
+        }
+        out.push_back(static_cast<wchar_t>(ch));
+    }
+    return false;
+}
+
 bool ExcelLexicon::load(const std::string& filename)
 {
     File file;
@@ -88,10 +104,8 @@ bool ExcelLexicon::load(const std::string& filename)
     while (file.getAvailableBytes())
     {
         std::wstring wideKey, value;
-        if (!file.read(wideKey, wchar_t(27)) || wideKey.empty()
-            || !file.seek(static_cast<SeekOrigin>(1), sizeof(wchar_t))
-            || !file.read(value, wchar_t(27))
-            || !file.seek(static_cast<SeekOrigin>(1), sizeof(wchar_t)))
+        if (!readUtf16Esc(file, wideKey) || wideKey.empty()
+            || !readUtf16Esc(file, value))
             return false;
         std::string key = makeNarrow(wideKey);
         const std::string::size_type space = key.find(' ');
@@ -106,12 +120,12 @@ bool ExcelLexicon::load(const std::string& filename)
             if (!m_strings.exists(upper, bucket))
                 m_strings.insert(upper, value, bucket);
         }
-        wchar_t character;
-        while (file.read(&character, sizeof(wchar_t))
-               && (character == L'\n' || character == L'\r' || character == L' ' || character == L'\t'))
+        unsigned short character = 0;
+        while (file.read(&character, 2)
+               && (character == '\n' || character == '\r' || character == ' ' || character == '\t'))
         {}
         if (file.getAvailableBytes())
-            file.seek(static_cast<SeekOrigin>(1), -static_cast<int>(sizeof(wchar_t)));
+            file.seek(static_cast<SeekOrigin>(1), -2);
     }
     return true;
 }

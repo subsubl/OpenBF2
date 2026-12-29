@@ -387,6 +387,32 @@ namespace gameswf
 		str->m_string = "";
 	}
 
+#ifndef _WIN32
+	as_object_interface*	create_dice_string_object_wchar(const wchar_t* wide, int count)
+	{
+		tu_string_as_object* str = new tu_string_as_object;
+		for (int i = 0; i < count && wide && wide[i]; i++)
+		{
+			str->m_wide.push_back(static_cast<Uint16>(wide[i]));
+		}
+		str->m_wide.push_back(0);
+		register_string_methods(str);
+		return str;
+	}
+
+	void assign_dice_string_object_wchar(as_object_interface* object, const wchar_t* wide)
+	{
+		tu_string_as_object* str = static_cast<tu_string_as_object*>(object);
+		str->m_wide.resize(0);
+		for (int i = 0; wide && wide[i]; ++i)
+		{
+			str->m_wide.push_back(static_cast<Uint16>(wide[i]));
+		}
+		str->m_wide.push_back(0);
+		str->m_string = "";
+	}
+#endif
+
 	// [DICE-MOD SwiffPlayer #38] The narrow twin. Mod.getCurrentModName (sub_1004F950) builds the same
 	// object the other way round: it assigns the +44 tu_string from the host's plain mod name and
 	// CLEARS the +60 wide side, so get_text_value answers the narrow copy and the length getter

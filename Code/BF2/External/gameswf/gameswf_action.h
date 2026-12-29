@@ -34,6 +34,10 @@ namespace gameswf
 	as_object_interface*	create_dice_string_object(const Uint16* wide, int count);
 	// [DICE-MOD SwiffPlayer #38] Assign the wide payload of an existing factory object.
 	void	assign_dice_string_object_wide(as_object_interface* object, const Uint16* wide);
+#ifndef _WIN32
+	as_object_interface*	create_dice_string_object_wchar(const wchar_t* wide, int count);
+	void	assign_dice_string_object_wchar(as_object_interface* object, const wchar_t* wide);
+#endif
 	// [DICE-MOD SwiffPlayer #38] the narrow twin: Mod.getCurrentModName (sub_1004F950) assigns the
 	// +44 tu_string from a plain host string and CLEARS the +60 wide side, the mirror of the above.
 	void	assign_dice_string_object_narrow(as_object_interface* object, const char* text);

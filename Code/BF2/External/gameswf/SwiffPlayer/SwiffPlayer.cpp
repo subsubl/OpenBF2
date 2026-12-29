@@ -633,6 +633,14 @@ void as_logic_active(const gameswf::fn_call& fn)
 // coerce arg0 into an owned key, construct wide output and call host+A8.
 // Ignore its Boolean; copy out.c_str() to the wide payload, clear narrow text,
 // assign the object result, then destroy wide output and key. No argc guards.
+#ifndef _WIN32
+#define diceCreateWideString(w, n) gameswf::create_dice_string_object_wchar((w), (n))
+#define diceAssignWideString(o, w) gameswf::assign_dice_string_object_wchar((o), (w))
+#else
+#define diceCreateWideString(w, n) diceCreateWideString(w, (n))
+#define diceAssignWideString(o, w) diceAssignWideString((o), w)
+#endif
+
 void as_locale_getString(const gameswf::fn_call& fn)
 {
     SWF_AS_TRACE("as_locale_getString");
@@ -641,7 +649,7 @@ void as_locale_getString(const gameswf::fn_call& fn)
     renddx9abi::HostString ids(fn.arg(0).to_string());
     std::wstring out;
     h->getLocalizedString(out, ids);
-    gameswf::assign_dice_string_object_wide(text, reinterpret_cast<const Uint16*>(out.c_str()));
+    diceAssignWideString(text, out.c_str());
     fn.result->set_as_object_interface(text);
 }
 
@@ -778,7 +786,7 @@ struct ListResult
     void pushWide(const wchar_t* w, int n)
     {
         gameswf::array_object_push(row.get_ptr(),
-            gameswf::as_value(gameswf::create_dice_string_object(reinterpret_cast<const Uint16*>(w), n)));
+            gameswf::as_value(diceCreateWideString(w, n)));
     }
     void pushNarrow(const char* v) { gameswf::array_object_push(row.get_ptr(), gameswf::as_value(tu_string(v ? v : ""))); }
     // sub_1001CC50 - an int column: "%d" through the shipped 256-byte global (byte_100F78F0), then
@@ -789,7 +797,7 @@ struct ListResult
     void setWide(const char* key, const wchar_t* w, int n)
     {
         rowObj->set_member(key, gameswf::as_value(
-            gameswf::create_dice_string_object(reinterpret_cast<const Uint16*>(w), n)));
+            diceCreateWideString(w, n)));
     }
     void setTotalCount(int n)
     {
@@ -867,7 +875,7 @@ void as_endofround_getMapDescription(const gameswf::fn_call& fn)
         const std::string& key = !map->briefingLocId.empty() ? map->briefingLocId : map->briefing;
         HostWide wide;
         g_swiffPlayerInstance->getSwiffHost()->getLocalizedString(wide, key);
-        gameswf::assign_dice_string_object_wide(text, reinterpret_cast<const Uint16*>(wide.c_str()));
+        diceAssignWideString(text, wide.c_str());
     }
     fn.result->set_as_object_interface(text);
 }
@@ -911,7 +919,7 @@ void as_endofround_getMapGameModeDescription(const gameswf::fn_call& fn)
                 const std::string& key = !mt->locId.empty() ? mt->locId : mt->description;
                 HostWide wide;
                 g_swiffPlayerInstance->getSwiffHost()->getLocalizedString(wide, key);
-                gameswf::assign_dice_string_object_wide(text, reinterpret_cast<const Uint16*>(wide.c_str()));
+                diceAssignWideString(text, wide.c_str());
                 found = true;
                 break;
             }
@@ -1064,7 +1072,7 @@ void as_endofround_getSquadTeamName(const gameswf::fn_call& fn)
         const std::string key = std::string("EOR_best") + name + "squad";
         hostLocaliseAlways(std::string(key.c_str()), title);
     }
-    gameswf::assign_dice_string_object_wide(text, reinterpret_cast<const Uint16*>(title.c_str()));
+    diceAssignWideString(text, title.c_str());
     fn.result->set_as_object_interface(text);
 }
 
@@ -1107,7 +1115,7 @@ void as_endofround_getPreviousMapDescription(const gameswf::fn_call& fn)
     {
         HostWide wide;
         hostLocaliseAlways(map->briefingLocId != "" ? map->briefingLocId : map->briefing, wide);
-        gameswf::assign_dice_string_object_wide(text, reinterpret_cast<const Uint16*>(wide.c_str()));
+        diceAssignWideString(text, wide.c_str());
     }
     fn.result->set_as_object_interface(text);
 }
@@ -1159,7 +1167,7 @@ void as_endofround_getPreviousMapGameModeDescription(const gameswf::fn_call& fn)
                 if (mt->players != size) continue;
                 HostWide wide;
                 hostLocaliseAlways(mt->locId != "" ? mt->locId : mt->description, wide);
-                gameswf::assign_dice_string_object_wide(text, reinterpret_cast<const Uint16*>(wide.c_str()));
+                diceAssignWideString(text, wide.c_str());
                 found = true;
                 break;
             }
@@ -1797,7 +1805,7 @@ static gameswf::as_object_interface* videoSettingsLocalisedString(const renddx9a
     {
         (void) h->getLocalizedString(wide, key);                                       // +0xA8
         text = gameswf::create_dice_string_object(nullptr, 0);
-        gameswf::assign_dice_string_object_wide(text, reinterpret_cast<const Uint16*>(wide.c_str()));
+        diceAssignWideString(text, wide.c_str());
     }
     return text;
 }
@@ -3888,7 +3896,7 @@ void as_playerstats_getRankString(const gameswf::fn_call& fn)
         hostLocaliseKey(h, key, text);
     }
     fn.result->set_as_object_interface(
-        gameswf::create_dice_string_object(reinterpret_cast<const Uint16*>(text.c_str()), (int) text.size()));
+        diceCreateWideString(text.c_str(), (int) text.size()));
 }
 
 // The player stats record SwiffHost +432(playerId, record&) fills: 3720 bytes, laid out by the
@@ -4425,7 +4433,7 @@ static void setLocalisedStringObject(const gameswf::fn_call& fn, const vc71::str
 {
     vc71::wstring out;
     hostLocaliseKey(asHost(), key, out);
-    fn.result->set_as_object_interface(gameswf::create_dice_string_object(reinterpret_cast<const unsigned short*>(out.c_str()), (int) out.size()));
+    fn.result->set_as_object_interface(diceCreateWideString(out.c_str(), (int) out.size()));
 }
 
 // sub_1005F700 - dice.bf2.Profile.getEquipmentName(name): the equipment record's localised display
@@ -5906,11 +5914,11 @@ void as_controlsettings_getMappedString(const gameswf::fn_call& fn)
             {
                 HostWide localised;
                 (void) g_swiffPlayerInstance->getSwiffHost()->getLocalizedString(localised, key);   // +0xA8
-                gameswf::assign_dice_string_object_wide(object, reinterpret_cast<const Uint16*>(localised.c_str()));
+                diceAssignWideString(object, localised.c_str());
             }
         }
         else
-            gameswf::assign_dice_string_object_wide(object, reinterpret_cast<const Uint16*>(text.c_str()));
+            diceAssignWideString(object, text.c_str());
         restoreControlMapSelection();
     }
     fn.result->set_as_object_interface(object);
@@ -6880,7 +6888,7 @@ void as_multiplay_getMapDescriptionFromId(const gameswf::fn_call& fn)
             std::wstring out;
             g_swiffPlayerInstance->getSwiffHost()->getLocalizedString(out, key);            // +0xA8
             gameswf::as_object_interface* text = gameswf::create_dice_string_object(nullptr, 0);
-            gameswf::assign_dice_string_object_wide(text, reinterpret_cast<const Uint16*>(out.c_str()));
+            diceAssignWideString(text, out.c_str());
             fn.result->set_as_object_interface(text);
             return;
         }
@@ -7214,7 +7222,7 @@ void as_profile_getCurrentRankString(const gameswf::fn_call& fn)
     hostRankKey(h, rankId, key);
     vc71::wstring text;
     hostLocaliseKey(h, key, text);
-    fn.result->set_as_object_interface(gameswf::create_dice_string_object(reinterpret_cast<const unsigned short*>(text.c_str()), (int) text.size()));
+    fn.result->set_as_object_interface(diceCreateWideString(text.c_str(), (int) text.size()));
 }
 
 // dice.bf2.Logic.beginWaitState(flag), and promoted.
@@ -7630,7 +7638,7 @@ static void awardText(const gameswf::fn_call& fn, bool description)
         vc71::wstring wide;
         hostLocaliseKey(static_cast<void*>(g_swiffPlayerInstance->getSwiffHost()),
                         vc71::string((description ? award.description : award.name).c_str()), wide);
-        gameswf::assign_dice_string_object_wide(text, reinterpret_cast<const Uint16*>(wide.c_str()));
+        diceAssignWideString(text, wide.c_str());
     }
     else
     {
@@ -8051,7 +8059,7 @@ static void leaderboardText(const gameswf::fn_call& fn, bool description)
     vc71::wstring wide;
     hostLocaliseKey(static_cast<void*>(g_swiffPlayerInstance->getSwiffHost()), vc71::string(key.c_str()), wide);
     gameswf::as_object_interface* text = gameswf::create_dice_string_object(nullptr, 0);
-    gameswf::assign_dice_string_object_wide(text, reinterpret_cast<const Uint16*>(wide.c_str()));
+    diceAssignWideString(text, wide.c_str());
     fn.result->set_as_object_interface(text);
     busyClose(busy);
 }
@@ -8459,8 +8467,7 @@ void as_multiplay_getSelectedLeaderboardCategoryId(const gameswf::fn_call& fn)
     text = wide.c_str();
     // The String's wide side is assigned from the copy's c_str() (10052647..1005264E), so it ends
     // at the first NUL whatever length the host wrote.
-    fn.result->set_as_object_interface(gameswf::create_dice_string_object(
-        reinterpret_cast<const unsigned short*>(text.c_str()), (int) ::wcslen(text.c_str())));
+    fn.result->set_as_object_interface(diceCreateWideString(text.c_str(), (int) ::wcslen(text.c_str())));
 }
 
 // sub_1005D7A0 - dice.bf2.Profile.getRankProgress(): SwiffHost +716() as a double - a number.
@@ -8488,7 +8495,7 @@ void as_profile_getNextRankString(const gameswf::fn_call& fn)
     hostRankKey(h, next, key);
     vc71::wstring text;
     hostLocaliseKey(h, key, text);
-    fn.result->set_as_object_interface(gameswf::create_dice_string_object(reinterpret_cast<const unsigned short*>(text.c_str()), (int) text.size()));
+    fn.result->set_as_object_interface(diceCreateWideString(text.c_str(), (int) text.size()));
 }
 
 // sub_1005BA20 - dice.bf2.PlayerStats.getKitAccuracy(): the stats record's int at +2220 as a number
