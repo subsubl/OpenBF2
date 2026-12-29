@@ -229,12 +229,28 @@ struct RendDX9Base
     /* 0x3AD */ unsigned char          presentSpinIfBusy;
     /* 0x3AE */ unsigned char          opaque3AE[0x3F8 - 0x3AE];
 
-    // VideoOptions_ctor(this + 1016). 284 bytes, running to +0x513.
+    // VideoOptions_ctor(this + 1016). 284 bytes, running to +0x513 on x86.
+#if defined(_M_IX86) || defined(__i386__)
     /* 0x3F8 */ unsigned char          videoOptions[0x514 - 0x3F8];
+#else
+    alignas(8) unsigned char           videoOptions[0x180];
+#endif
 
     dice::hfe::IVideoOptions* embeddedVideoOptions()
     {
         return reinterpret_cast<dice::hfe::IVideoOptions*>(videoOptions);
+    }
+
+    // Draw/resource statistics block (660 bytes: +0x00..+0x284, including the enabled byte at
+    // +644). On x86 it sits directly at this+0x108; on x64 opaque102 preserves the exact room so
+    // it never collides with depthFormats/multiSample/hwnd.
+    unsigned char* renderStatsBase()
+    {
+#if defined(_M_IX86) || defined(__i386__)
+        return reinterpret_cast<unsigned char*>(this) + 0x108;
+#else
+        return opaque102 + (0x108 - 0x102);
+#endif
     }
 
     // sub_1000A6B0 and the alpha-to-coverage probe use these three adjacent bytes directly.

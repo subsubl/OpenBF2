@@ -236,8 +236,7 @@ void updateShaderDefines(void* shaderManager, void* base)
 {
     ShaderManager* sm = static_cast<ShaderManager*>(shaderManager);
     RendDX9Base*   b  = static_cast<RendDX9Base*>(base);
-    const VideoOptions* vo = reinterpret_cast<const VideoOptions*>(
-        reinterpret_cast<const unsigned char*>(b) + 1016);
+    const VideoOptions* vo = reinterpret_cast<const VideoOptions*>(b->videoOptions);
 
     clearDefines(sm);
 

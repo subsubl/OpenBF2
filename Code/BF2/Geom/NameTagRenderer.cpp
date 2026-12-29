@@ -695,7 +695,7 @@ void NameTagRenderer::setTexture(int key, int count, const vc71::string& texture
     const float invHalfHeight = 1.0f / (viewport[3] * 0.5f);
     const float halfHeight = invHalfHeight * (static_cast<float>(bottom - y) * 0.5f);
 
-    if (key == 0)
+    if (key == 0 || !texture)
     {
         fillFullQuad(v, halfWidth, halfHeight);
     }
@@ -720,7 +720,8 @@ void NameTagRenderer::setTexture(int key, int count, const vc71::string& texture
 
     if (count == 0)
     {
-        (void)dx9rend::textureDims(texture);
+        if (texture)
+            (void)dx9rend::textureDims(texture);
         NametagIcon& icon = s_icons[key];
         icon.texture      = texture;
         icon.vertexBuffer = vertexBuffer;

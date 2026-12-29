@@ -432,14 +432,14 @@ void EffectManager::rebuildShaderDefines()
     m_shaderDefines += line;
 
     // base[1302] gates it alongside the multisample check - see hasAlpha2Mask in ShaderManager.cpp.
-    const unsigned char* rawBase = reinterpret_cast<const unsigned char*>(base);
     bool a2m = false;
     if (base)
     {
         const bool multisampleOk =
             base->multiSampleFirst && ((base->multiSampleLast - base->multiSampleFirst) >= 2)
                 ? (*base->multiSampleFirst > 0) : false;
-        a2m = (rawBase[1300] || (!rawBase[1301] && multisampleOk)) && rawBase[1302];
+        a2m = (base->forceMultisample || (!base->disableMultisample && multisampleOk)) &&
+              base->hasAlphaToCoverage;
     }
     ::sprintf_s(line, "#define HASALPHA2MASK %i \n", a2m ? 1 : 0);
     m_shaderDefines += line;
@@ -461,9 +461,9 @@ void EffectManager::rebuildShaderDefines()
     unsigned int filterQuality = 0;
     if (base)
     {
-        const unsigned int* videoOptions =
-            reinterpret_cast<const unsigned int*>(rawBase + 1016);
-        filterQuality = videoOptions[7 + 10];
+        const VideoOptions* vo =
+            reinterpret_cast<const VideoOptions*>(base->videoOptions);
+        filterQuality = static_cast<unsigned int>(vo->quality[7]);
     }
 
     vc71::string stmNormMip("#define FILTER_STM_NORM_MIP LINEAR \n");

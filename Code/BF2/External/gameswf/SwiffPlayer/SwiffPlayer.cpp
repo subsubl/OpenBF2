@@ -9890,7 +9890,13 @@ void SwiffPlayer::processQueuedMouseState()
 
 namespace {
 inline void* rhRc(SwiffRenderHandler* self)
-{ return *reinterpret_cast<void**>(reinterpret_cast<char*>(self) + 8); }
+{
+#if defined(_M_IX86) || defined(__i386__)
+    return *reinterpret_cast<void**>(reinterpret_cast<char*>(self) + 8);
+#else
+    return *reinterpret_cast<void**>(reinterpret_cast<char*>(self) + 16);
+#endif
+}
 inline unsigned rgbaDword(const gameswf::rgba& c) { unsigned d; ::memcpy(&d, &c, 4); return d; }
 } // anonymous namespace
 

@@ -104,6 +104,8 @@ static HostDynamicOptionList    s_nativeOptionList[2];
 // pulled in through a header because these are image globals, not an interface.
 extern IBase* g_Renderer;                    // BF2Render.cpp,   0x1023B96C
 extern void*  g_textureManager;              // TextureManager.cpp, dword_1023B974
+void textureManagerApplyMipSkip(int mip);
+void textureManagerSetMipClassValue(int index, int value);
 namespace Ra { extern void* g_effectManager; }   // dword_1023D954
 
 // BF2Render.cpp, dword_10258F38. The ECCore handler's case 2 publishes the level-scoped
@@ -147,12 +149,19 @@ unsigned int maxAnisotropy() { const CapsView* c = capsOf(); return c ? c->caps.
 
 namespace {
 
+#if defined(_M_IX86) || defined(__i386__)
+#define BF2_VO_THIS void* self, void*
+#define BF2_VO_ARGS void* self, void*,
+#else
+#define BF2_VO_THIS void* self
+#define BF2_VO_ARGS void* self,
+#endif
 // MSVC will not let a free function be __thiscall; __fastcall with an unused EDX is the same
 // convention for these slots, whose arguments are all stack-passed after `this`.
 
 // +0x04, sub_100112B0, read in full: `return this[index + 10]`. Dword index 10 is byte offset
 // 0x28, which is row B - the only row anything recovered reads.
-int __fastcall videoOptions_getQuality(void* self, void*, int index)
+int __fastcall videoOptions_getQuality(BF2_VO_ARGS int index)
 {
     const VideoOptions* vo = static_cast<const VideoOptions*>(self);
     if (index < 0 || index > 7)
@@ -388,7 +397,7 @@ void videoOptionsChangeResolution(VideoOptions* vo, const Mode40* mode)
 
 } // anonymous namespace
 
-void __fastcall videoOptions_apply(void* self, void*)
+void __fastcall videoOptions_apply(BF2_VO_THIS)
 {
     RD9_TRACE_AT("dice::hfe::dx9rend::VideoOptions::apply", self, 0x2C);
 
@@ -422,31 +431,22 @@ void __fastcall videoOptions_apply(void* self, void*)
         else if (wanted6 == 3) mip = 0;
     }
 
-    // The fourteen mip-class records. The original reloads the TextureManager pointer and
-    // reassigns its scratch on every iteration; both are no-ops because the two values are always
-    // equal by this point, and the loop is written here as what it does.
-    unsigned char* const tm = static_cast<unsigned char*>(::dice::hfe::dx9rend::g_textureManager);
-    if (tm)
-    {
-        for (int i = 0; i < 112; i += 8)
-        {
-            if (*(tm + i + 40))
-                *reinterpret_cast<int*>(tm + i + 44) = mip;
-        }
-    }
+    // The fourteen mip-class records.
+    if (::dice::hfe::dx9rend::g_textureManager)
+        ::dice::hfe::dx9rend::textureManagerApplyMipSkip(mip);
 
     writeIntSetting("GSSkipMipLevels", mip);
 
     // Five records then get a clamped value instead - 2, 3, 5, 8 and 9, by the same arithmetic
-    // five times over. Offsets 60/68/84/108/116 are those records' value fields.
-    if (tm)
+    // five times over. Offsets 60/68/84/108/116 on x86 are those records' value fields.
+    if (::dice::hfe::dx9rend::g_textureManager)
     {
         const int clamped = clampMinusOne(mip);
-        *reinterpret_cast<int*>(tm + 60)  = clamped;
-        *reinterpret_cast<int*>(tm + 68)  = clamped;
-        *reinterpret_cast<int*>(tm + 84)  = clamped;
-        *reinterpret_cast<int*>(tm + 108) = clamped;
-        *reinterpret_cast<int*>(tm + 116) = clamped;
+        ::dice::hfe::dx9rend::textureManagerSetMipClassValue(2, clamped);
+        ::dice::hfe::dx9rend::textureManagerSetMipClassValue(3, clamped);
+        ::dice::hfe::dx9rend::textureManagerSetMipClassValue(5, clamped);
+        ::dice::hfe::dx9rend::textureManagerSetMipClassValue(8, clamped);
+        ::dice::hfe::dx9rend::textureManagerSetMipClassValue(9, clamped);
     }
 
     // index 7: texture filtering
@@ -691,7 +691,7 @@ namespace {
 // VideoOptions is embedded in the base renderer at +1016; recover the base from it.
 inline RendDX9Base* baseOfVo(VideoOptions* vo)
 {
-    return reinterpret_cast<RendDX9Base*>(reinterpret_cast<unsigned char*>(vo) - 1016);
+    return reinterpret_cast<RendDX9Base*>(reinterpret_cast<unsigned char*>(vo) - offsetof(RendDX9Base, videoOptions));
 }
 
 // bpp -> a representative D3DFORMAT, as in the Renderer-side enumeration.
@@ -805,7 +805,7 @@ void buildResolutionList(VideoOptions* vo)
 } // anonymous namespace
 
 #define RD9_VO_SLOT(name, slotOffset, addr)                                                 \
-    void __fastcall name(void* self, void*)                                                 \
+    void __fastcall name(BF2_VO_THIS)                                                 \
     {                                                                                       \
         RD9_FRONTIER_AT("dice::hfe::dx9rend::VideoOptions::slot_" #slotOffset                \
                         " (" #addr ")", self, 0x00);                                        \
@@ -816,7 +816,7 @@ void buildResolutionList(VideoOptions* vo)
 // and return whether it differs from the committed row at this[index+54] (byte 0xD8). On a first
 // apply that committed row still holds the -1/0 initial values, so every setting reports "changed",
 // which is correct. Out-of-range index is the shipped "Unknown quality setting" guard (returns 0).
-char __fastcall videoOptions_setQuality(void* self, void*, int index, int value)
+char __fastcall videoOptions_setQuality(BF2_VO_ARGS int index, int value)
 {
     VideoOptions* vo = static_cast<VideoOptions*>(self);
     if (index < 0 || index >= 8)
@@ -839,7 +839,7 @@ char __fastcall videoOptions_setQuality(void* self, void*, int index, int value)
 
 // Returns the setting's minimum quality from its initialized eight-entry row.
 // These wrappers guard indices; the original slots assume indices 0..7.
-int __fastcall videoOptions_slot08(void* self, void*, int index)
+int __fastcall videoOptions_slot08(BF2_VO_ARGS int index)
 {
     const VideoOptions* vo = static_cast<const VideoOptions*>(self);
     if (index < 0 || index > 7)
@@ -848,7 +848,7 @@ int __fastcall videoOptions_slot08(void* self, void*, int index)
 }
 
 // +0x0C, sub_100112D0: `return this[index + 26]` - dword row D at byte 0x68.
-int __fastcall videoOptions_slot0C(void* self, void*, int index)
+int __fastcall videoOptions_slot0C(BF2_VO_ARGS int index)
 {
     const VideoOptions* vo = static_cast<const VideoOptions*>(self);
     if (index < 0 || index > 7)
@@ -858,7 +858,7 @@ int __fastcall videoOptions_slot0C(void* self, void*, int index)
 
 // +0x10, sub_100112E0: `return this[index + 34]` - dword maxQuality at byte 0x88. setQuality clamps
 // the requested value up to it, so this is the per-setting maximum.
-int __fastcall videoOptions_slot10(void* self, void*, int index)
+int __fastcall videoOptions_slot10(BF2_VO_ARGS int index)
 {
     const VideoOptions* vo = static_cast<const VideoOptions*>(self);
     if (index < 0 || index > 7)
@@ -868,7 +868,7 @@ int __fastcall videoOptions_slot10(void* self, void*, int index)
 
 // +0x14, sub_10011300: `return *(BYTE*)(this + index + 168)` - the byte row `flags` at byte 0xA8.
 // Returned as char (AL), matching the shipped signature.
-char __fastcall videoOptions_slot14(void* self, void*, int index)
+char __fastcall videoOptions_slot14(BF2_VO_ARGS int index)
 {
     const VideoOptions* vo = static_cast<const VideoOptions*>(self);
     if (index < 0 || index > 7)
@@ -879,8 +879,7 @@ char __fastcall videoOptions_slot14(void* self, void*, int index)
 // +0x18, sub_10011320 - `return this + 16*index + 176`: a pointer to the index-th dynamic-option
 // string list (index 0 = aaList @0xB0, index 1 = resList @0xC0), so the menu can enumerate every
 // option for a dropdown. The list is a vc71::vector_layout (begin @+4), which is what the menu walks.
-const HostDynamicOptionList& __fastcall
-videoOptions_getDynamicOptionList(void* self, void*, int index)
+const HostDynamicOptionList& __fastcall videoOptions_getDynamicOptionList(BF2_VO_ARGS int index)
 {
 #if BF2_PLUGIN_ABI_NATIVE
     // The shipped body is unguarded pointer arithmetic into the object; that has no meaning once
@@ -906,8 +905,7 @@ videoOptions_getDynamicOptionList(void* self, void*, int index)
 // string's length, so "800x600" matches "800x600@60Hz". On a match it records the chosen entry index
 // at this[index+54] (0xD8 for AA, 0xDC for resolution) and, when the resolution changed, rebuilds the
 // AA list for the newly-selected mode. Returns whether the selection changed.
-bool __fastcall videoOptions_setDynamicOption(
-    void* self, void*, int index, const ::renddx9abi::HostString* value)
+bool __fastcall videoOptions_setDynamicOption(BF2_VO_ARGS int index, const ::renddx9abi::HostString* value)
 {
     VideoOptions* vo = static_cast<VideoOptions*>(self);
     if (index < 0 || index > 1 || !value)
@@ -951,8 +949,7 @@ bool __fastcall videoOptions_setDynamicOption(
 // spelling it as an integer was only an ABI disguise and made typed callers unnecessarily fragile.
 // PE 0x10011350 intentionally has no index, empty-list or negative-selection guard: preserve that
 // behavior here.
-const ::renddx9abi::HostString& __fastcall
-videoOptions_getDynamicOption(void* self, void*, int index)
+const ::renddx9abi::HostString& __fastcall videoOptions_getDynamicOption(BF2_VO_ARGS int index)
 {
     VideoOptions* vo = static_cast<VideoOptions*>(self);
     vc71::vector_layout* list = (index == 0) ? &vo->aaList : &vo->resList;
@@ -970,7 +967,7 @@ videoOptions_getDynamicOption(void* self, void*, int index)
 // [UNRESOLVED] (aspect/gamma-ish); applyQualityPreset feeds it 0.75 / 0.9 / 1.0. The shipped body
 // passes the value as the dword bit pattern (1061158912 == 0x3F400000 == 0.75f, etc.), which is the
 // same four stack bytes as passing the float, so this takes a plain float.
-void __fastcall videoOptions_setViewDistanceScale(void* self, void*, float value)
+void __fastcall videoOptions_setViewDistanceScale(BF2_VO_ARGS float value)
 {
     float v = value;
     if (v < 0.5f)      v = 0.5f;
@@ -980,7 +977,7 @@ void __fastcall videoOptions_setViewDistanceScale(void* self, void*, float value
 // +0x28, sub_10011340 - return the +0x100 float (the value slot +0x24 clamps and stores).
 // The PE is one `fld dword ptr [ecx+100h]`; BF2.exe consumes it with an `fstp dword`, matching
 // IVideoOptions::getViewDistanceScale's float contract rather than Hex-Rays' ambiguous x87 double.
-float __fastcall videoOptions_getViewDistanceScale(void* self, void*)
+float __fastcall videoOptions_getViewDistanceScale(BF2_VO_THIS)
 {
     return static_cast<VideoOptions*>(self)->dynFloat;
 }
@@ -1005,7 +1002,7 @@ int textureQualityForPreset(int preset)
 
 // Applies low/medium/high presets (0/1/2) through virtual quality and dynamic-option setters.
 // HostString must match the receiving ABI; dynamic option 1 is applied before option 0.
-int __fastcall videoOptions_applyQualityPreset(void* self, void*, int preset)
+int __fastcall videoOptions_applyQualityPreset(BF2_VO_ARGS int preset)
 {
     PluginVideoOptions* const options = reinterpret_cast<PluginVideoOptions*>(self);
 
@@ -1202,7 +1199,7 @@ bool gpuWhitelistLevel(int* /*outLevel*/)
 
 // The heuristic. `self` is ignored, matching the shipped no-`this` body. The redundant RAM re-reads
 // the decompiler shows before each return are side-effect-free and omitted.
-int __fastcall videoOptions_slot34(void* /*self*/, void*)
+int __fastcall videoOptions_slot34(BF2_VO_THIS)
 {
     const int          benchmark = cpuBenchmarkScore();
     const int          cpuScore  = (int)(cpuFamilyMultiplier() * (double)benchmark);
@@ -1247,7 +1244,7 @@ int __fastcall videoOptions_slot34(void* /*self*/, void*)
 // gpuWhitelistLevel documents; a modern card misses it, so this returns the shipped default 1.
 // applyQualityPreset's medium preset uses it to decide whether setting 4 is 2 (true) or 0.
 // [RETIRE-WHEN: the VideoOptions GPU whitelist tables are extracted]
-char __fastcall videoOptions_slot38(void* self, void*)
+char __fastcall videoOptions_slot38(BF2_VO_THIS)
 {
     (void)self;
     return 1;
@@ -1280,7 +1277,7 @@ void* const kVideoOptionsVtable[15] =
 // The complete callback is read, but its geometry/shader cleanup dependencies
 // remain unimplemented. Keep the existing registration boundary unchanged;
 // if this correctly shaped subobject is called, stop before reading arguments.
-void __fastcall videoOptions_handleECCoreEvent(void*, void*, int, unsigned int,
+void __fastcall videoOptions_handleECCoreEvent(BF2_VO_ARGS int, unsigned int,
                                                void*, void*)
 {
     std::fprintf(stderr, "[FRONTIER] dice::hfe::dx9rend::VideoOptions::handleECCoreEvent reached (PE 0x100103F0)\n");
@@ -1302,7 +1299,7 @@ void* const kVideoOptionsEventVtable[1] =
 void videoOptionsConstruct(void* base)
 {
     VideoOptions* vo = reinterpret_cast<VideoOptions*>(
-        static_cast<unsigned char*>(base) + 0x3F8);
+        static_cast<unsigned char*>(base) + offsetof(RendDX9Base, videoOptions));
     vo->vptr = const_cast<void**>(kVideoOptionsVtable);
     vo->vptrEventHandler = const_cast<void**>(kVideoOptionsEventVtable);
     vo->aaList.first = nullptr;
@@ -1336,7 +1333,7 @@ void videoOptionsInitialize(void* base)
 {
     RendDX9Base* b = static_cast<RendDX9Base*>(base);
     VideoOptions* vo = reinterpret_cast<VideoOptions*>(
-        reinterpret_cast<unsigned char*>(b) + 1016);
+        reinterpret_cast<unsigned char*>(b) + offsetof(RendDX9Base, videoOptions));
 
     // skipped (1 of 3): the ECCore event registration.
     // The original registers `this + 4` - the ECCoreEventHandler subobject - with the host's

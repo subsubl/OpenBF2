@@ -212,7 +212,7 @@ void bumpRendererCounter(unsigned int dwordIndex, int delta)
 {
     if (!g_Renderer)
         return;
-    unsigned char* sub = reinterpret_cast<unsigned char*>(g_Renderer) + 264;
+    unsigned char* sub = reinterpret_cast<RendDX9Base*>(g_Renderer)->renderStatsBase();
     *reinterpret_cast<int*>(sub + dwordIndex * 4) += delta;
 }
 

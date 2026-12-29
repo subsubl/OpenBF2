@@ -3714,7 +3714,7 @@ RD9_RENDERER_FRONTIER(slot_0x68,   0x68)
 // per-category draw counters through this slot when an entry is added to a queue.
 void* Renderer::getRenderStats()
 {
-    return reinterpret_cast<unsigned char*>(this) + 0x108;
+    return reinterpret_cast<RendDX9Base*>(this)->renderStatsBase();
 }
 RD9_RENDERER_FRONTIER(slot_0x70,   0x70)
 // one instruction: `return this + 1016`. The embedded VideoOptions getter, identical to

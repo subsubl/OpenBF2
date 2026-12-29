@@ -50,7 +50,7 @@ void statsAccumulate(unsigned int* dst, const unsigned int* src)
 // the totals, publish it as last-frame, and clear the working rows.
 void statsBeginFrame()
 {
-    unsigned char* stats = base() + 0x108;
+    unsigned char* stats = reinterpret_cast<RendDX9Base*>(base())->renderStatsBase();
     ++*reinterpret_cast<unsigned int*>(stats + 24);
     unsigned int* current = reinterpret_cast<unsigned int*>(stats + 95 * 4);
     statsAccumulate(reinterpret_cast<unsigned int*>(stats + 13 * 4), current);
@@ -73,7 +73,7 @@ void rendererStatsBeginFrame()
 // AI overlay event with it so those draws stay out of the frame's counters.
 unsigned char statsSwapEnabled(unsigned char value)
 {
-    unsigned char* flag = base() + 0x108 + 644;
+    unsigned char* flag = reinterpret_cast<RendDX9Base*>(base())->renderStatsBase() + 644;
     const unsigned char old = *flag;
     *flag = value;
     return old;

@@ -283,6 +283,21 @@ public:
 
     unsigned cacheSize() const { return m_textures.size; }
 
+    void applyMipSkip(int mip)
+    {
+        for (int i = 0; i < 14; ++i)
+        {
+            if (m_mipClasses[i].enabled)
+                m_mipClasses[i].value = mip;
+        }
+    }
+
+    void setMipClassValue(int index, int value)
+    {
+        if (index >= 0 && index < 14)
+            m_mipClasses[index].value = value;
+    }
+
     void addRef() { ++m_refCount; }
     int  getRef() const { return m_refCount; }
 
@@ -356,10 +371,14 @@ RD9_TM_SLOT(tm_slot14,    "slot_0x14 (0x1001A040)",            0x14)
 
 #undef RD9_TM_SLOT
 
-// Recovers the texture manager from its listener subobject at +0x04.
+// Recovers the texture manager from its listener subobject at +offsetof(TextureManager, m_listenerVptr).
 inline TextureManager* tmFromListener(void* listener)
 {
+#if defined(_M_IX86) || defined(__i386__)
     return reinterpret_cast<TextureManager*>(static_cast<unsigned char*>(listener) - 4);
+#else
+    return reinterpret_cast<TextureManager*>(static_cast<unsigned char*>(listener) - 8);
+#endif
 }
 
 void __fastcall tm_onDeviceLost(void* listener, void*)   { tmFromListener(listener)->onDeviceLost(); }
@@ -911,7 +930,8 @@ EngineTexture* TextureManager::loadTextureFromFile(const vc71::string& name, Eng
 
     stream.close();                                        // vslot +0x08
 
-    textureSetFileInfo(result, &originalInfo);             // sub_10014820 - the PRE-skip info
+    if (result)
+        textureSetFileInfo(result, &originalInfo);         // sub_10014820 - the PRE-skip info
     m_loadingFileName = "";                                // string::clear
 
     ::renddx9abi::logf("TextureManager: loaded \"%s\" -> 0x%08X  %ux%ux%u fmt=%u type=%u mips=%u "
@@ -1165,7 +1185,25 @@ void TextureManager::onDeviceDestroy()
 // `dword_1023B974 ? dword_1023B974 + 4 : 0` (the listener subobject). The null arm is shipped.
 void* textureManagerDeviceLostListener()
 {
+#if defined(_M_IX86) || defined(__i386__)
     return g_textureManager ? static_cast<unsigned char*>(g_textureManager) + 4 : 0;
+#else
+    return g_textureManager ? static_cast<unsigned char*>(g_textureManager) + 8 : 0;
+#endif
+}
+
+void textureManagerApplyMipSkip(int mip)
+{
+    TextureManager* tm = static_cast<TextureManager*>(g_textureManager);
+    if (tm)
+        tm->applyMipSkip(mip);
+}
+
+void textureManagerSetMipClassValue(int index, int value)
+{
+    TextureManager* tm = static_cast<TextureManager*>(g_textureManager);
+    if (tm)
+        tm->setMipClassValue(index, value);
 }
 
 // PE 0x100196B0, reached through 0x10019890 after ResourceManager clears its defer flag.

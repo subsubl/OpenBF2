@@ -1350,7 +1350,7 @@ void rendererDrawPrimitive(unsigned int primCount, unsigned int type, unsigned i
         return;
     preDrawApply(sm());
     rendererDevice()->DrawPrimitive(static_cast<D3DPRIMITIVETYPE>(type), startVertex, primCount);
-    unsigned char* stats = static_cast<unsigned char*>(g_rendererBase) + 0x108;
+    unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStatsBase();
     if (stats[644])
     {
         ++*reinterpret_cast<unsigned int*>(stats + 460);
@@ -1370,7 +1370,7 @@ void rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int
     preDrawApply(sm());
     rendererDevice()->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
                                            minIndex, numVertices, startIndex, primCount);
-    unsigned char* stats = static_cast<unsigned char*>(g_rendererBase) + 0x108;
+    unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStatsBase();
     if (stats[644])
     {
         ++*reinterpret_cast<unsigned int*>(stats + 452);
@@ -1392,7 +1392,7 @@ void rendererDrawPrimitiveUP(unsigned int primCount, const void* data,
     preDrawApply(sm());
     rendererDevice()->DrawPrimitiveUP(static_cast<D3DPRIMITIVETYPE>(type), primCount, data,
                                       stride);
-    unsigned char* stats = static_cast<unsigned char*>(g_rendererBase) + 0x108;
+    unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStatsBase();
     if (stats[644])
     {
         ++*reinterpret_cast<unsigned int*>(stats + 468);

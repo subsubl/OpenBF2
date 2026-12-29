@@ -437,16 +437,17 @@ void MemeTexture::setTexture(const char* name, const char* prefix, int flags)
         {
             ::dice::hfe::dx9rend::EngineTexture* page = rec->page;
             m_texture = page;
-            ::dice::hfe::dx9rend::textureAddRef(page);          // vslot +0x08 on the page
+            if (page)
+                ::dice::hfe::dx9rend::textureAddRef(page);      // vslot +0x08 on the page
 
             m_uOffset  = rec->uOffset;                          // +0x68 = rec[2]
             m_vOffset  = rec->vOffset;                          // +0x6C = rec[3]
             m_uvWidth  = rec->width;                            // +0x70 = rec[0]
             m_uvHeight = rec->height;                           // +0x74 = rec[1]
 
-            const unsigned int* dims = ::dice::hfe::dx9rend::textureDims(page);
-            m_pageWidth  = static_cast<int>(dims[0]);           // +0x5C, raw dword copy
-            m_pageHeight = static_cast<int>(dims[1]);           // +0x60
+            const unsigned int* dims = page ? ::dice::hfe::dx9rend::textureDims(page) : 0;
+            m_pageWidth  = dims ? static_cast<int>(dims[0]) : 0; // +0x5C, raw dword copy
+            m_pageHeight = dims ? static_cast<int>(dims[1]) : 0; // +0x60
 
             m_uvHeightCopy = m_uvHeight;                        // +0x50 = the +0x74 value
             m_pixelWidth   = static_cast<int>(static_cast<double>(m_pageWidth) * m_uvWidth);
@@ -465,12 +466,14 @@ void MemeTexture::setTexture(const char* name, const char* prefix, int flags)
     ::dice::hfe::dx9rend::textureManagerSwapDefaultMipClass(savedClass);
     ::dice::hfe::dx9rend::textureManagerSwapManaged(savedManaged);
 
-    const unsigned int* dims = ::dice::hfe::dx9rend::textureDims(
-        static_cast<::dice::hfe::dx9rend::EngineTexture*>(m_texture));
-    m_pixelWidth  = static_cast<int>(dims[0]);                  // +0x54 and +0x5C both get W
-    m_pageWidth   = static_cast<int>(dims[0]);
-    m_pixelHeight = static_cast<int>(dims[1]);                  // +0x58 and +0x60 both get H
-    m_pageHeight  = static_cast<int>(dims[1]);
+    const unsigned int* dims = m_texture
+        ? ::dice::hfe::dx9rend::textureDims(
+              static_cast<::dice::hfe::dx9rend::EngineTexture*>(m_texture))
+        : 0;
+    m_pixelWidth  = dims ? static_cast<int>(dims[0]) : 0;       // +0x54 and +0x5C both get W
+    m_pageWidth   = dims ? static_cast<int>(dims[0]) : 0;
+    m_pixelHeight = dims ? static_cast<int>(dims[1]) : 0;       // +0x58 and +0x60 both get H
+    m_pageHeight  = dims ? static_cast<int>(dims[1]) : 0;
     m_vOffset      = 0.0f;                                      // the shipped store order
     m_uOffset      = 0.0f;
     m_uvHeight     = 1.0f;
