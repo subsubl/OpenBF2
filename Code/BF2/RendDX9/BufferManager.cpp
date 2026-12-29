@@ -600,11 +600,8 @@ static_assert(sizeof(DeclarationNode) == 0x24,
 unsigned int declarationElementCount(const D3DVERTEXELEMENT9* elements)
 {
     unsigned int count = 0;
-    do
-    {
+    while (elements[count].Stream != 0xFFu)
         ++count;
-    }
-    while (elements[count].Stream != 0xFFu);
     return count;
 }
 

@@ -386,7 +386,7 @@ void OverGrowth::operator delete(void* memory) noexcept
 
 OverGrowth* createOverGrowth()
 {
-    void* memory = ::renddx9abi::engineAlloc(0x154);
+    void* memory = ::renddx9abi::engineAlloc(sizeof(OverGrowth));
     return memory ? ::new (memory) OverGrowth() : 0;
 }
 

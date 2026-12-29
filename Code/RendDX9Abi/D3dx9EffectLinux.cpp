@@ -429,7 +429,21 @@ void parseAnnotationInts(const std::string& body, std::vector<ParsedAnnotation>&
             lp = comma + 1;
         }
         if (!ann.intValues.empty())
+        {
+            if (toLowerAscii(ann.name) == "declaration")
+            {
+                while ((ann.intValues.size() % 4) != 0)
+                    ann.intValues.push_back(0);
+                if (ann.intValues.size() < 4 || ann.intValues[ann.intValues.size() - 4] != 255)
+                {
+                    ann.intValues.push_back(255);
+                    ann.intValues.push_back(0);
+                    ann.intValues.push_back(0);
+                    ann.intValues.push_back(0);
+                }
+            }
             out.push_back(ann);
+        }
     }
 }
 

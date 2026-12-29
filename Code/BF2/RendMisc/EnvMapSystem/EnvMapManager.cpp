@@ -103,20 +103,20 @@ void EnvMapManager::reset()
 { m_currentTexture=0; m_templateCount=0; m_perPixelEnabled=true; }
 EnvMapObject* EnvMapManager::createObject(EnvMapObjectTemplate* objectTemplate)
 {
-    void* storage=::renddx9abi::engineAlloc(0x1C);
+    void* storage=::renddx9abi::engineAlloc(sizeof(EnvMapObject));
     EnvMapObject* object=storage ? new(storage) EnvMapObject(objectTemplate):0;
-    vc71::vectorPushBackIn(m_objects,4,&object);
+    vc71::vectorPushBackIn(m_objects,sizeof(void*),&object);
     return object;
 }
 void EnvMapManager::queueRemoval(EnvMapObject* object)
-{ vc71::vectorPushBackIn(m_pendingRemoval,4,&object); }
+{ vc71::vectorPushBackIn(m_pendingRemoval,sizeof(void*),&object); }
 EnvMapObjectTemplate* EnvMapManager::getTemplate(const vc71::string& name)
 {
     if(vc71::map_node* n=vc71::mapFindInsensitive(m_templates,name))
         return static_cast<EnvMapObjectTemplate*>(vc71::mapNodeValue(n));
     if(m_templateCount>=256)
         ::renddx9abi::logf("RendMisc/EnvMapSystem/EnvMapManager.cpp:120 To many EnvMapManager templates");
-    void* storage=::renddx9abi::engineAlloc(0x28);
+    void* storage=::renddx9abi::engineAlloc(sizeof(EnvMapObjectTemplate));
     EnvMapObjectTemplate* value=storage ? new(storage) EnvMapObjectTemplate(name):0;
     vc71::mapNodeValueRef(vc71::mapInsertInsensitive(m_templates,48,name))=value;
     ++m_templateCount;
@@ -226,7 +226,7 @@ bool EnvMapManager::loadInfo(const vc71::string& path)
                     bool flag;
                     record>>x; record.get(delimiter); record>>y; record.get(delimiter);
                     record>>z; record.get(delimiter); record>>flag;
-                    void* storage=::renddx9abi::engineAlloc(0x14);
+                    void* storage=::renddx9abi::engineAlloc(sizeof(EnvMapEntry));
                     EnvMapEntry* entry=storage ? new(storage) EnvMapEntry:0;
                     entry->position.x=x; entry->position.y=y; entry->position.z=z; entry->flag=flag;
                     const std::string texturePath=directory+name+".dds";
@@ -386,7 +386,7 @@ void EnvMapManager::update(float)
 IBase* __fastcall createEnvMapManager(unsigned int iid,IBase* outer)
 {
     if(outer)return 0;
-    void* storage=::renddx9abi::engineAlloc(0x6C);
+    void* storage=::renddx9abi::engineAlloc(sizeof(EnvMapManager));
     EnvMapManager* instance=storage ? new(storage) EnvMapManager:0;
     IBase* result=static_cast<IBase*>(instance->queryInterface(iid));
     if(!result)instance->release();

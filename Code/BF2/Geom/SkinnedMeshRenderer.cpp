@@ -10,6 +10,7 @@
 #include "../../RendDX9Abi/Vc71String.h"
 #include "../../RendDX9Abi/Vc71Map.h"
 
+#include <cstddef>
 #include <new>
 #include <string.h>
 
@@ -57,7 +58,8 @@ int  __fastcall skm_getBool(void* self, void*)        { return static_cast<Skinn
 // object+0x04, so the object is `self - 4` and the render-path back-pointer is object+0x08.
 inline SkinnedMeshRenderer* objOfListener(void* self)
 {
-    return reinterpret_cast<SkinnedMeshRenderer*>(reinterpret_cast<char*>(self) - 4);
+    return reinterpret_cast<SkinnedMeshRenderer*>(
+        reinterpret_cast<char*>(self) - offsetof(SkinnedMeshRenderer, m_listenerVptr));
 }
 void  __fastcall skm_setRenderPath(void* self, void*, void* path) { objOfListener(self)->m_renderPath = path; }
 void* __fastcall skm_getRenderPath(void* self, void*)             { return objOfListener(self)->m_renderPath; }
@@ -141,10 +143,10 @@ IBase* __fastcall createSkinnedMeshRenderer(unsigned int iid, IBase* outer)
 {
     if (outer)
         return 0;
-    void* storage = ::renddx9abi::engineAlloc(kSkinnedMeshRendererSize);
+    void* storage = ::renddx9abi::engineAlloc(sizeof(SkinnedMeshRenderer));
     if (!storage)
         return 0;
-    ::memset(storage, 0, kSkinnedMeshRendererSize);
+    ::memset(storage, 0, sizeof(SkinnedMeshRenderer));
     SkinnedMeshRenderer* self = static_cast<SkinnedMeshRenderer*>(storage);
     constructSkinnedMeshRenderer(self);
 

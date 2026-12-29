@@ -1204,7 +1204,7 @@ IBase* __fastcall createRoadEditable(unsigned int iid, IBase* outer)
 #if defined(_M_IX86) || defined(__i386__)
     static_assert(sizeof(RoadEditable) <= 0x118, "the shipped 0x118-byte block must hold the object");
 #endif
-    void* const storage = ::renddx9abi::engineAlloc(0x118);
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(RoadEditable));
     RoadEditable* self = 0;
     if (storage)
         self = new (storage) RoadEditable();

@@ -150,7 +150,7 @@ IBase* __fastcall createRoadEditableRenderer(unsigned int iid, IBase* outer)
     if (outer)
         return 0;
 
-    void* const storage = ::renddx9abi::engineAlloc(0x1C);
+    void* const storage = ::renddx9abi::engineAlloc(sizeof(RoadEditableRenderer));
     RoadEditableRenderer* self = 0;
     if (storage)
         self = new (storage) RoadEditableRenderer();
