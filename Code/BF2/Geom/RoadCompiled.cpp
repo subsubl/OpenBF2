@@ -498,7 +498,7 @@ void RoadCompiled::addToRenderQueue()
 
     const Frustum* const frustum = dx9rend::rendererGetRenderView()->getFrustumPtr();
     typedef void (__fastcall* VisibilityFn)(void*, void*, const Frustum*);
-    reinterpret_cast<VisibilityFn>(m_roadVptr[0x14 / sizeof(void*)])(this, 0, frustum);
+    reinterpret_cast<VisibilityFn>(m_roadVptr[0x14 / 4])(this, 0, frustum);
 
     if (m_anyChunkVisible)
         roadCompiledRendererAdd(this);

@@ -276,7 +276,7 @@ inline void* const* d3dxTable(void* effect)
 
 template <typename Fn> inline Fn d3dxFn(void* effect, unsigned int byteOffset)
 {
-    return reinterpret_cast<Fn>(d3dxTable(effect)[byteOffset / sizeof(void*)]);
+    return reinterpret_cast<Fn>(d3dxTable(effect)[byteOffset / 4]);
 }
 
 inline unsigned char* holderPayload(void* self)

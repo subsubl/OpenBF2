@@ -1154,7 +1154,7 @@ bool shadowCasterPredicateBody(world::IObject* object, unsigned char accept)
         typedef void* (__fastcall* GetTemplateFn)(void*, void*);
         void** const vtbl = *reinterpret_cast<void***>(geometry);
         void* const geometryTemplate =
-            reinterpret_cast<GetTemplateFn>(vtbl[0x38 / sizeof(void*)])(geometry, 0);
+            reinterpret_cast<GetTemplateFn>(vtbl[0x38 / 4])(geometry, 0);
         if (static_cast<MeshTemplate*>(geometryTemplate)->isWater())              // +0x50
             return false;
     }
@@ -2751,7 +2751,7 @@ static const unsigned int kStaticMeshReflectionType  = 0x870CA653u;
 
 inline void* geometrySlot(void* geometry, unsigned int offset)
 {
-    return (*reinterpret_cast<void***>(geometry))[offset / sizeof(void*)];
+    return (*reinterpret_cast<void***>(geometry))[offset / 4];
 }
 
 inline IGeometryTemplate* geometryTemplate(void* geometry)
@@ -4042,7 +4042,7 @@ inline void geometryDrawDirectionalBatch(void* geometry, int secondPass,
     typedef void (__fastcall* DrawShadowMapFn)(void*, void*, void*, unsigned int, unsigned int,
                                                unsigned int, unsigned int, unsigned int);
     void** const vtbl = *reinterpret_cast<void***>(geometry);
-    reinterpret_cast<DrawShadowMapFn>(vtbl[0x20 / sizeof(void*)])(
+    reinterpret_cast<DrawShadowMapFn>(vtbl[0x20 / 4])(
         geometry, 0, 0, 0u, 0u, 0u,
         static_cast<unsigned int>(secondPass != 0),
         static_cast<unsigned int>(reflectionChanged != 0));
@@ -5589,9 +5589,9 @@ void __fastcall lm_gatherLightsForGeometry(void* self, void*, void* geometry,
 
     void** const vtbl = *reinterpret_cast<void***>(geometry);
     const Mat4* const transform =
-        reinterpret_cast<TransformationFn>(vtbl[0x48 / sizeof(void*)])(geometry, 0);
+        reinterpret_cast<TransformationFn>(vtbl[0x48 / 4])(geometry, 0);
     const float radius =
-        reinterpret_cast<BoundingRadiusFn>(vtbl[0x44 / sizeof(void*)])(geometry, 0);
+        reinterpret_cast<BoundingRadiusFn>(vtbl[0x44 / 4])(geometry, 0);
     const Vec3* const position = reinterpret_cast<const Vec3*>(&transform->m[12]);
 
     static_cast<LightManager*>(self)->gatherLights(*position, radius, *out, maxLights,

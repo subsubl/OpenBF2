@@ -115,7 +115,7 @@ void destroyStaticMeshRenderer(StaticMeshRenderer* self)
         dx9rend::TextureAtlas* const atlas = self->m_lightmapAtlases[i];
         typedef int (__fastcall* AtlasReleaseFn)(void*, void*);
         reinterpret_cast<AtlasReleaseFn>(
-            static_cast<void**>(atlas->vptr)[0x08 / sizeof(void*)])(atlas, 0);
+            static_cast<void**>(atlas->vptr)[0x08 / 4])(atlas, 0);
     }
     self->m_name.~string();
 }

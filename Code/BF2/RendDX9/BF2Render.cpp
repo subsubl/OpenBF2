@@ -589,7 +589,7 @@ void __fastcall renderer_handleECCoreEvent(void* self, void* /*edx, unused*/,
         {
             typedef void (__thiscall* SlotFn)(void*);
             void** const vtbl = *reinterpret_cast<void***>(geom::g_NametagManager);
-            reinterpret_cast<SlotFn>(vtbl[0x44 / sizeof(void*)])(geom::g_NametagManager);
+            reinterpret_cast<SlotFn>(vtbl[0x44 / 4])(geom::g_NametagManager);
         }
 
         // 1002F469 ->same optional guard, now backed by the real reflection owner.
@@ -633,7 +633,7 @@ void __fastcall renderer_handleECCoreEvent(void* self, void* /*edx, unused*/,
         if (envMap)
         {
             typedef void (__thiscall* SlotFn)(void*);
-            reinterpret_cast<SlotFn>((*reinterpret_cast<void***>(envMap))[0x38 / sizeof(void*)])(
+            reinterpret_cast<SlotFn>((*reinterpret_cast<void***>(envMap))[0x38 / 4])(
                 envMap);
         }
 
@@ -642,7 +642,7 @@ void __fastcall renderer_handleECCoreEvent(void* self, void* /*edx, unused*/,
         {
             // +0x10 is IHemiMapManager::clear(), which IS written - Geom/HemiMapManager.
             typedef void (__thiscall* SlotFn)(void*);
-            reinterpret_cast<SlotFn>((*reinterpret_cast<void***>(hemiMap))[0x10 / sizeof(void*)])(
+            reinterpret_cast<SlotFn>((*reinterpret_cast<void***>(hemiMap))[0x10 / 4])(
                 hemiMap);
         }
 
@@ -2638,7 +2638,7 @@ world::ObjectManager* hemiObjectManager()
 void objectDrawerSetRenderView(void* drawer, IRenderView* view)
 {
     typedef void (__fastcall* SetViewFn)(void*, void*, void*);
-    reinterpret_cast<SetViewFn>((*static_cast<void***>(drawer))[0x28 / sizeof(void*)])(
+    reinterpret_cast<SetViewFn>((*static_cast<void***>(drawer))[0x28 / 4])(
         drawer, 0, view);
 }
 
@@ -2774,7 +2774,7 @@ const unsigned int kBundledMeshTemplateClassId = 0x870CA651u;   // ds:1021AEFC
 // what makes the raw callee-cleanup dispatch stack-safe for all three.
 inline void* lodGeometrySlot(void* geometry, unsigned int offset)
 {
-    return (*static_cast<void***>(geometry))[offset / sizeof(void*)];
+    return (*static_cast<void***>(geometry))[offset / 4];
 }
 
 inline geom::IGeometryTemplate* lodGeometryTemplate(void* geometry)                    // +0x38
@@ -2819,7 +2819,7 @@ void queryObjectsInRadius(const Vec3& centre, float radius, vc71::vector_layout&
 {
     void* const manager = ::dice::hfe::objectManager;
     typedef void (__fastcall* QueryFn)(void*, void*, const Vec3*, float, void*, void*);
-    reinterpret_cast<QueryFn>((*static_cast<void***>(manager))[0x44 / sizeof(void*)])(
+    reinterpret_cast<QueryFn>((*static_cast<void***>(manager))[0x44 / 4])(
         manager, 0, &centre, radius, &out, 0);
 }
 #endif
@@ -4088,7 +4088,7 @@ bool selectShaderArchive(const char* levelName)
                                                    const renddx9abi::HostString&, HostLevelMap*);
 
         void* const modInfo = reinterpret_cast<GetModInfoFn>(
-            (*reinterpret_cast<void***>(swiffHost))[0x120 / sizeof(void*)])(swiffHost);
+            (*reinterpret_cast<void***>(swiffHost))[0x120 / 4])(swiffHost);
 #endif
 
         // var_70 = modDir; var_70 += "/levels/"; var_1C = var_70 - the PE copies it too.
@@ -4099,7 +4099,7 @@ bool selectShaderArchive(const char* levelName)
         modInfo->parseMapDesc(&mod, levelsPath, &map);                                 // +0x50
 #else
         reinterpret_cast<ParseMapDescFn>(
-            (*reinterpret_cast<void***>(modInfo))[0x50 / sizeof(void*)])(
+            (*reinterpret_cast<void***>(modInfo))[0x50 / 4])(
                 modInfo, &mod, levelsPath, &map);
 #endif
 
@@ -4147,12 +4147,12 @@ void Renderer::handleLevelPreLoad(const char* levelName)
     if (m_weatherManager)
     {
         void** const vtbl = *reinterpret_cast<void***>(m_weatherManager);
-        reinterpret_cast<VoidFn>(vtbl[0x14 / sizeof(void*)])(m_weatherManager);
+        reinterpret_cast<VoidFn>(vtbl[0x14 / 4])(m_weatherManager);
     }
     if (m_rainManager)
     {
         void** const vtbl = *reinterpret_cast<void***>(m_rainManager);
-        reinterpret_cast<VoidFn>(vtbl[0x14 / sizeof(void*)])(m_rainManager);
+        reinterpret_cast<VoidFn>(vtbl[0x14 / 4])(m_rainManager);
     }
 
     IBase* const gtm = geom::g_GeometryTemplateManager;
@@ -4180,7 +4180,7 @@ void Renderer::handleLevelPreLoad(const char* levelName)
     }
 
     reinterpret_cast<VoidFn>(
-        (*reinterpret_cast<void***>(gtm))[0x48 / sizeof(void*)])(gtm);       // the technique re-arm
+        (*reinterpret_cast<void***>(gtm))[0x48 / 4])(gtm);       // the technique re-arm
 }
 RD9_RENDERER_FRONTIER(shutdown,    0xD8)
 

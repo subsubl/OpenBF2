@@ -229,7 +229,7 @@ void objectDrawerDrawObject(world::IObject* object)
     {
         typedef void (__fastcall* DecalFn)(void*, void*, int);
         void** const vtbl = *reinterpret_cast<void***>(decal);
-        reinterpret_cast<DecalFn>(vtbl[0x0C / sizeof(void*)])(decal, 0, 1);
+        reinterpret_cast<DecalFn>(vtbl[0x0C / 4])(decal, 0, 1);
     }
 
     if (world::object_detail::LayoutAccess::geometry(object))
@@ -310,8 +310,8 @@ struct ObjectDrawerGeometrySortKey
         typedef unsigned int (__fastcall* KeyFn)(void*, void*);
         void** const lv = *reinterpret_cast<void***>(lg);
         void** const rv = *reinterpret_cast<void***>(rg);
-        return reinterpret_cast<KeyFn>(lv[0x38 / sizeof(void*)])(lg, 0)
-             < reinterpret_cast<KeyFn>(rv[0x38 / sizeof(void*)])(rg, 0);
+        return reinterpret_cast<KeyFn>(lv[0x38 / 4])(lg, 0)
+             < reinterpret_cast<KeyFn>(rv[0x38 / 4])(rg, 0);
     }
 };
 
@@ -376,12 +376,18 @@ void objectDrawerQueryGrid(unsigned int slot, const void* frustum, ObjectDrawerS
         return;
 
     // In the native build, out is the host's std::vector; the plugin ABI uses its own layout.
-    typedef void (__fastcall* QueryFn)(void*, void*, const void*, void*,
-                                       void*, int, float, float);
     void* const manager = ::dice::hfe::objectManager;
     void** const vtbl = *reinterpret_cast<void***>(manager);
-    reinterpret_cast<QueryFn>(vtbl[slot / sizeof(void*)])(
+#ifdef _WIN32
+    typedef void (__fastcall* QueryFn)(void*, void*, const void*, void*,
+                                       void*, int, float, float);
+    reinterpret_cast<QueryFn>(vtbl[slot / 4])(
         manager, 0, frustum, &out, predicator, 1, 0.0f, time);
+#else
+    typedef void (*QueryFn)(void*, const void*, void*, void*, int, float, float);
+    reinterpret_cast<QueryFn>(vtbl[slot / 4])(
+        manager, frustum, &out, predicator, 1, 0.0f, time);
+#endif
 }
 
 
@@ -404,12 +410,20 @@ void objectDrawerDeferredGeometryPass(ObjectDrawer* self, world::IObject* object
     void* geometry = world::object_detail::LayoutAccess::geometry(object);
     while (geometry)
     {
+        void** const vtbl = *reinterpret_cast<void***>(geometry);
+#ifdef _WIN32
         typedef void  (__fastcall* PassFn)(void*, void*, void*, void*, int);
         typedef void* (__fastcall* NextFn)(void*, void*);
-        void** const vtbl = *reinterpret_cast<void***>(geometry);
-        reinterpret_cast<PassFn>(vtbl[0x18 / sizeof(void*)])(
+        reinterpret_cast<PassFn>(vtbl[0x18 / 4])(
             geometry, 0, self->m_renderView, self->m_occluder, 1);
-        geometry = reinterpret_cast<NextFn>(vtbl[0xCC / sizeof(void*)])(geometry, 0);
+        geometry = reinterpret_cast<NextFn>(vtbl[0xCC / 4])(geometry, 0);
+#else
+        typedef void  (*PassFn)(void*, void*, void*, int);
+        typedef void* (*NextFn)(void*);
+        reinterpret_cast<PassFn>(vtbl[0x18 / 4])(
+            geometry, self->m_renderView, self->m_occluder, 1);
+        geometry = reinterpret_cast<NextFn>(vtbl[0xCC / 4])(geometry);
+#endif
     }
 }
 
@@ -728,7 +742,7 @@ namespace {
 // deferred pass above does (StaticMesh / BundledMesh / SkinnedMesh install the same arity at each).
 inline void* occlusionGeometrySlot(void* geometry, unsigned int offset)
 {
-    return (*reinterpret_cast<void***>(geometry))[offset / sizeof(void*)];
+    return (*reinterpret_cast<void***>(geometry))[offset / 4];
 }
 
 inline const LocalBoundingBox& occlusionGeometryLocalBounds(void* geometry)          // +0x40

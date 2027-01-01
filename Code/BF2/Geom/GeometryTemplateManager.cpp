@@ -137,7 +137,7 @@ const renddx9abi::HostString& getConsoleWorkingPath()
 #else
     typedef const renddx9abi::HostString& (__thiscall *Fn)(void*);
     void* console = static_cast<void*>(mainConsole);
-    void* target = (*reinterpret_cast<void***>(console))[0x84 / sizeof(void*)];
+    void* target = (*reinterpret_cast<void***>(console))[0x84 / 4];
     return reinterpret_cast<Fn>(target)(console);
 #endif
 }

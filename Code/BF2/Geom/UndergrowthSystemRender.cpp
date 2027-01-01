@@ -421,7 +421,7 @@ inline bool objectDrawerOccludesBounds(IBase* drawer, MeshBounds* bounds)
 {
     typedef bool (__fastcall* OccludedFn)(void*, void*, MeshBounds*);
     void** const table = *reinterpret_cast<void***>(drawer);
-    return reinterpret_cast<OccludedFn>(table[0x3C / sizeof(void*)])(drawer, 0, bounds);
+    return reinterpret_cast<OccludedFn>(table[0x3C / 4])(drawer, 0, bounds);
 }
 
 

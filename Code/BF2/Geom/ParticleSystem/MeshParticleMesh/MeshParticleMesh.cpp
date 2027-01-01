@@ -186,7 +186,7 @@ int MeshParticleMesh::release()
     if (!remaining)
     {
         typedef void* (__fastcall* DestroyFn)(void*, void*, unsigned int);
-        reinterpret_cast<DestroyFn>(m_vptr[0x34 / sizeof(void*)])(this, 0, 1u);   // [eax+34h] (1)
+        reinterpret_cast<DestroyFn>(m_vptr[0x34 / 4])(this, 0, 1u);   // [eax+34h] (1)
     }
     return remaining;
 }
@@ -278,7 +278,7 @@ void MeshParticleMesh::setPartTransformation(const Mat4* value, int part)
 void MeshParticleMesh::setGeometryTransformation(const Mat4* value)
 {
     typedef void (__fastcall* SetPartFn)(void*, void*, const Mat4*, int);
-    reinterpret_cast<SetPartFn>(m_vptr[0x4C / sizeof(void*)])(this, 0, value, 0);
+    reinterpret_cast<SetPartFn>(m_vptr[0x4C / 4])(this, 0, value, 0);
 }
 
 // Selects geom and the current LOD without checking their range or loaded state.

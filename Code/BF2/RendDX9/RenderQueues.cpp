@@ -783,9 +783,9 @@ void RenderQueue::flushWithArg(unsigned char runDraws)
 
     typedef void (__fastcall* WalkFn)(void*, void*);
     if (drawMode != 1u || rendererIsExpansionPack())              // renderer +0xAC
-        reinterpret_cast<WalkFn>(vptr[0x18 / sizeof(void*)])(this, 0);
+        reinterpret_cast<WalkFn>(vptr[0x18 / 4])(this, 0);
     else
-        reinterpret_cast<WalkFn>(vptr[0x14 / sizeof(void*)])(this, 0);
+        reinterpret_cast<WalkFn>(vptr[0x14 / 4])(this, 0);
 
     entriesLast = entriesFirst;                                    // sub_1003BF30(0, 0)
     // sub_10046EF0(this + 0x10) - and closes here.
