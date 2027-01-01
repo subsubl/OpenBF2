@@ -21,8 +21,14 @@ static void psmParticleDrawDebug(unsigned int line, const char* message)
 
 static void* psmParticleDescriptorTexture(unsigned char* descriptor)
 {
+#if defined(_M_IX86) || defined(__i386__)
     unsigned char* region = psmDrawField<unsigned char*>(descriptor, 0x260);
     return region ? psmDrawField<void*>(region, 0x10) : psmDrawField<void*>(descriptor, 0x25C);
+#else
+    unsigned char* region = *reinterpret_cast<unsigned char**>(descriptor + 0x308);
+    return region ? *reinterpret_cast<void**>(region + 0x10)
+                  : *reinterpret_cast<void**>(descriptor + 0x300);
+#endif
 }
 
 // PE 10172130 copies seven Vec4 values; these are plain descriptor shader parameters.

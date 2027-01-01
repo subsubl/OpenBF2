@@ -263,8 +263,13 @@ float* psmType0NewParticle(IParticleSystemInstance* self)
     }
     else {particle[26]=direction[2]*speed;particle[24]=direction[0]*speed;particle[25]=direction[1]*speed;}
     descriptor=psmRuntimeField<void*>(self,0x2C);
+#if defined(_M_IX86) || defined(__i386__)
     void* const region=psmRuntimeField<void*>(descriptor,0x260);
     psmRuntimeField<void*>(particle,0x5C)=region?psmRuntimeField<void*>(region,0x10):psmRuntimeField<void*>(descriptor,0x25C);
+#else
+    void* const region=psmRuntimeField<void*>(descriptor,0x308);
+    psmRuntimeField<void*>(particle,0x5C)=region?psmRuntimeField<void*>(region,0x10):psmRuntimeField<void*>(descriptor,0x300);
+#endif
     psmRuntimeField<unsigned short>(particle,0x90)=psmRuntimeField<int>(descriptor,0x78)==2;
     float** const list=psmRuntimeField<float**>(self,0x24);
     list[psmRuntimeField<unsigned int>(self,0x28)++]=particle;
