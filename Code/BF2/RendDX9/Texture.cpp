@@ -212,6 +212,8 @@ void textureSetFileInfo(EngineTexture* tex, const void* info28)
 
 IDirect3DSurface9* textureGetLevelSurface(EngineTexture* tex, unsigned int mip, unsigned int face)
 {
+    if (!tex || !tex->baseTexture)
+        return 0;
     IDirect3DSurface9* surf = 0;
     void* itf = 0;
     if (face == 0x7FFFFFFF)

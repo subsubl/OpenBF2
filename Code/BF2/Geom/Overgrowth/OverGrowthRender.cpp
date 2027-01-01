@@ -548,7 +548,7 @@ void lightManagerAttachShadowReceiver(void* manager, void* geometry)
 // every draw type's two pools start the frame with nothing handed out - +0x38 (the "_lod" pool) and
 // +0x88 (the main pool's +0x38) zeroed, type by type, the type vector's first re-read for each store.
 // Its one caller is render (0x100CA5E4). [INFERRED] name.
-void resetGeometryPools(void* self)
+void resetGeometryPools(OverGrowth* self)
 {
     for (unsigned int index = 0; ; ++index)
     {
@@ -569,18 +569,18 @@ void resetGeometryPools(void* self)
 // shadow walk. [INFERRED] name.
 void* acquireGeometry(unsigned char* pool, unsigned char* instance)
 {
-    vc71::vector_layout& geometries = field<vc71::vector_layout>(pool, 0x3C);
+    vc71::vector_layout& geometries = field<vc71::vector_layout>(pool, ogScaledOffset(0x3C));
     const unsigned int owned = geometries.first
-        ? static_cast<unsigned int>((geometries.last - geometries.first) >> 2) : 0u;
-    if (field<unsigned int>(pool, 0x38) == owned)
+        ? static_cast<unsigned int>((geometries.last - geometries.first) / sizeof(void*)) : 0u;
+    if (field<unsigned int>(pool, ogScaledOffset(0x38)) == owned)
     {
-        void* created = field<IGeometryTemplate*>(pool, 0x34)->createInstance();   // +0x24
+        void* created = field<IGeometryTemplate*>(pool, ogScaledOffset(0x34))->createInstance();   // +0x24
         // [CHOSEN, not recovered] growth policy: vc71::vectorPushBackIn (RW-74) stands in for the
         // shipped _Insert_n (0x1009A340); first/last/end, the element and the engine heap are shipped.
         vc71::vectorPushBackIn(geometries, sizeof(void*), &created);
     }
-    const unsigned int used = field<unsigned int>(pool, 0x38);
-    field<unsigned int>(pool, 0x38) = used + 1;
+    const unsigned int used = field<unsigned int>(pool, ogScaledOffset(0x38));
+    field<unsigned int>(pool, ogScaledOffset(0x38)) = used + 1;
     void* const geometry = reinterpret_cast<void**>(geometries.first)[used];
     geometrySetTransformation(geometry, &field<Mat4>(instance, 0x04));      // +0x50
     return geometry;
@@ -594,9 +594,14 @@ void* acquireGeometry(unsigned char* pool, unsigned char* instance)
 
 inline bool objectDrawerOccludes(IBase* drawer, void* geometry)
 {
-    typedef bool (__fastcall* OccludedFn)(void*, void*, void*);
     void** const table = *reinterpret_cast<void***>(drawer);
+#ifdef _WIN32
+    typedef bool (__fastcall* OccludedFn)(void*, void*, void*);
     return reinterpret_cast<OccludedFn>(table[0x38 / 4])(drawer, 0, geometry);
+#else
+    typedef bool (*OccludedFn)(void*, void*);
+    return reinterpret_cast<OccludedFn>(table[0x38 / 4])(drawer, geometry);
+#endif
 }
 
 // The host call. IObjectTemplate::getCullRadiusScale - MSVC slot 28 = +0x70 in this tree's table
@@ -655,10 +660,11 @@ void OverGrowth::render(IRenderView* view, float time)
 
             for (unsigned int index = 0; ; ++index)
             {
-                const unsigned char* const first = field<unsigned char*>(patch, 0x10);
-                if (!first || index >= vectorCount(first, field<unsigned char*>(patch, 0x14), kInstanceSize))
+                const vc71::vector_layout& instances = field<vc71::vector_layout>(patch, 0x0C);
+                const unsigned char* const first = reinterpret_cast<const unsigned char*>(instances.first);
+                if (!first || index >= vectorCount(first, reinterpret_cast<const unsigned char*>(instances.last), kInstanceSize))
                     break;
-                unsigned char* const instance = field<unsigned char*>(patch, 0x10) + index * kInstanceSize;
+                unsigned char* const instance = const_cast<unsigned char*>(first) + index * kInstanceSize;
                 unsigned char* const type =
                     field<unsigned char*>(this, 0x50)
                     + field<int>(instance, 0x00) * static_cast<int>(kDrawTypeSize);
@@ -666,8 +672,8 @@ void OverGrowth::render(IRenderView* view, float time)
                     continue;
 
                 const float drawRadius =
-                    objectTemplateCullRadiusScale(field<const void*>(type, 0x80)) * field<float>(instance, 0x48)
-                    + field<float>(this, 0x28) * field<float>(this, 0xC4) * field<float>(type, 0x9C);
+                    objectTemplateCullRadiusScale(field<const void*>(type, ogScaledOffset(0x80))) * field<float>(instance, 0x48)
+                    + field<float>(this, 0x28) * field<float>(this, 0xC4) * field<float>(type, ogScaledOffset(0x9C));
                 const float ratio = distanceSquared(field<Vec3>(instance, 0x34), field<Vec3>(this, 0x04))
                                   / (drawRadius * drawRadius);
                 if (!(ratio < 1.0f))                                        // `test ah,5; jp`
@@ -697,7 +703,7 @@ void OverGrowth::render(IRenderView* view, float time)
                 lightManagerAttachShadowReceiver(static_cast<void*>(g_LightManager), geometry);
 
                 float fade = clampFloat((1.0f - std::sqrt(ratio)) / field<float>(this, 0xCC)
-                                        * std::sqrt(field<float>(type, 0x9C)), 0.0f, 1.0f);
+                                        * std::sqrt(field<float>(type, ogScaledOffset(0x9C))), 0.0f, 1.0f);
                 if (field<float>(this, 0xF8) > 0.0f)                         // 100CA83B `test ah,41h`
                 {
                     if (fade < 1.0f)                                         // 100CA852 `test ah,5; jp`
@@ -782,14 +788,15 @@ void OverGrowth::collectShadowGeometry(OverGrowthShadowVolumes* records, OverGro
 
             for (unsigned int index = 0; ; ++index)
             {
-                const unsigned char* const first = field<unsigned char*>(patch, 0x10);
-                if (!first || index >= vectorCount(first, field<unsigned char*>(patch, 0x14), kInstanceSize))
+                const vc71::vector_layout& instances = field<vc71::vector_layout>(patch, 0x0C);
+                const unsigned char* const first = reinterpret_cast<const unsigned char*>(instances.first);
+                if (!first || index >= vectorCount(first, reinterpret_cast<const unsigned char*>(instances.last), kInstanceSize))
                     break;
-                unsigned char* const instance = field<unsigned char*>(patch, 0x10) + index * kInstanceSize;
+                unsigned char* const instance = const_cast<unsigned char*>(first) + index * kInstanceSize;
                 unsigned char* const type =
                     field<unsigned char*>(this, 0x50)
                     + field<int>(instance, 0x00) * static_cast<int>(kDrawTypeSize);
-                const void* const lodTemplate = field<void*>(type, 0x34);
+                const void* const lodTemplate = field<void*>(type, ogScaledOffset(0x34));
                 const BoxCorners box(field<LocalBoundingBox>(lodTemplate, 0xFC),
                                      field<Mat4>(instance, 0x04));
 

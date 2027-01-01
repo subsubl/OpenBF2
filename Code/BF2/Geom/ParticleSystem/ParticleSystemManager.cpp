@@ -320,6 +320,26 @@ T& psmField(ParticleSystemManager* self, unsigned int offset)
     return *reinterpret_cast<T*>(reinterpret_cast<unsigned char*>(self) + offset);
 }
 
+template <typename T>
+T& psmRendererField(unsigned char* renderer, unsigned int offset)
+{
+#if defined(_M_IX86) || defined(__i386__)
+    return *reinterpret_cast<T*>(renderer + offset);
+#else
+    return *reinterpret_cast<T*>(renderer + offset * 2u);
+#endif
+}
+
+template <typename T>
+const T& psmRendererField(const unsigned char* renderer, unsigned int offset)
+{
+#if defined(_M_IX86) || defined(__i386__)
+    return *reinterpret_cast<const T*>(renderer + offset);
+#else
+    return *reinterpret_cast<const T*>(renderer + offset * 2u);
+#endif
+}
+
 // The complete 18-slot primary vtable (0x10219978). Slots 0-3 are the reference spine and slot 17
 // is the deleting destructor. Known-signature frontiers below retain their real argument lists so
 // even the diagnostic continue mode cannot corrupt ESP.
@@ -558,11 +578,11 @@ bool psmHasUnrecoveredOwnedState(const ParticleSystemManager* self)
     // Constructed renderers own allocations, declaration/effect handles and Trail's registered
     // listener even before pool allocation. They must reach the existing teardown frontier too.
     if (*reinterpret_cast<void* const*>(self->m_trailRenderer)
-        || *reinterpret_cast<void* const*>(self->m_particleSystemRenderer + 0x0C)
-        || *reinterpret_cast<void* const*>(self->m_particleSystemRenderer + 0x1DC0)
-        || *reinterpret_cast<void* const*>(self->m_particleSystemRenderer + 0x1DC8)
-        || *reinterpret_cast<void* const*>(self->m_particleSystemRenderer + 0x1E0C)
-        || *reinterpret_cast<void* const*>(self->m_particleSystemRenderer + 0x1DD0)
+        || psmRendererField<void*>(self->m_particleSystemRenderer, 0x0C)
+        || psmRendererField<void*>(self->m_particleSystemRenderer, 0x1DC0)
+        || psmRendererField<void*>(self->m_particleSystemRenderer, 0x1DC8)
+        || psmRendererField<void*>(self->m_particleSystemRenderer, 0x1E0C)
+        || psmRendererField<void*>(self->m_particleSystemRenderer, 0x1DD0)
         || *reinterpret_cast<void* const*>(self->m_nsaParticleSystemRenderer + 0x10)
         || *reinterpret_cast<void* const*>(self->m_nsaParticleSystemRenderer + 0x55C)
         || *reinterpret_cast<void* const*>(self->m_nsaParticleSystemRenderer + 0x564)
@@ -774,12 +794,6 @@ void psmAllocatePool(void*& backing, void*& freeList, int& count,
     freeList = backing;
 }
 
-template <typename T>
-T& psmRendererField(unsigned char* renderer, unsigned int offset)
-{
-    return *reinterpret_cast<T*>(renderer + offset);
-}
-
 // Direct TrailRenderer helper the index count is in 16-bit index units. Its buffer
 // null gate, failed-lock behavior and unconditional unlock after a lock attempt are shipped.
 void psmFillTrailIndices(unsigned char* renderer, unsigned int sides)
@@ -871,10 +885,10 @@ void psmInitializeParticleRenderer(unsigned char* renderer, int count, bool nsa)
 {
     psmRendererDword(renderer, nsa ? 0x004 : 0x1E10) = count;
     psmRendererField<void*>(renderer, nsa ? 0x01C : 0x018) =
-        ::renddx9abi::engineAlloc(4u * static_cast<unsigned int>(count));
+        ::renddx9abi::engineAlloc(sizeof(void*) * static_cast<unsigned int>(count));
     if (!nsa)
         psmRendererField<void*>(renderer, 0x01C) =
-            ::renddx9abi::engineAlloc(4u * static_cast<unsigned int>(count));
+            ::renddx9abi::engineAlloc(sizeof(void*) * static_cast<unsigned int>(count));
     const int oldPool = dx9rend::bufferManagerSwapPool(0);
     const unsigned int stride = nsa ? 72u : 64u;
     const unsigned int descriptor = nsa ? 0x550u : 0x1DB4u;
@@ -897,7 +911,7 @@ void psmInitializeMeshRenderer(unsigned char* renderer, int count)
 {
     psmRendererDword(renderer, 0x1D78) = count;
     psmRendererField<void*>(renderer, 4) =
-        ::renddx9abi::engineAlloc(4u * static_cast<unsigned int>(count));
+        ::renddx9abi::engineAlloc(sizeof(void*) * static_cast<unsigned int>(count));
     psmRendererDword(renderer, 0x1D50) = 0;
     psmRendererDword(renderer, 0x1D54) = 0;
     for (unsigned int i = 0; i < 4; ++i)
@@ -909,7 +923,7 @@ void psmInitializeTrailRenderer(unsigned char* renderer, int count)
 {
     psmRendererDword(renderer, 0x8AC) = count;
     psmRendererField<void*>(renderer, 24) =
-        ::renddx9abi::engineAlloc(4u * static_cast<unsigned int>(count));
+        ::renddx9abi::engineAlloc(sizeof(void*) * static_cast<unsigned int>(count));
     psmCreateTrailBuffers(renderer);
     psmRendererField<float>(renderer, 0x868) = 300.0f;
     psmRendererDword(renderer, 0x860) = 0;
@@ -1176,13 +1190,13 @@ void __fastcall psm_onPathDraw(BF2_PSM_ARGS(rawSelf, bool firstPerson, bool seco
     if (!self->m_poolsInitialized)
         return;
 
-    psmField<unsigned int>(self, 0x1E78) = 0;
-    psmField<unsigned int>(self, 0x1E7C) = 0;
-    psmField<unsigned int>(self, 0x8B14) = 0;
-    psmField<unsigned int>(self, 0x7C70) = 0;
-    psmField<unsigned int>(self, 0x7C74) = 0;
-    psmField<unsigned int>(self, 0x851C) = 0;
-    psmField<unsigned int>(self, 0x8520) = 0;
+    psmRendererDword(self->m_particleSystemRenderer, 0x1D70) = 0;
+    psmRendererDword(self->m_particleSystemRenderer, 0x1D74) = 0;
+    psmRendererDword(self->m_nsaParticleSystemRenderer, 0x51C) = 0;
+    psmRendererDword(self->m_meshParticlesRenderer, 0x1D40) = 0;
+    psmRendererDword(self->m_meshParticlesRenderer, 0x1D44) = 0;
+    psmRendererDword(self->m_trailRenderer, 0x850) = 0;
+    psmRendererDword(self->m_trailRenderer, 0x854) = 0;
 
     dx9rend::IRenderView* view =
         static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getRenderViewDup();

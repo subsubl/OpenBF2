@@ -5,7 +5,11 @@
 template<typename T>
 static T& psmDrawField(unsigned char* renderer, unsigned int offset)
 {
+#if defined(_M_IX86) || defined(__i386__)
     return *reinterpret_cast<T*>(renderer + offset);
+#else
+    return *reinterpret_cast<T*>(renderer + offset * 2u);
+#endif
 }
 
 // VC7.1 vector<T*>::resize(0), used by 10172890, 1016F4F0 and 10174410. These
@@ -262,8 +266,8 @@ static bool psmSelectParticleRenderer(unsigned char* renderer, unsigned int targ
     const int index = psmDrawField<int>(renderer, 4);
     psmDrawField<unsigned char>(renderer, 0x1D78) = 0;
     psmDrawField<unsigned char>(renderer, 0x1D79) = 0;
-    unsigned char* const entry = table[index];
-    if (index != -1 && entry && psmDrawField<unsigned int>(entry, 0x14) >= target)
+    unsigned char* const entry = (index != -1 && table) ? table[index] : 0;
+    if (entry && psmDrawField<unsigned int>(entry, 0x14) >= target)
         psmDrawField<unsigned char>(renderer, 0x1D78) = 1;
 
     for (unsigned int group = 0; group < 2; ++group)
@@ -276,8 +280,8 @@ static bool psmSelectParticleRenderer(unsigned char* renderer, unsigned int targ
             for (unsigned int i = 0; i < psmDrawField<unsigned int>(renderer, countOffset); ++i)
             {
                 const int sortedIndex = psmDrawField<int>(renderer, firstIndexOffset + 12 * i);
-                unsigned char* const sortedEntry = sortedTable[sortedIndex];
-                if (sortedIndex != -1 && sortedEntry
+                unsigned char* const sortedEntry = (sortedIndex != -1 && sortedTable) ? sortedTable[sortedIndex] : 0;
+                if (sortedEntry
                     && psmDrawField<unsigned int>(sortedEntry, 0x14) >= target)
                 {
                     psmDrawField<unsigned char>(renderer, 0x1D79) = 1;
@@ -297,8 +301,8 @@ static bool psmSelectNsaParticleRenderer(unsigned char* renderer, unsigned int t
     unsigned char** const table = psmDrawField<unsigned char**>(renderer, 0x1C);
     psmDrawField<unsigned int>(renderer, 0x524) = target;
     const int index = psmDrawField<int>(renderer, 8);
-    unsigned char* const entry = table[index];
-    if (index != -1 && entry && psmDrawField<unsigned int>(entry, 0x94) >= target)
+    unsigned char* const entry = (index != -1 && table) ? table[index] : 0;
+    if (entry && psmDrawField<unsigned int>(entry, 0x94) >= target)
         psmDrawField<unsigned char>(renderer, 0x520) = 1;
     return psmDrawField<unsigned char>(renderer, 0x520) != 0;
 }
@@ -320,8 +324,8 @@ static bool psmSelectMeshParticleRenderer(unsigned char* renderer, unsigned int 
             for (unsigned int i = 0; i < psmDrawField<unsigned int>(renderer, countOffset); ++i)
             {
                 const int index = psmDrawField<int>(renderer, firstIndexOffset + 12 * i);
-                unsigned char* const entry = table[index];
-                if (index != -1 && entry && psmDrawField<unsigned int>(entry, 0xBC) >= target)
+                unsigned char* const entry = (index != -1 && table) ? table[index] : 0;
+                if (entry && psmDrawField<unsigned int>(entry, 0xBC) >= target)
                 {
                     psmDrawField<unsigned char>(renderer, group ? 0x1D49 : 0x1D48) = 1;
                     break;

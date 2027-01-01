@@ -9,6 +9,7 @@
 #include "../../RendDX9Abi/D3dxEffect.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "ShaderParameter.h"
+#include "Texture.h"
 
 #include <new>
 
@@ -267,8 +268,7 @@ void FXParameterImpl::setValue(const void* data, unsigned int count)
         // D3DX the raw pointer - sub_10014930.
         void* d3dTexture = 0;
         if (data)
-            d3dTexture = *reinterpret_cast<void* const*>(
-                static_cast<const unsigned char*>(data) + 0x08);
+            d3dTexture = static_cast<const EngineTexture*>(data)->baseTexture;
         ::renddx9abi::d3dxSlot< ::renddx9abi::D3dxSetTextureFn>(fx, 0xD0)(
             fx, m_handle, d3dTexture);
         return;

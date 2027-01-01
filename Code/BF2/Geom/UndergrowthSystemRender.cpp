@@ -361,14 +361,15 @@ void mat4ScaleColumns3x3(Mat4& m, const Vec3& s)
 // file-local probe TerrainDraw.cpp and FSQuadDrawer.cpp carry.
 bool isMultisampleActive()
 {
-    unsigned char* const base = static_cast<unsigned char*>(dx9rend::g_rendererBase);
-    if (base[0x514])
+    const dx9rend::RendDX9Base* const base =
+        static_cast<const dx9rend::RendDX9Base*>(dx9rend::g_rendererBase);
+    if (base->forceMultisample)
         return true;
-    if (base[0x515])
+    if (base->disableMultisample)
         return false;
-    unsigned int* const first = *reinterpret_cast<unsigned int**>(base + 0xC0);
-    unsigned int* const last  = *reinterpret_cast<unsigned int**>(base + 0xC4);
-    return first && ((last - first) >> 1) && *reinterpret_cast<int*>(first) > 0;
+    const unsigned int* const first = base->multiSampleFirst;
+    const unsigned int* const last  = base->multiSampleLast;
+    return first && ((last - first) >> 1) && *reinterpret_cast<const int*>(first) > 0;
 }
 
 inline unsigned char* raConstants()
@@ -419,9 +420,15 @@ const world::LightSourceTemplate* lightSourceTemplate(world::LightSource* light)
 // Requires a live drawer and a compatibility-layout MeshBounds.
 inline bool objectDrawerOccludesBounds(IBase* drawer, MeshBounds* bounds)
 {
+#ifdef _WIN32
     typedef bool (__fastcall* OccludedFn)(void*, void*, MeshBounds*);
     void** const table = *reinterpret_cast<void***>(drawer);
     return reinterpret_cast<OccludedFn>(table[0x3C / 4])(drawer, 0, bounds);
+#else
+    typedef bool (*OccludedFn)(void*, MeshBounds*);
+    void** const table = *reinterpret_cast<void***>(drawer);
+    return reinterpret_cast<OccludedFn>(table[0x3C / 4])(drawer, bounds);
+#endif
 }
 
 

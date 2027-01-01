@@ -52,20 +52,28 @@ namespace {
     }
 
 OD_FRONTIER(od_slot1C, 0x1C, 0x100F8DE0, "324 B, unread")
+#ifdef _WIN32
+#define BF2_OD_ARGS void* self, void*,
+#define BF2_OD_THIS void* self, void*
+#else
+#define BF2_OD_ARGS void* self,
+#define BF2_OD_THIS void* self
+#endif
+
 // +0x3C, the box occlusion query; the body is ObjectDrawer::isBoundsOccluded below.
 // `retn 4`, the answer in AL, like +0x38.
-bool __fastcall od_slot3C(void* self, void*, void* bounds);
+bool __fastcall od_slot3C(BF2_OD_ARGS void* bounds);
 #undef OD_FRONTIER
 
 // +0x38, the occlusion query; the body is ObjectDrawer::isGeometryOccluded below.
 // `retn 4`, the answer in AL: __fastcall with the dummy edx gives the same shape.
-bool __fastcall od_slot38(void* self, void*, void* geometry);
+bool __fastcall od_slot38(BF2_OD_ARGS void* geometry);
 
 
 // Handles the drawer's event subobject at +0x04 and updates the outer frame gate.
 // [UNRESOLVED] Event data at +0x2C must point to a word compared with 4; neither pointer is guarded.
 
-char __fastcall od_event00(void* self, void*, int category, int id, void* data, void* arg4)
+char __fastcall od_event00(BF2_OD_ARGS int category, int id, void* data, void* arg4)
 {
     (void)category;
     (void)arg4;
@@ -73,12 +81,15 @@ char __fastcall od_event00(void* self, void*, int category, int id, void* data, 
     if (id != 1)
         return static_cast<char>(id - 1);
 
-    // &m_eventVptr sits at +0x04, so the object starts four bytes back.
+    // &m_eventVptr sits at +sizeof(void*), so the object starts one pointer back.
     ObjectDrawer* const drawer =
-        reinterpret_cast<ObjectDrawer*>(static_cast<unsigned char*>(self) - 4);
+        reinterpret_cast<ObjectDrawer*>(static_cast<unsigned char*>(self) - sizeof(void*));
+
+    if (!data)
+        return 0;
 
     const unsigned int* const probe =
-        *reinterpret_cast<unsigned int* const*>(static_cast<unsigned char*>(data) + 0x2C);
+        reinterpret_cast<const unsigned int*>(data);
 
     const char result = (*probe == 4u) ? 1 : 0;
     drawer->m_byte0C = static_cast<unsigned char>(result);
@@ -86,22 +97,22 @@ char __fastcall od_event00(void* self, void*, int category, int id, void* data, 
 }
 
 // The two that take an argument, so they cannot use the macro above.
-void __fastcall od_draw(void* self, void*, float time)
+void __fastcall od_draw(BF2_OD_ARGS float time)
 {
     static_cast<ObjectDrawer*>(self)->draw(time);
 }
 
-void __fastcall od_updateVisible(void* self, void*, float time)
+void __fastcall od_updateVisible(BF2_OD_ARGS float time)
 {
     static_cast<ObjectDrawer*>(self)->updateVisible(time);
 }
 
-void __fastcall od_slot18(void* self, void*)
+void __fastcall od_slot18(BF2_OD_THIS)
 {
     static_cast<ObjectDrawer*>(self)->slot_0x18();
 }
 
-void __fastcall od_slot20(void* self, void*, void* object)
+void __fastcall od_slot20(BF2_OD_ARGS void* object)
 {
     (void)object;
     RD9_FRONTIER_AT("dice::hfe::geom::ObjectDrawer::slot_0x20 (0x100F8F30, 51 B - takes an object, "
@@ -110,47 +121,47 @@ void __fastcall od_slot20(void* self, void*, void* object)
 
 // the written leaf slots, as the thin __fastcall adapters the tables need
 
-void __fastcall od_addRef(void* self, void*)
+void __fastcall od_addRef(BF2_OD_THIS)
 {
     static_cast<ObjectDrawer*>(self)->addRef();
 }
 
-int __fastcall od_getRef(void* self, void*)
+int __fastcall od_getRef(BF2_OD_THIS)
 {
     return static_cast<ObjectDrawer*>(self)->getRef();
 }
 
-int __fastcall od_release(void* self, void*)
+int __fastcall od_release(BF2_OD_THIS)
 {
     return static_cast<ObjectDrawer*>(self)->release();
 }
 
-void* __fastcall od_queryInterface(void* self, void*, unsigned int iid)
+void* __fastcall od_queryInterface(BF2_OD_ARGS unsigned int iid)
 {
     return static_cast<const ObjectDrawer*>(self)->queryInterface(iid);
 }
 
-void* __fastcall od_getObjectVector(void* self, void*, int which)
+void* __fastcall od_getObjectVector(BF2_OD_ARGS int which)
 {
     return static_cast<ObjectDrawer*>(self)->getObjectVector(which);
 }
 
-void __fastcall od_setRenderView(void* self, void*, void* view)
+void __fastcall od_setRenderView(BF2_OD_ARGS void* view)
 {
     static_cast<ObjectDrawer*>(self)->setRenderView(view);
 }
 
-void* __fastcall od_getRenderView(void* self, void*)
+void* __fastcall od_getRenderView(BF2_OD_THIS)
 {
     return static_cast<const ObjectDrawer*>(self)->getRenderView();
 }
 
-void __fastcall od_setOccluder(void* self, void*, IBase* occluder)
+void __fastcall od_setOccluder(BF2_OD_ARGS IBase* occluder)
 {
     static_cast<ObjectDrawer*>(self)->setOccluder(occluder);
 }
 
-IBase* __fastcall od_getOccluder(void* self, void*)
+IBase* __fastcall od_getOccluder(BF2_OD_THIS)
 {
     return static_cast<const ObjectDrawer*>(self)->getOccluder();
 }
@@ -364,7 +375,7 @@ unsigned int objectDrawerSetSize(const ObjectDrawerSet& set)
 #if BF2_PLUGIN_ABI_NATIVE
     return static_cast<unsigned int>(set.size());
 #else
-    return set.first ? static_cast<unsigned int>((set.last - set.first) >> 2) : 0u;
+    return set.first ? static_cast<unsigned int>((set.last - set.first) / sizeof(void*)) : 0u;
 #endif
 }
 
@@ -465,10 +476,10 @@ void* objectDrawerTreeSentinel()
     if (!node)
         return 0;
 
-    node[0x19] = 1;
+    node[sizeof(void*) * 3 + 1] = 1;
     *reinterpret_cast<void**>(node + 0x00) = node;
-    *reinterpret_cast<void**>(node + 0x04) = node;
-    *reinterpret_cast<void**>(node + 0x08) = node;
+    *reinterpret_cast<void**>(node + sizeof(void*)) = node;
+    *reinterpret_cast<void**>(node + sizeof(void*) * 2) = node;
     return node;
 }
 
@@ -729,7 +740,11 @@ void ObjectDrawer::slot_0x18()
     }
 }
 void ObjectDrawer::slot_0x1C()           { od_slot1C(this, 0); }
+#ifdef _WIN32
 void ObjectDrawer::slot_0x20(void* o)    { od_slot20(this, 0, o); }
+#else
+void ObjectDrawer::slot_0x20(void* o)    { od_slot20(this, o); }
+#endif
 
 
 // Tests geometry against the occluder set and counts hidden objects.
@@ -1168,12 +1183,12 @@ namespace {
 
 // Table thunks use __fastcall with an unused EDX to match the __thiscall slots.
 // Keep definitions in the anonymous namespace containing their declarations.
-bool __fastcall od_slot38(void* self, void*, void* geometry)
+bool __fastcall od_slot38(BF2_OD_ARGS void* geometry)
 {
     return static_cast<ObjectDrawer*>(self)->isGeometryOccluded(geometry);
 }
 
-bool __fastcall od_slot3C(void* self, void*, void* bounds)
+bool __fastcall od_slot3C(BF2_OD_ARGS void* bounds)
 {
     return static_cast<ObjectDrawer*>(self)->isBoundsOccluded(static_cast<LocalBoundingBox*>(bounds));
 }

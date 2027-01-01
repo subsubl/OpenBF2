@@ -223,21 +223,33 @@ const Vec3* raShaderConstantsFogColor()
 // "issued" byte set actually calls GetData; on S_OK it stamps the renderer's frame ordinal at +0x10,
 // clears "issued", and returns the new sample count. Otherwise the previous value at +0x14 is
 // returned and, on a failed GetData, restored.
+struct QueryLayout
+{
+    void*            vptr;
+    int              refCount;
+    IDirect3DQuery9* d3dQuery;
+    int              type;
+    unsigned int     resultFrame;
+    int              samples;
+    unsigned char    toggle;
+    unsigned char    pending;
+};
+
 int queryReadOcclusionResult(void* query)
 {
-    unsigned char* const self = static_cast<unsigned char*>(query);
-    IDirect3DQuery9* const d3d = *reinterpret_cast<IDirect3DQuery9**>(self + 0x08);
-    int* const samples = reinterpret_cast<int*>(self + 0x14);
-    if (!d3d || *reinterpret_cast<int*>(self + 0x0C) != 9)
+    QueryLayout* const self = static_cast<QueryLayout*>(query);
+    IDirect3DQuery9* const d3d = self->d3dQuery;
+    int* const samples = &self->samples;
+    if (!d3d || self->type != 9)
         return -1;
-    if (self[0x19])
+    if (self->pending)
     {
         const int previous = *samples;
         if (d3d->GetData(samples, 4, 0) == D3D_OK)
         {
-            *reinterpret_cast<unsigned int*>(self + 0x10) = dx9rend::rendererFrameOrdinal();
+            self->resultFrame = dx9rend::rendererFrameOrdinal();
             const int result = *samples;
-            self[0x19] = 0;
+            self->pending = 0;
             return result;
         }
         *samples = previous;
@@ -248,7 +260,7 @@ int queryReadOcclusionResult(void* query)
 // sub_10004120 - the frame ordinal stamped by the read above.
 unsigned int queryResultFrame(void* query)
 {
-    return *reinterpret_cast<unsigned int*>(static_cast<unsigned char*>(query) + 0x10);
+    return static_cast<const QueryLayout*>(query)->resultFrame;
 }
 
 // sub_100041A0 - the begin/end toggle. It reads the pending result first, then, if nothing is
@@ -256,18 +268,18 @@ unsigned int queryResultFrame(void* query)
 // is set, flips the toggle, and marks "issued" on the END half. Two calls bracket a draw.
 void queryToggleBeginEnd(void* query)
 {
-    unsigned char* const self = static_cast<unsigned char*>(query);
+    QueryLayout* const self = static_cast<QueryLayout*>(query);
     queryReadOcclusionResult(query);
-    if (self[0x19])
+    if (self->pending)
         return;
-    IDirect3DQuery9* const d3d = *reinterpret_cast<IDirect3DQuery9**>(self + 0x08);
+    IDirect3DQuery9* const d3d = self->d3dQuery;
     if (!d3d)
         return;
-    const bool wasEnd = (self[0x18] != 0);
+    const bool wasEnd = (self->toggle != 0);
     d3d->Issue(static_cast<DWORD>((wasEnd ? 0 : 1) + 1));
-    self[0x18] = static_cast<unsigned char>(wasEnd ? 0 : 1);
+    self->toggle = static_cast<unsigned char>(wasEnd ? 0 : 1);
     if (wasEnd)
-        self[0x19] = 1;
+        self->pending = 1;
 }
 
 // Returns the sky light's stored direction.

@@ -780,6 +780,12 @@ IBase* __fastcall createRoadCompiledRenderer(unsigned int iid, IBase* outer)
     return static_cast<IBase*>(itf);
 }
 
+void roadCompiledRendererOnRenderPathNotification()
+{
+    if (g_RoadCompiledRenderer)
+        static_cast<RoadCompiledRenderer*>(static_cast<void*>(g_RoadCompiledRenderer))->onRenderPathNotification();
+}
+
 } // namespace geom
 } // namespace hfe
 } // namespace dice

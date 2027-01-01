@@ -49,6 +49,7 @@ void  effectEnd(void* effect);                       // sub_1001D7E0
 namespace geom {
 
 class MemeTexture;   // MenuRend/MemeTexture.cpp - the virtual dims/uv getters the batcher calls
+void* memeTextureGetEngineTexture(const void* tex);
 
 extern const unsigned int CID_QuadDrawer  = 81031u;  // dword_1020AEF0
 extern const unsigned int IID_IQuadDrawer = 80031u;  // queryInterface, 0x1008CA80
@@ -75,9 +76,13 @@ struct QuadDrawRequest
     unsigned int  stateDw14;    // +0x14  (default -1)
     unsigned char stateByte18;  // +0x18  cached-state key
     unsigned char pad19[3];
+#if defined(_M_IX86) || defined(__i386__)
     MemeTexture*  texture2;     // +0x1C  the second texture layer, or null
+#else
+    int           texture2;     // matches meme::Quad::texture2 (int handle on x64)
+#endif
     unsigned char pad20[0x40 - 0x20];
-    QuadCorner    corner[4];    // +0x40 / +0x60 / +0x80 / +0xA0
+    QuadCorner    corner[4];    // +0x40 / +0x60 / +0x80 / +0xA0 (x64: +0x44..)
 };
 
 #if defined(_M_IX86) || defined(__i386__)
@@ -470,7 +475,11 @@ void cacheHalfTexels(QuadDrawer* self, MemeTexture* tex, MemeTexture* tex2,
 void QuadDrawer::cacheState(MemeTexture* tex, QuadDrawRequest* req)
 {
     m_cachedTexture  = tex;
+#if defined(_M_IX86) || defined(__i386__)
     m_cachedTexture2 = static_cast<MemeTexture*>(req->texture2);
+#else
+    m_cachedTexture2 = 0;
+#endif
     m_cachedBlend    = req->blendByte;
     m_cachedDw08     = req->stateDw08;
     m_cachedDw0C     = req->stateDw0C;
@@ -504,16 +513,18 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
         bool texChanged;
         if (m_cachedTexture)
             texChanged = !tex
-                || *reinterpret_cast<void**>(reinterpret_cast<char*>(tex) + 0x2C)
-                   != *reinterpret_cast<void**>(reinterpret_cast<char*>(m_cachedTexture) + 0x2C);
+                || memeTextureGetEngineTexture(tex) != memeTextureGetEngineTexture(m_cachedTexture);
         else
             texChanged = tex != 0;
 
         bool tex2Changed;
+#if defined(_M_IX86) || defined(__i386__)
         MemeTexture* rt2 = static_cast<MemeTexture*>(req->texture2);
+#else
+        MemeTexture* rt2 = 0;
+#endif
         if (rt2 && m_cachedTexture2)
-            tex2Changed = *reinterpret_cast<void**>(reinterpret_cast<char*>(rt2) + 0x2C)
-                       != *reinterpret_cast<void**>(reinterpret_cast<char*>(m_cachedTexture2) + 0x2C);
+            tex2Changed = memeTextureGetEngineTexture(rt2) != memeTextureGetEngineTexture(m_cachedTexture2);
         else
             tex2Changed = (rt2 != 0) != (m_cachedTexture2 != 0);
 
@@ -662,9 +673,13 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
 
     // the second-layer uv: project each vertex into the clip rect through texture2's own virtual
     // uv getters (+0x4C uOffset, +0x50 vOffset, +0x54 uvWidth, +0x58 uvHeight)
-    if (req->texture2)
+#if defined(_M_IX86) || defined(__i386__)
+    MemeTexture* t2 = static_cast<MemeTexture*>(req->texture2);
+#else
+    MemeTexture* t2 = 0;
+#endif
+    if (t2)
     {
-        MemeTexture* t2 = static_cast<MemeTexture*>(req->texture2);
         void** vtbl = *reinterpret_cast<void***>(t2);
         typedef float (__fastcall* GetF)(void*, void*);
         const float uOff = reinterpret_cast<GetF>(vtbl[0x4C / 4])(t2, 0);
@@ -755,18 +770,14 @@ void paramSetInt(void* handle, int value)
 
 void QuadDrawer::uploadStateParams()
 {
-    void* engineTex = 0;
-    if (m_cachedTexture)
-        engineTex = *reinterpret_cast<void**>(
-            reinterpret_cast<unsigned char*>(m_cachedTexture) + 0x2C);
+    void* engineTex = memeTextureGetEngineTexture(m_cachedTexture);
 
     if (m_cachedTexture && engineTex)
     {
         paramSetValue(m_params[12], engineTex, 0);                      // TEXLAYER0
         if (m_cachedTexture2)
         {
-            paramSetValue(m_params[13], *reinterpret_cast<void**>(
-                reinterpret_cast<unsigned char*>(m_cachedTexture2) + 0x2C), 0);   // TEXLAYER1
+            paramSetValue(m_params[13], memeTextureGetEngineTexture(m_cachedTexture2), 0);   // TEXLAYER1
             m_passIndex = 2;
         }
         else

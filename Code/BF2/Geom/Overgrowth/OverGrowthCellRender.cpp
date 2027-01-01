@@ -55,6 +55,10 @@ template<class T> T& field(OverGrowth* object, unsigned int offset)
 { return *reinterpret_cast<T*>(reinterpret_cast<unsigned char*>(object) + ogScaledOffset(offset)); }
 template<class T> const T& field(const OverGrowth* object, unsigned int offset)
 { return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(object) + ogScaledOffset(offset)); }
+template<class T> T& field(OverGrowthCell* object, unsigned int offset)
+{ return *reinterpret_cast<T*>(reinterpret_cast<unsigned char*>(object) + ogScaledOffset(offset)); }
+template<class T> const T& field(const OverGrowthCell* object, unsigned int offset)
+{ return *reinterpret_cast<const T*>(reinterpret_cast<const unsigned char*>(object) + ogScaledOffset(offset)); }
 
 // flt_10219554 (0x42DA7259) = 109.22334 = 32767/300 - a cell-relative position to SHORT4; its inverse,
 // the immediate 0x3C16012C = 0.009155553, is the draw's decode scale. flt_10219558 (0x46FFFE00) = 32767

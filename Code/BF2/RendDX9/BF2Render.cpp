@@ -33,6 +33,8 @@
 #include "../Geom/Terrain.h"
 #include "../Geom/ObjectDrawer.h"
 #include "../Geom/RoadEditableRenderer.h"   // IRoadEditableRenderer - the typed drawAll below
+#include "../Geom/DecalSystem/DecalManager.h"
+#include "../Geom/StaticMeshRenderer.h"
 #include "../RendMisc/IRenderer.h"
 #include "../RendMisc/IRenderView.h"
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
@@ -198,6 +200,10 @@ unsigned int roadCompiledRendererDepthBiasBits();
 unsigned int roadCompiledRendererSlopeScaleDepthBiasBits();
 }
 
+namespace geom {
+void roadCompiledRendererOnRenderPathNotification();
+const float* roadCompiledRendererFadeOut();
+}
 namespace dx9rend {
 
 // TextureManager.cpp / ResourceManager.cpp - the two calls Renderer::initialize step 16 makes.
@@ -1814,9 +1820,13 @@ void Renderer::update(double time)
 
     if (geom::g_DecalManager)
     {
+#ifdef _WIN32
         typedef void (__fastcall* Fn)(void*, void*, float);
         reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_DecalManager))[12])(
             geom::g_DecalManager, 0, timeF);
+#else
+        static_cast<geom::DecalManager*>(geom::g_DecalManager)->update(timeF);
+#endif
     }
     else
         noteOnce(8u, "DecalManager::update");
@@ -1983,8 +1993,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
     }
 
     if (geom::g_StaticMeshRenderer)
-        *reinterpret_cast<unsigned int*>(
-            reinterpret_cast<unsigned char*>(geom::g_StaticMeshRenderer) + 92) = 0;
+        static_cast<geom::StaticMeshRenderer*>(
+            static_cast<void*>(geom::g_StaticMeshRenderer))->m_culledMaterials = 0;
 
     // host System vslot +0x28: frame begin - storeAndTurnOffFPUExceptions (typed, RW-266).
     hostCalls::systemFrameBegin();
@@ -2069,11 +2079,19 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (m_objectDrawer)
             {
                 void*** dv = reinterpret_cast<void***>(m_objectDrawer);
+#ifdef _WIN32
                 typedef void (__fastcall* SetViewFn)(void*, void*, void*);
                 typedef void (__fastcall* TimeFn)(void*, void*, float);
                 reinterpret_cast<SetViewFn>((*dv)[10])(m_objectDrawer, 0, getRenderView());
                 reinterpret_cast<TimeFn>((*dv)[5])(m_objectDrawer, 0, timeF);
                 reinterpret_cast<TimeFn>((*dv)[4])(m_objectDrawer, 0, timeF);
+#else
+                typedef void (*SetViewFn)(void*, void*);
+                typedef void (*TimeFn)(void*, float);
+                reinterpret_cast<SetViewFn>((*dv)[10])(m_objectDrawer, getRenderView());
+                reinterpret_cast<TimeFn>((*dv)[5])(m_objectDrawer, timeF);
+                reinterpret_cast<TimeFn>((*dv)[4])(m_objectDrawer, timeF);
+#endif
             }
             else
                 noteOnce(16u, "ObjectDrawer (fog block)");
@@ -2086,9 +2104,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
         {
             if (geom::g_SkyDome)
             {
+#ifdef _WIN32
                 typedef void (__fastcall* Fn)(void*, void*, float);
                 reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_SkyDome))[4])(
                     geom::g_SkyDome, 0, timeF);
+#else
+                static_cast<geom::SkyDome*>(geom::g_SkyDome)->update(timeF);
+#endif
             }
             else
                 noteOnce(32u, "SkyDome (frame update)");
@@ -2118,9 +2140,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
         }
         if (geom::g_DecalManager)
         {
+#ifdef _WIN32
             typedef void (__fastcall* Fn)(void*, void*, float);
             reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_DecalManager))[12])(
                 geom::g_DecalManager, 0, timeF);
+#else
+            static_cast<geom::DecalManager*>(geom::g_DecalManager)->update(timeF);
+#endif
         }
 
         // 0x1002FDED `mov eax, [ebp+arg_8]; push eax` - the second argument is forwarded verbatim
@@ -2205,12 +2231,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
             // pair (sub_100F7B00 + sub_1004FDA0) - all constants-block writers, all guarded.
             if (g_raShaderConstants && geom::g_RoadCompiledRenderer)
             {
-                unsigned char* road = reinterpret_cast<unsigned char*>(
-                    geom::g_RoadCompiledRenderer);
+                const float* fadeOut = geom::roadCompiledRendererFadeOut();
                 float* dst = reinterpret_cast<float*>(
                     static_cast<unsigned char*>(g_raShaderConstants) + 300);
-                dst[0] = *reinterpret_cast<float*>(road + 176);
-                dst[1] = *reinterpret_cast<float*>(road + 180);
+                dst[0] = fadeOut[0];
+                dst[1] = fadeOut[1];
             }
 
             // the underwater fog pair, the camera's
@@ -2223,9 +2248,15 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
             if (self[1693] && m_objectDrawer)
             {
+#ifdef _WIN32
                 typedef void (__fastcall* TimeFn)(void*, void*, float);
                 reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(
                     m_objectDrawer, 0, timeF);
+#else
+                typedef void (*TimeFn)(void*, float);
+                reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(
+                    m_objectDrawer, timeF);
+#endif
             }
 
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
@@ -2297,11 +2328,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             {
                 if (geom::g_RoadCompiledRenderer)
                 {
-                    unsigned char* roadListener = reinterpret_cast<unsigned char*>(
-                        geom::g_RoadCompiledRenderer) + 36;
-                    typedef void (__fastcall* Fn)(void*, void*, int);
-                    reinterpret_cast<Fn>((*reinterpret_cast<void***>(roadListener))[3])(
-                        roadListener, 0, 0);
+                    geom::roadCompiledRendererOnRenderPathNotification();
                 }
                 if (geom::g_RoadEditableRenderer)
                 {
@@ -2315,15 +2342,20 @@ bool Renderer::renderFrame(double time, float deltaTime)
             {
                 if (geom::g_SkyDome)
                 {
-                    unsigned char* skySub = reinterpret_cast<unsigned char*>(geom::g_SkyDome) + 4;
-                    typedef void (__fastcall* Fn)(void*, void*, int);
-                    reinterpret_cast<Fn>((*reinterpret_cast<void***>(skySub))[3])(skySub, 0, 0);
+                    static_cast<geom::SkyDome*>(geom::g_SkyDome)->onRenderPathNotification(0);
                     if (self[1715])
                     {
+#ifdef _WIN32
                         typedef void (__fastcall* SkyFn)(void*, void*, int);
                         reinterpret_cast<SkyFn>(
                             (*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
                             geom::g_SkyDome, 0, 0);
+#else
+                        typedef void (*SkyFn)(void*, int);
+                        reinterpret_cast<SkyFn>(
+                            (*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
+                            geom::g_SkyDome, 0);
+#endif
                     }
                 }
                 else
@@ -2341,10 +2373,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             if (self[1696] && geom::g_DecalManager)
             {
+#ifdef _WIN32
                 unsigned char* decalSub = reinterpret_cast<unsigned char*>(
                     geom::g_DecalManager) + 4;
                 typedef void (__fastcall* Fn)(void*, void*, int);
                 reinterpret_cast<Fn>((*reinterpret_cast<void***>(decalSub))[3])(decalSub, 0, 0);
+#else
+                static_cast<geom::DecalManager*>(geom::g_DecalManager)->onRenderPathNotification(0);
+#endif
             }
             if (self[1693] && !isCameraUnderWater())
                 renderQueueFlush(0x2C, 1);                   // RSMTAdditive (above water)
@@ -2384,9 +2420,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             if (self[1714] && self[1715] && geom::g_SkyDome)
             {
+#ifdef _WIN32
                 typedef void (__fastcall* SkyFn)(void*, void*, int);
                 reinterpret_cast<SkyFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
                     geom::g_SkyDome, 0, 1);
+#else
+                static_cast<geom::SkyDome*>(geom::g_SkyDome)->drawFlare(1);
+#endif
             }
             if (self[1717] && g_PostProductionFrameWorkOwner
                 && (!self[1441] || postProductionActive()))
@@ -2420,9 +2460,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
             if (self[1714] && self[1715] && geom::g_SkyDome)
             {
+#ifdef _WIN32
                 typedef void (__fastcall* SkyFn)(void*, void*, int);
                 reinterpret_cast<SkyFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
                     geom::g_SkyDome, 0, 2);
+#else
+                static_cast<geom::SkyDome*>(geom::g_SkyDome)->drawFlare(2);
+#endif
             }
 
             // The multisample depth detach/reattach pair skips (not multisampled), and the
@@ -2787,6 +2831,7 @@ inline geom::IGeometryTemplate* lodGeometryTemplate(void* geometry)             
 // The clamp all four arms inline.
 void forceGeometryLod(void* geometry, int lod)
 {
+#ifdef _WIN32
     typedef int (__fastcall* GetLodCountFn)(void*, void*);
     typedef void (__fastcall* SetLodFn)(void*, void*, int);
     int selected =
@@ -2794,6 +2839,15 @@ void forceGeometryLod(void* geometry, int lod)
     if (selected >= lod)
         selected = lod;
     reinterpret_cast<SetLodFn>(lodGeometrySlot(geometry, 0x78))(geometry, 0, selected);     // +0x78
+#else
+    typedef int (*GetLodCountFn)(void*);
+    typedef void (*SetLodFn)(void*, int);
+    int selected =
+        reinterpret_cast<GetLodCountFn>(lodGeometrySlot(geometry, 0x80))(geometry) - 1;     // +0x80
+    if (selected >= lod)
+        selected = lod;
+    reinterpret_cast<SetLodFn>(lodGeometrySlot(geometry, 0x78))(geometry, selected);        // +0x78
+#endif
 }
 
 // One template's live-instance set, in key order (the VC7.1 set iterator's increment: inlined for
@@ -2891,37 +2945,37 @@ void rendererSetLods(int lod, unsigned int classId)
 // 0x100595FB), whose GET arms read the stored dword back.
 void rendererSetStaticMeshLod(int lod)
 {
-    *reinterpret_cast<int*>(static_cast<unsigned char*>(g_rendererBase) + 2008) = lod;
+    rendererField<int>(g_rendererBase, 2008) = lod;
     rendererSetLods(lod, kStaticMeshTemplateClassId);
 }
 
 void rendererSetSkinnedMeshLod(int lod)
 {
-    *reinterpret_cast<int*>(static_cast<unsigned char*>(g_rendererBase) + 2012) = lod;
+    rendererField<int>(g_rendererBase, 2012) = lod;
     rendererSetLods(lod, kSkinnedMeshTemplateClassId);
 }
 
 void rendererSetBundledMeshLod(int lod)
 {
-    *reinterpret_cast<int*>(static_cast<unsigned char*>(g_rendererBase) + 2016) = lod;
+    rendererField<int>(g_rendererBase, 2016) = lod;
     rendererSetLods(lod, kBundledMeshTemplateClassId);
 }
 
 int rendererGetSkinnedMeshLod()
 {
-    return *reinterpret_cast<const int*>(static_cast<unsigned char*>(g_rendererBase) + 2012);
+    return rendererField<int>(g_rendererBase, 2012);
 }
 
 int rendererGetBundledMeshLod()
 {
-    return *reinterpret_cast<const int*>(static_cast<unsigned char*>(g_rendererBase) + 2016);
+    return rendererField<int>(g_rendererBase, 2016);
 }
 
 // renderer.drawHud (ctor 0x1005CB70, arms 0x1005CCC0): the byte the HudManager paint call and
 // hudManagerFramePrep's hudSetPaint read; the SET arm stores the parsed bool unchanged.
 bool rendererGetDrawHud()
 {
-    return static_cast<const unsigned char*>(g_rendererBase)[1713] != 0;
+    return reinterpret_cast<Renderer*>(g_rendererBase)->rawBase()[1713] != 0;
 }
 
 void rendererSetDrawHud(bool on)
@@ -3613,6 +3667,10 @@ void overlayTextureSetSize(IBase* overlay, const Vec2& size);                   
 void overlayTextureDraw(IBase* overlay);                                           // OverlayTexture +0x10
 } // namespace geom
 
+namespace geom {
+void roadCompiledRendererOnRenderPathNotification();
+const float* roadCompiledRendererFadeOut();
+}
 namespace dx9rend {
 
 #if !BF2_PLUGIN_ABI_NATIVE

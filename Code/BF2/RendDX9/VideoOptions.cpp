@@ -14,6 +14,7 @@
 #include "../Geom/XpLightManager.h"
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/UndergrowthSystem.h"   // typed vegetation quality calls
+#include "../Geom/DecalSystem/DecalManager.h"
 #include "RendDX9Base.h"
 #include "../RendMisc/IRenderer.h"     // sub_1000F8D0's typed Renderer calls
 #include "../RendMisc/IRenderView.h"   //   (+0x10 setDisplayMode, +0x48 / +0x50 and the views' +0x40 / +0x10)
@@ -644,7 +645,7 @@ void __fastcall videoOptions_apply(BF2_VO_THIS)
         particles->applySettings(&s_particleProfiles[vo->quality[5]]);
     }
     if (decals)
-        *(static_cast<unsigned char*>(decals) + 678) = (vo->quality[5] > 1) ? 1 : 0;
+        static_cast< ::dice::hfe::geom::DecalManager*>(decals)->setEnabled(vo->quality[5] > 1);
 
     // the Terrain's lighting-dirty byte, every apply
     // 0x10010330..0x10010339, read: `mov eax, dword_1024B930; test; je;

@@ -91,14 +91,15 @@ inline ::dice::hfe::world::IHeightmapCluster* heightmapClusterByName()
 // +0x514 wins, then the forced-off +0x515, else the first entry of the base's mode vector at +0xC0.
 bool isMultisampleActive()
 {
-    unsigned char* const base = static_cast<unsigned char*>(dx9rend::g_rendererBase);
-    if (base[0x514])
+    const dx9rend::RendDX9Base* const base =
+        static_cast<const dx9rend::RendDX9Base*>(dx9rend::g_rendererBase);
+    if (base->forceMultisample)
         return true;
-    if (base[0x515])
+    if (base->disableMultisample)
         return false;
-    unsigned int* const first = *reinterpret_cast<unsigned int**>(base + 0xC0);
-    unsigned int* const last  = *reinterpret_cast<unsigned int**>(base + 0xC4);
-    return first && ((last - first) >> 1) && *reinterpret_cast<int*>(first) > 0;
+    const unsigned int* const first = base->multiSampleFirst;
+    const unsigned int* const last  = base->multiSampleLast;
+    return first && ((last - first) >> 1) && *reinterpret_cast<const int*>(first) > 0;
 }
 
 inline unsigned char* lightManagerRaw()
@@ -144,7 +145,11 @@ unsigned int& terrainRendererStat(unsigned int byteOffset)
 
 vc71::vector_layout& terrainShadowRecords()
 {
+#if defined(_M_IX86) || defined(__i386__)
     return *reinterpret_cast<vc71::vector_layout*>(lightManagerRaw() + 0x79C);
+#else
+    return *reinterpret_cast<vc71::vector_layout*>(lightManagerRaw() + 0x79C * 2u);
+#endif
 }
 
 unsigned int terrainShadowRecordCount()
@@ -469,9 +474,12 @@ void Terrain::applyFrameConstants()
     {
         dx9rend::EngineTexture* const accumulation = dx9rend::rendererGetHemiScratchTexture();   // Renderer +0x774
         param(m_hTexLayer[1])->setValue(accumulation, 0);
-        float halfTexel[2];
-        halfTexel[0] = 0.5f / static_cast<float>(static_cast<unsigned short>(accumulation->width));
-        halfTexel[1] = 0.5f / static_cast<float>(static_cast<unsigned short>(accumulation->height));
+        float halfTexel[2] = { 0.0f, 0.0f };
+        if (accumulation && accumulation->width && accumulation->height)
+        {
+            halfTexel[0] = 0.5f / static_cast<float>(static_cast<unsigned short>(accumulation->width));
+            halfTexel[1] = 0.5f / static_cast<float>(static_cast<unsigned short>(accumulation->height));
+        }
         if ((g_texProjOnce & 1u) == 0)
         {
             g_texProjOnce |= 1u;
@@ -779,8 +787,11 @@ void Terrain::drawMain()
             dx9rend::rendererGetHemiScratchTexture(), 0, 0x7FFFFFFFu);
         IDirect3DSurface9* const backBuffer = *reinterpret_cast<IDirect3DSurface9**>(
             static_cast<unsigned char*>(dx9rend::g_rendererBase) + 0x76C);
-        dx9rend::Ra::raRendererDevice()->StretchRect(backBuffer, 0, surface, 0, D3DTEXF_NONE);   // device +0x88
-        surface->Release();
+        if (surface && backBuffer)
+        {
+            dx9rend::Ra::raRendererDevice()->StretchRect(backBuffer, 0, surface, 0, D3DTEXF_NONE);   // device +0x88
+            surface->Release();
+        }
         dx9rend::stateManagerClear(1u, 0u, 0.0f, 0u);
     }
     else

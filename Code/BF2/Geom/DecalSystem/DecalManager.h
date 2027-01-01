@@ -138,6 +138,7 @@ public:
         m_freeList = record;
     }
     bool  isEnabled() const          { return m_enabled; }                   // +0x2A6
+    void  setEnabled(bool enable)    { m_enabled = enable; }
     // VideoOptions::apply's store (sub_1000FCB0, 0x1001032A: `setnle cl; mov [eax+2A6h], cl` -
     // (videoOptions +0x3C) > 1). VideoOptions.cpp writes byte 678 raw today; this is the typed form
     // the integrator can switch it to - the offset is asserted either way.

@@ -1233,6 +1233,11 @@ void raShaderConstantsSetEngineTexture(unsigned int holderOffset, EngineTexture*
 void raShaderConstantsSetAccumulationMap(EngineTexture* texture)
 {
     RaShaderConstants* const constants = static_cast<RaShaderConstants*>(g_raShaderConstants);
+    if (!texture)
+    {
+        setTextureRecord(constants, 0x280u, 0);
+        return;
+    }
     setTextureRecord(constants, 0x280u, texture->baseTexture);
 
     const float halfTexelX = 0.5f / static_cast<float>(
@@ -1553,8 +1558,8 @@ void renderQueueFlush(unsigned int slotByteOffset, int flushArg)
     RenderQueueTable* t = static_cast<RenderQueueTable*>(g_renderQueues);
     if (!t)
         return;
-    RenderQueue* q = *reinterpret_cast<RenderQueue**>(
-        reinterpret_cast<unsigned char*>(t) + slotByteOffset);
+    const unsigned int idx = (slotByteOffset >= 4u) ? (slotByteOffset / 4u - 1u) : 32u;
+    RenderQueue* q = (idx < 32u) ? t->slots[idx] : 0;
     if (!q)
         return;
     if (flushArg < 0)

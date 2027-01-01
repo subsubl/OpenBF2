@@ -1695,7 +1695,7 @@ void SkinnedMesh::draw(void*, void*, void*)
                                                 0x1B09u, 0u, true);           // +0x20
         const unsigned int gathered =
             m_lights.first
-                ? static_cast<unsigned int>((m_lights.last - m_lights.first) >> 2) : 0u;
+                ? static_cast<unsigned int>((m_lights.last - m_lights.first) / sizeof(void*)) : 0u;
 
         if (gathered || skinnedMeshRendererMode() == 2)
         {
@@ -1813,7 +1813,7 @@ void SkinnedMesh::draw(void*, void*, void*)
 
     // -- 10. build one 68-byte record per gathered light
     const unsigned int lightCount =
-        m_lights.first ? static_cast<unsigned int>((m_lights.last - m_lights.first) >> 2) : 0u;
+        m_lights.first ? static_cast<unsigned int>((m_lights.last - m_lights.first) / sizeof(void*)) : 0u;
     skinnedMeshReserveLightRecords(this, lightCount);
 
     for (unsigned int i = 0; i < lightCount; ++i)

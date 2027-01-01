@@ -73,6 +73,8 @@ public:
     float         getUvWidth() const     { return m_uvWidth; }                   // +0x54
     float         getUvHeight() const    { return m_uvHeight; }                  // +0x58
 
+    void*         getEngineTexture() const { return m_texture; }
+
 private:
     void*         m_vptr;         // +0x00
     void*         m_listenerVptr; // +0x04
@@ -186,6 +188,7 @@ int __fastcall meme_s64(BF2_MT_THIS)
     return 1;
 }
 
+#if defined(_M_IX86) || defined(__i386__)
 // +0x68 / +0x70 take a 16-byte vector<pair<float,float>> by value (alloc/first/last/end) plus a
 // colour byte - five stack dwords, matching the shipped retn 0x14.
 void __fastcall meme_s68(BF2_MT_ARGS void* /*alloc*/, float* first, float* last,
@@ -193,6 +196,20 @@ void __fastcall meme_s68(BF2_MT_ARGS void* /*alloc*/, float* first, float* last,
 {
     static_cast<MemeTexture*>(s)->plotOutline(first, last, color);
 }
+#else
+struct MemeCanvasPointSpan
+{
+    void*  allocator;
+    float* first;
+    float* last;
+    float* end;
+};
+
+void __fastcall meme_s68(BF2_MT_ARGS MemeCanvasPointSpan points, unsigned char color)
+{
+    static_cast<MemeTexture*>(s)->plotOutline(points.first, points.last, color);
+}
+#endif
 
 void __fastcall meme_s6C(BF2_MT_ARGS unsigned char color)
 {
@@ -201,6 +218,7 @@ void __fastcall meme_s6C(BF2_MT_ARGS unsigned char color)
 
 // +0x70, 0x10089480 - copy the caller's point pairs, run the outline plot (its OWN vslot +0x68,
 // which frees the copy), run the fill (vslot +0x6C), then free the caller's buffer.
+#if defined(_M_IX86) || defined(__i386__)
 void __fastcall meme_s70(BF2_MT_ARGS void* alloc, float* first, float* last,
                          float* end, unsigned char color)
 {
@@ -228,6 +246,33 @@ void __fastcall meme_s70(BF2_MT_ARGS void* alloc, float* first, float* last,
     if (first)
         ::renddx9abi::engineFree(first);                   // the shipped body frees the original
 }
+#else
+void __fastcall meme_s70(BF2_MT_ARGS MemeCanvasPointSpan points, unsigned char color)
+{
+    MemeTexture* self = static_cast<MemeTexture*>(s);
+
+    float* copy = 0;
+    float* copyLast = 0;
+    if (points.first)
+    {
+        const unsigned int bytes =
+            static_cast<unsigned int>(reinterpret_cast<char*>(points.last) - reinterpret_cast<char*>(points.first));
+        copy = static_cast<float*>(::renddx9abi::engineAlloc(bytes));
+        ::memcpy(copy, points.first, bytes);
+        copyLast = reinterpret_cast<float*>(reinterpret_cast<char*>(copy) + bytes);
+    }
+
+    void** vtbl = *reinterpret_cast<void***>(self);
+    typedef void (__fastcall* PlotFn)(BF2_MT_ARGS MemeCanvasPointSpan, unsigned char);
+    typedef void (__fastcall* FillFn)(BF2_MT_ARGS unsigned char);
+    const MemeCanvasPointSpan copySpan = { 0, copy, copyLast, copyLast };
+    reinterpret_cast<PlotFn>(vtbl[0x68 / 4])(BF2_MT_CALL_ARGS(self) copySpan, color);
+    reinterpret_cast<FillFn>(vtbl[0x6C / 4])(BF2_MT_CALL_ARGS(self) color);
+
+    if (points.first)
+        ::renddx9abi::engineFree(points.first);
+}
+#endif
 
 void __fastcall meme_s74(BF2_MT_ARGS unsigned char clearValue)
 {
@@ -833,6 +878,11 @@ IBase* __fastcall createMemeTexture(unsigned int iid, IBase* outer)
     if (!itf)
         self->release();
     return static_cast<IBase*>(itf);
+}
+
+void* memeTextureGetEngineTexture(const void* tex)
+{
+    return tex ? static_cast<const MemeTexture*>(tex)->getEngineTexture() : 0;
 }
 
 } // namespace geom
