@@ -59,6 +59,10 @@ public:
     IBase* getRenderView() { return m_renderView; } // nonvirtual7AD390, complete MOV EAX,[ECX+678];RET
     IBase* getPreviousRenderView() { return m_previousRenderView; } // nonvirtual7AD3A0, complete MOV EAX,[ECX+67C];RET
     void setInput(const io::GameInput& input, int user); // nonvirtual7AD360, complete320-byte copy
+#if !defined(_M_IX86) && !defined(__i386__)
+    Font* fontFromHandle(int handle) const;
+    geom::IMemeTexture* textureFromHandle(int handle) const;
+#endif
 
 private:
     // [INFERRED] nonvirtual helper names, read complete at 0x7AD450/0x7AD6D0.
@@ -66,10 +70,8 @@ private:
     void prepareViewMatrix();
 #if !defined(_M_IX86) && !defined(__i386__)
     int handleForTexture(geom::IMemeTexture* tex);
-    geom::IMemeTexture* textureFromHandle(int handle) const;
     void clearTextureHandle(int handle);
     int handleForFont(Font* font);
-    Font* fontFromHandle(int handle) const;
 #endif
 
     std::map<std::string, Font*> m_fonts;           // retail +58, native STL

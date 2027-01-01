@@ -116,7 +116,7 @@ void Bf2Style::drawText(System* system, Data* data, int elementIndex,
     float escapeChannels[4] = {0.0f, 0.0f, 0.0f, 0.0f}; // written, never read
     int position = 0;
     bool highlight = false;
-    prepareFont();
+    prepareFont(system);
     int character = data->getCharacterElement(system, elementIndex, position);
     if (!character) return;
     for (;;) {
@@ -238,7 +238,7 @@ void Bf2RightAlignedStyle::drawText(System* system, Data* data, int elementIndex
     Rect glyphRect = {0.0f, 0.0f, 0.0f, 0.0f, bounds->z};
     float escapeChannels[4] = {0.0f, 0.0f, 0.0f, 0.0f}; // written, never read
     bool highlight = false;
-    prepareFont();
+    prepareFont(system);
     int index = length - 1;
     if (index < 0) return;
     do {
@@ -316,7 +316,7 @@ void Bf2CenterAlignedStyle::drawText(System* system, Data* data, int elementInde
     Rect glyphRect = {0.0f, 0.0f, 0.0f, 0.0f, bounds->z};
     float escapeChannels[4] = {0.0f, 0.0f, 0.0f, 0.0f}; // written, never read
     bool highlight = false;
-    prepareFont();
+    prepareFont(system);
     float lineWidth = 0.0f;
     int lineStart = 0;
     int scan = 0;

@@ -1768,10 +1768,16 @@ void Bf2MenuMapNode::updatePaintCenter()
 
 hfe::geom::IMemeTexture* Bf2MenuMapNode::combatAreaTexture() const
 {
+#if defined(_M_IX86) || defined(__i386__)
     // System::loadTexture's historical interface spells every renderer handle
     // `int`; this particular handle is proven to be an IMemeTexture object.
     return reinterpret_cast<hfe::geom::IMemeTexture*>(
         static_cast<std::uintptr_t>(static_cast<unsigned int>(m_field93c[2])));
+#else
+    return m_system
+        ? static_cast<hfe::menu::Ref2System*>(m_system)->textureFromHandle(m_field93c[2])
+        : nullptr;
+#endif
 }
 
 // 774A60. [INFERRED] void return; the caller discards the incidental draw result.
@@ -1832,6 +1838,7 @@ bool Bf2MenuMapNode::updateCombatAreaTexture(bool measureOnly)
     } else {
         texture = combatAreaTexture();
         mapStatic_A1D0A8 = activeMask;
+        if (!texture) return false;
         texture->beginShape(0);
         texture->applyCanvas(0x500);
     }

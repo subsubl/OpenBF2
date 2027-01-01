@@ -35,6 +35,7 @@ public:
     virtual void drawText(System*, Data*, int elementIndex, const Rect* bounds,
                           const Rect* clip, RenderContext*);         // +4C 838900
     virtual void prepareFont();
+    void prepareFont(System* system);
     virtual void positionGlyph(Rect* output, const GlyphMetrics*,
                                float* x, float* y);
     virtual void positionGlyphInt(Rect* output, const GlyphMetrics*,

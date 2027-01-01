@@ -3,6 +3,7 @@
 #include "BfListBoxData.h"
 #include "DifFontMetadata.h"
 #include "Font.h"
+#include "Ref2System.h"
 #include "../External/BFMeme/Action.h"
 #include "../External/BFMeme/Effect.h"
 #include "../External/BFMeme/Style.h"
@@ -392,9 +393,14 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
     m_rowCount = m_data->getElementCount(system);
     const int selectedRow = m_data->m_row;
 
+#if defined(_M_IX86) || defined(__i386__)
     hfe::menu::Font* const firstFont =
         reinterpret_cast<hfe::menu::Font*>(m_fonts[0]);
-    const std::string firstFontName(firstFont->getName()); // retail has no null guard
+#else
+    hfe::menu::Font* const firstFont =
+        static_cast<hfe::menu::Ref2System*>(system)->fontFromHandle(m_fonts[0]);
+#endif
+    const std::string firstFontName(firstFont ? firstFont->getName() : "");
     float fontScale = 1.0f;
     if (firstFontName.find(".dif", 0, 4) != std::string::npos)
         fontScale = static_cast<hfe::menu::DifFont*>(firstFont)

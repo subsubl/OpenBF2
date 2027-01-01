@@ -2631,17 +2631,8 @@ void BF2Engine::renderMenu(int renderTicks, float renderDt, double wallDelta, bo
     if (std::getenv("BF2_AUTO_JOIN") && menuLogic && menuLogic->getClassId() != CID_MainMenuLogic
         && gameLogic && gameLogic->getGameStatus() == 1)
     {
-        static bool s_autoJoined = false;
-        if (!s_autoJoined)
-        {
-            if (ui::ISwiffHost* h = menuLogic->getSwiffHost())
-            {
-                s_autoJoined = true;
-                MenuEvent autoJoin;
-                autoJoin.type = 15;
-                h->pushEvent(autoJoin);
-            }
-        }
+        deactivateMenu();
+        return;
     }
 
     MenuEvent event;

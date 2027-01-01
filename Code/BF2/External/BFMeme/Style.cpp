@@ -10,6 +10,7 @@
 #include "TypeDescriptor.h"
 #include "../../Menu/Font.h"
 #include "../../Menu/DifFontMetadata.h"
+#include "../../Menu/Ref2System.h"
 #include <cmath>
 #include <cstring>
 #include <new>
@@ -58,6 +59,7 @@ bool Style::streamProperties(System* system, Stream* stream)
 }
 void Style::prepareFont()
 {
+#if defined(_M_IX86) || defined(__i386__)
     hfe::menu::Font* font = reinterpret_cast<hfe::menu::Font*>(m_font);
     std::string name(font->getName());               // no null-font guard in retail
     if (name.find(".dif", 0, 4) != std::string::npos)
@@ -65,6 +67,32 @@ void Style::prepareFont()
     else
         m_scale = 1.0f;
     m_reciprocalScale = static_cast<float>(1.0 / m_scale);
+#else
+    m_scale = 1.0f;
+    m_reciprocalScale = 1.0f;
+#endif
+}
+void Style::prepareFont(System* system)
+{
+#if defined(_M_IX86) || defined(__i386__)
+    (void)system;
+    prepareFont();
+#else
+    hfe::menu::Font* font = system
+        ? static_cast<hfe::menu::Ref2System*>(system)->fontFromHandle(m_font)
+        : 0;
+    if (!font) {
+        m_scale = 1.0f;
+        m_reciprocalScale = 1.0f;
+        return;
+    }
+    std::string name(font->getName());
+    if (name.find(".dif", 0, 4) != std::string::npos)
+        m_scale = static_cast<hfe::menu::DifFont*>(font)->getMetadata()->getScale();
+    else
+        m_scale = 1.0f;
+    m_reciprocalScale = static_cast<float>(1.0 / m_scale);
+#endif
 }
 
 float Style::getCharacterWidth(System* system, int character)
@@ -115,7 +143,7 @@ void Style::drawText(System* system, Data* data, int elementIndex,
     const float lineHeight = system->getFontHeight(m_font);
     penY = static_cast<float>(static_cast<double>(lineHeight) + penY);
     Rect glyphBounds{0.0f, 0.0f, 0.0f, 0.0f, bounds->z};
-    prepareFont();
+    prepareFont(system);
     int index = 0;
     int character = data->getCharacterElement(system, elementIndex, index);
     while (character)

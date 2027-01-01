@@ -43,9 +43,21 @@ namespace memory { void memory_update_modules(const char*) { } }
 #  endif
 #elif !DEDICATED
 #  include <cstdlib>
+#  include <execinfo.h>
+#  include <signal.h>
+#  include <unistd.h>
 #  include <SDL2/SDL.h>
 #  include "../../Menu/IMenuLogic.h"
 #  include "BF2Console.h"
+static void bf2SigsegvHandler(int sig)
+{
+    void* bt[64];
+    int n = backtrace(bt, 64);
+    const char msg[] = "\n=== BF2 SIGSEGV BACKTRACE ===\n";
+    (void)write(STDERR_FILENO, msg, sizeof(msg) - 1);
+    backtrace_symbols_fd(bt, n, STDERR_FILENO);
+    _exit(128 + sig);
+}
 #endif
 
 // Rebuilds the single command-line string the engine expects. The C runtime has already stripped the
@@ -812,6 +824,7 @@ int main(int argc, char** argv)
 // [PLATFORM] The ELF entry point. ELF 0x8052ab0.
 int main(int argc, const char** argv, const char** envp)
 {
+    signal(SIGSEGV, bf2SigsegvHandler);
     dice::hfe::g_system = new dice::hfe::System();   // operator new(40) == 40 bytes on Linux
 
     // Join argv[1..] with spaces, so the rest of the engine can take the same single

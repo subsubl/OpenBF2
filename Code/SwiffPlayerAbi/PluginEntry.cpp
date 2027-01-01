@@ -157,13 +157,18 @@ extern "C" void deinitDll()
     renddx9abi::logf("deinitDll: %d modules", getNoModules());
 
     for (int i = getNoModules() - 1; i >= 0; --i)
-        dllmodules[i]->close();
+        if (dllmodules[i])
+            dllmodules[i]->close();
 
     for (int i = getNoModules() - 1; i >= 0; --i)
     {
+        if (!dllmodules[i])
+            continue;
         classManager->unregisterServer(dllmodules[i]);
+#ifdef _WIN32
         dllmodules[i]->release();
         dllmodules[i] = 0;   // reproduced: nulls the slot (harmless - nothing calls getNoModules after)
+#endif
     }
 
     renddx9abi::logf("deinitDll: done");
