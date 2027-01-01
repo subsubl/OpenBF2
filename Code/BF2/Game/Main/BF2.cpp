@@ -835,6 +835,7 @@ int main(int argc, char** argv)
 int main(int argc, const char** argv, const char** envp)
 {
     signal(SIGSEGV, bf2SigsegvHandler);
+    signal(SIGBUS, bf2SigsegvHandler);
     dice::hfe::g_system = new dice::hfe::System();   // operator new(40) == 40 bytes on Linux
 
     // Join argv[1..] with spaces, so the rest of the engine can take the same single
