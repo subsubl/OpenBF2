@@ -138,20 +138,18 @@ void hudPaint(void* hudManager)                                                 
 // given the host a vector shifted by one word the day its body is written. In this tree the host
 // body is still the empty ObjectManager::getObjectsFromGridNoCullConst [FRONTIER] forwarder
 // (Scene/Object/ObjectManager.cpp), so the query answers nothing in either flavour.
-void objectManagerQueryFrustum(void* frustum488, unsigned int* resultVectorAt469)      // +0x5C
+void objectManagerQueryFrustum(void* frustum488, std::vector<world::IObject*>& out)      // +0x5C
 {
 #if BF2_PLUGIN_ABI_NATIVE
     // reinterpret_cast, as BundledMeshHeight.cpp reaches the same singleton: the published IBase*
     // is the object's start, which is what the raw dispatch assumed too.
     reinterpret_cast<world::ObjectManager*>(objectManager)->getObjectsFromGridNoCullConst(
-        *static_cast<const Frustum*>(frustum488),
-        *reinterpret_cast<std::vector<world::IObject*>*>(resultVectorAt469 + 1), 0, false, 0.0f,
-        0.0f);
+        *static_cast<const Frustum*>(frustum488), out, 0, false, 0.0f, 0.0f);
 #else
     void* om = objectManager;
     typedef void (__fastcall* QueryFn)(void*, void*, void*, void*, int, int, int, int);
     reinterpret_cast<QueryFn>((*static_cast<void***>(om))[23])(
-        om, 0, frustum488, resultVectorAt469, 0, 0, 0, 0);
+        om, 0, frustum488, &out, 0, 0, 0, 0);
 #endif
 }
 
@@ -1954,14 +1952,13 @@ void Renderer::geometryStreamTick()
     Rend::renderViewBuildFrustum(scan, *reinterpret_cast<float*>(vf + 0x1CC),
                                  *reinterpret_cast<float*>(vf + 0x1D0), scanNear, scanFar, m);
 
-    // host ObjectManager vslot +0x5C: query(frustum, &resultVector, 0, 0, 0, 0). The vector
-    // fields live at dwords 469..471 of this object; the host fills them through the engine heap.
-    // Typed in the native flavour with the vector correctly overlaid - see hostCalls (RW-266).
-    hostCalls::objectManagerQueryFrustum(scan, dw + 469);                              // +0x5C
+    // host ObjectManager vslot +0x5C: query(frustum, &resultVector, 0, 0, 0, 0).
+    // Use a real std::vector rather than overlaying 24 bytes onto Renderer's raw dw[470] on x64.
+    static std::vector<world::IObject*> s_streamCandidates;
+    s_streamCandidates.clear();
+    hostCalls::objectManagerQueryFrustum(scan, s_streamCandidates);                    // +0x5C
 
-    unsigned int first = dw[470];
-    unsigned int last  = dw[471];
-    if (first != last)
+    if (!s_streamCandidates.empty())
     {
         RD9_FRONTIER_AT("dice::hfe::dx9rend::Renderer::geometryStreamTick (the host query "
                         "returned objects - the template-touch walk belongs to the unbuilt mesh "

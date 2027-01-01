@@ -1123,9 +1123,45 @@ void ObjectManager::getNoCollisionObjectsFromGrid(const Frustum& frustum,
                                unused, fadeStep);
 }
 
-// [FRONTIER] getObjectsFromGridNoCullConstInternal remains unimplemented. Its separate
-// query omits distance/fade parameters and must not be routed through the culling overload.
-void ObjectManager::getObjectsFromGridNoCullConst(const Frustum&, std::vector<IObject*>&, ObjectPredicator*, bool, float, float) {}
+void ObjectManager::getObjectsFromGridNoCullConst(const Frustum& frustum,
+                                                  std::vector<IObject*>& out,
+                                                  ObjectPredicator* predicator,
+                                                  bool frustumTestEachObject,
+                                                  float, float)
+{
+    m_rendAllVisibleObjects.resize(0);
+    m_rendVisibleObjects.resize(0);
+    out.resize(0);
+
+    if (m_gridCuller)
+        m_gridCuller->getObjects(frustum, m_rendVisibleObjects,
+                                 m_rendAllVisibleObjects, predicator);
+    if (m_quadTreeCuller)
+        m_quadTreeCuller->getObjects(frustum, m_rendVisibleObjects,
+                                     m_rendAllVisibleObjects, predicator);
+
+    g_rendWhollyVisibleCount += static_cast<unsigned int>(m_rendAllVisibleObjects.size());
+
+    for (std::vector<IObject*>::const_iterator it = m_rendAllVisibleObjects.begin();
+         it != m_rendAllVisibleObjects.end(); ++it)
+    {
+        IObject* const object = *it;
+        if (frustumTestEachObject)
+        {
+            const float radius = object->getVisualBoundingRadius();
+            if (!frustum.inside(object->getAbsolutePosition(), radius))
+                continue;
+        }
+        m_rendVisibleObjects.push_back(object);
+    }
+
+    out.reserve(m_rendVisibleObjects.size());
+    for (std::vector<IObject*>::const_iterator it = m_rendVisibleObjects.begin();
+         it != m_rendVisibleObjects.end(); ++it)
+    {
+        out.push_back(*it);
+    }
+}
 // Appends swept-line candidates in culler order, without sorting or deduplication.
 // testCollisionMesh enables exact intersection; firstHit stops after the first accepted result.
 // [PLATFORM] Use typed dispatch because the logical method has different caller-facing slots across ports.
