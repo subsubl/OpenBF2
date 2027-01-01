@@ -1961,12 +1961,13 @@ void* EffectManager::compileEffect(const vc71::string& name, int unused, void** 
                 raRelease(errors);
 
                 unsigned long passFlags = flags;      // the shipped body passes a copy by pointer
+                const unsigned long createFlags = flags | (m_byte62 ? 0x800u : 0u);
+#ifdef _WIN32
                 void* const blob = compileEffectSource(
                     reinterpret_cast<const char*>(source), sourceLen, defines, &passFlags, &errors);
                 if (!blob)
                     continue;
 
-                const unsigned long createFlags = flags | (m_byte62 ? 0x800u : 0u);
                 raRelease(errors);
 
                 const long hr = D3DXCreateEffect(
@@ -1974,6 +1975,16 @@ void* EffectManager::compileEffect(const vc71::string& name, int unused, void** 
                     ::renddx9abi::d3dxSlot<RaBufGetPointerFn>(blob, 0x0C)(blob),
                     ::renddx9abi::d3dxSlot<RaBufGetSizeFn>(blob, 0x10)(blob),
                     0, 0, createFlags, m_effectPool, &effect, &errors);
+#else
+                (void)passFlags;
+                void* const blob = 0;
+                raRelease(errors);
+
+                const long hr = D3DXCreateEffect(
+                    m_device,
+                    source, sourceLen,
+                    defines, m_sub, createFlags, m_effectPool, &effect, &errors);
+#endif
 
                 // NOT reproduced, AND nothing IS lost. 0x1003573D and 0x10035743 call
                 // DXGetErrorStringA (sub_1005F380, 48,672 B) and DXGetErrorDescription9A
@@ -1982,7 +1993,11 @@ void* EffectManager::compileEffect(const vc71::string& name, int unused, void** 
                 (void)hr;
 
                 if (!effect)
+                {
+                    if (blob)
+                        ::renddx9abi::d3dxSlot<RaBufReleaseFn>(blob, 0x08)(blob);
                     continue;
+                }
 
                 ::renddx9abi::d3dxSlot<RaFxFindNextValidTechniqueFn>(effect, 0xF4)(
                     effect, 0, &technique);
@@ -1991,12 +2006,16 @@ void* EffectManager::compileEffect(const vc71::string& name, int unused, void** 
                 if (technique)
                 {
                     g_anyEffectCompiled = 1;                  // byte_1023D950
-                    writeEffectCache(blob, cachePath);
-                    ::renddx9abi::d3dxSlot<RaBufReleaseFn>(blob, 0x08)(blob);
+                    if (blob)
+                    {
+                        writeEffectCache(blob, cachePath);
+                        ::renddx9abi::d3dxSlot<RaBufReleaseFn>(blob, 0x08)(blob);
+                    }
                     goto compiled;
                 }
 
-                ::renddx9abi::d3dxSlot<RaBufReleaseFn>(blob, 0x08)(blob);
+                if (blob)
+                    ::renddx9abi::d3dxSlot<RaBufReleaseFn>(blob, 0x08)(blob);
                 raRelease(effect);
             }
             ++vsIndex;

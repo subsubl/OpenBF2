@@ -632,7 +632,7 @@ struct map_node_u32
     map_node_u32* parent;      // +0x04
     map_node_u32* right;       // +0x08
     unsigned int  key;         // +0x0C
-    alignas(void*) unsigned char value[sizeof(void*) + 16];   // +0x10
+    alignas(void*) unsigned char value[sizeof(void*) * 5];   // 20 B on x86, 40 B on x64 (StreamDeclarationRecord)
     unsigned char color;       // +0x24  1 == black
     unsigned char isNil;       // +0x25
     unsigned char pad[2];      // +0x26

@@ -887,7 +887,12 @@ void staticMeshAssignTexture(void*& slot, dx9rend::EngineTexture* incoming)
 // This shares storage with normalUnpack.value[2]; the shader uses only its first two components.
 dx9rend::Ra::RaShader*& staticMeshMaterialShader(unsigned char* material)
 {
+#if defined(_M_IX86) || defined(__i386__)
     return *reinterpret_cast<dx9rend::Ra::RaShader**>(material + 0x178);
+#else
+    return *reinterpret_cast<dx9rend::Ra::RaShader**>(
+        reinterpret_cast<StaticMeshMaterial*>(material)->m_parameters + (0x178 - 0x2C) * 2);
+#endif
 }
 
 // The IDirect3DBaseTexture9 the lightmap holder of a render entry keeps, with COM reference
@@ -2527,7 +2532,7 @@ void StaticMesh::drawVanilla()
             }
 
             dx9rend::RenderQueueEntry* const entry = dx9rend::renderEntryPoolAcquire();
-            entry->materialParameters = material + 0x2C;
+            entry->materialParameters = reinterpret_cast<StaticMeshMaterial*>(material)->m_parameters;
             entry->material           = material;
             entry->objectParameters   = &op;
 
@@ -2718,7 +2723,7 @@ void StaticMesh::drawVanilla()
                             static_cast<dx9rend::Ra::RaLightRecord*>(
                                 lightEntry->lightArray.lights.value);
                         lightEntry->material           = material;
-                        lightEntry->materialParameters = material + 0x2C;
+                        lightEntry->materialParameters = reinterpret_cast<StaticMeshMaterial*>(material)->m_parameters;
                         lightEntry->objectParameters   = &op;
                         lightEntry->shader             = staticMeshMaterialShader(material);
                         *destination = reinterpret_cast<const dx9rend::Ra::RaLightRecord*>(

@@ -406,6 +406,7 @@ struct ParamSlot
     UINT elements = 0;
     UINT bytes = 0;
     std::vector<unsigned char> data;
+    std::vector<std::string> stringElements;
     IDirect3DBaseTexture9* texture = 0;
     bool isTexture = false;
     std::string samplerTextureLower;
@@ -467,6 +468,10 @@ bool classifyHlslType(const std::string& rawType, D3DXPARAMETER_CLASS& outClass,
     if (t == "sampler" || t == "sampler2d" || t == "samplercube" || t == "sampler3d" || t == "sampler1d")
     {
         outClass = D3DXPC_OBJECT; outType = D3DXPT_SAMPLER; outIsTexture = true; outBytes = 0; return true;
+    }
+    if (t == "string")
+    {
+        outClass = D3DXPC_OBJECT; outType = D3DXPT_STRING; outBytes = 0; return true;
     }
     return false;
 }
@@ -628,6 +633,25 @@ void parseGlobalParameters(const std::string& hlsl, std::vector<ParamSlot>& outP
                         }
                         if (!semTok.empty() && slot.semantic.empty())
                             slot.semantic = semTok;
+                    }
+                    if (slot.paramType == D3DXPT_STRING)
+                    {
+                        size_t eq = stmt.find('=');
+                        if (eq != std::string::npos)
+                        {
+                            size_t qpos = eq + 1;
+                            while (qpos < stmt.size())
+                            {
+                                size_t q1 = stmt.find('"', qpos);
+                                if (q1 == std::string::npos) break;
+                                size_t q2 = stmt.find('"', q1 + 1);
+                                if (q2 == std::string::npos) break;
+                                slot.stringElements.push_back(stmt.substr(q1 + 1, q2 - q1 - 1));
+                                qpos = q2 + 1;
+                            }
+                            if (!slot.stringElements.empty())
+                                slot.elements = static_cast<UINT>(slot.stringElements.size());
+                        }
                     }
                     if (slot.paramType == D3DXPT_SAMPLER)
                     {
@@ -1175,7 +1199,17 @@ bool compileStageToD3dbc(const std::string& hlsl, const std::string& profile,
             std::fclose(f);
         }
     }
-    const int ret = vkd3d_shader_compile(&info, &outCode, &messages);
+    int ret = vkd3d_shader_compile(&info, &outCode, &messages);
+    if (ret != VKD3D_OK && profile == "vs_2_0" && messages &&
+        std::strstr(messages, "E9015") != 0)
+    {
+        // vkd3d-shader's HLSL register allocator can spill past vs_2_0's 12 temp regs
+        // (r0..r11) on complex RaShaderSTM permutations; retry with vs_3_0 (32 temp regs).
+        vkd3d_shader_free_messages(messages);
+        messages = 0;
+        hlslInfo.profile = "vs_3_0";
+        ret = vkd3d_shader_compile(&info, &outCode, &messages);
+    }
     if (ret != VKD3D_OK && messages && messages[0])
     {
         static int s_errLogged = 0;
@@ -1346,7 +1380,13 @@ public:
             std::fprintf(stderr, "[DIAG-FX] GetParameterBySemantic(matVIEWPROJ) -> NOT FOUND! params=%zu\n", m_params.size());
         return getOrCreateParam(semantic);
     }
-    D3DXHANDLE STDMETHODCALLTYPE GetParameterElement(D3DXHANDLE, UINT) override { return 0; }
+    D3DXHANDLE STDMETHODCALLTYPE GetParameterElement(D3DXHANDLE h, UINT index) override
+    {
+        ParamSlot* p = findParam(h);
+        if (p && p->paramType == D3DXPT_STRING && index < p->stringElements.size())
+            return reinterpret_cast<D3DXHANDLE>(&p->stringElements[index]);
+        return 0;
+    }
     D3DXHANDLE STDMETHODCALLTYPE GetTechnique(UINT index) override
     {
         return (index < m_techs.size()) ? makeTechHandle(index) : 0;
@@ -1492,7 +1532,26 @@ public:
     }
     HRESULT STDMETHODCALLTYPE GetMatrixTransposePointerArray(D3DXHANDLE, D3DXMATRIX**, UINT) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE SetString(D3DXHANDLE, const char*) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE GetString(D3DXHANDLE, const char** s) override { if (s) *s = ""; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetString(D3DXHANDLE h, const char** s) override
+    {
+        if (!s) return E_INVALIDARG;
+        *s = "";
+        if (!h) return S_OK;
+        for (const auto& kv : m_params)
+        {
+            const ParamSlot& p = kv.second;
+            if (p.paramType != D3DXPT_STRING) continue;
+            for (const auto& str : p.stringElements)
+            {
+                if (h == reinterpret_cast<D3DXHANDLE>(&str))
+                {
+                    *s = str.c_str();
+                    return S_OK;
+                }
+            }
+        }
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE SetTexture(D3DXHANDLE h, IDirect3DBaseTexture9* tex) override
     {
         ParamSlot* p = findParam(h);
@@ -1572,6 +1631,27 @@ public:
             const char* v = std::getenv("BF2_DEV_DIAG");
             s_devDiag = (v && v[0] && v[0] != '0') ? 1 : 0;
         }
+        if (s_devDiag && t->name.find("Terrain") == std::string::npos && t->name.find("Sky") == std::string::npos && t->name != "Shape" && t->name != "Line" && t->name != "Regular")
+        {
+            static int s_raBpLog = 0;
+            if (++s_raBpLog <= 5)
+            {
+                std::fprintf(stderr, "[vkd3d-fx] RA BeginPass #%d tech=%s pass=%u vs=%p ps=%p rs=%zu prs=%zu ss=%zu tex=%zu vsC=%zu psC=%zu\n",
+                             s_raBpLog, t->name.c_str(), passIdx,
+                             static_cast<void*>(p.vs), static_cast<void*>(p.ps),
+                             p.renderStates.size(), p.paramRenderStates.size(), p.samplerStates.size(), p.textures.size(),
+                             p.vsConstants.size(), p.psConstants.size());
+                for (const auto& b : p.vsConstants)
+                {
+                    auto it = m_params.find(b.nameLower);
+                    const size_t sz = (it != m_params.end()) ? it->second.data.size() : 0;
+                    const float* f = (sz >= 16) ? reinterpret_cast<const float*>(it->second.data.data()) : 0;
+                    std::fprintf(stderr, "  [RA vsC] name=%s set=%u reg=%u cnt=%u sz=%zu f=(%.3f,%.3f,%.3f,%.3f)\n",
+                                 b.nameLower.c_str(), b.registerSet, b.registerIndex, b.registerCount, sz,
+                                 f ? f[0] : 0.0f, f ? f[1] : 0.0f, f ? f[2] : 0.0f, f ? f[3] : 0.0f);
+                }
+            }
+        }
         if (s_devDiag && (s_bpLog < 8 || t->name.find("Terrain") != std::string::npos || t->name.find("Sky") != std::string::npos) && s_bpLog < 40)
         {
             ++s_bpLog;
@@ -1642,6 +1722,35 @@ public:
             {
                 applyParamStates(t->passes[static_cast<size_t>(m_activePass)]);
                 applyConstants(t->passes[static_cast<size_t>(m_activePass)]);
+                static int s_raCcLog = 0;
+                if (std::getenv("BF2_DEV_DIAG") && s_raCcLog < 3 &&
+                    t->name.find("Terrain") == std::string::npos && t->name.find("Sky") == std::string::npos &&
+                    t->name != "Shape" && t->name != "Line" && t->name != "Regular")
+                {
+                    ++s_raCcLog;
+                    const ParsedPass& p = t->passes[static_cast<size_t>(m_activePass)];
+                    std::fprintf(stderr, "[vkd3d-fx] RA CommitChanges #%d tech=%s vs=%p ps=%p vsC=%zu psC=%zu\n",
+                                 s_raCcLog, t->name.c_str(), static_cast<void*>(p.vs), static_cast<void*>(p.ps),
+                                 p.vsConstants.size(), p.psConstants.size());
+                    for (const auto& b : p.vsConstants)
+                    {
+                        auto it = m_params.find(b.nameLower);
+                        const size_t sz = (it != m_params.end()) ? it->second.data.size() : 0;
+                        const float* f = (sz >= 16) ? reinterpret_cast<const float*>(it->second.data.data()) : 0;
+                        std::fprintf(stderr, "  [CC vsC] name=%s set=%u reg=%u cnt=%u sz=%zu f=(%.3f,%.3f,%.3f,%.3f)\n",
+                                     b.nameLower.c_str(), b.registerSet, b.registerIndex, b.registerCount, sz,
+                                     f ? f[0] : 0.0f, f ? f[1] : 0.0f, f ? f[2] : 0.0f, f ? f[3] : 0.0f);
+                    }
+                    for (const auto& b : p.psConstants)
+                    {
+                        if (b.registerSet == 3)
+                        {
+                            IDirect3DBaseTexture9* tex = resolveTexture(b.nameLower);
+                            std::fprintf(stderr, "  [CC psTex] name=%s reg=%u tex=%p\n",
+                                         b.nameLower.c_str(), b.registerIndex, static_cast<void*>(tex));
+                        }
+                    }
+                }
             }
         }
         return S_OK;

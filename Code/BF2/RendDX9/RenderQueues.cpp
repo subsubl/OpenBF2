@@ -83,81 +83,124 @@ static_assert(sizeof(RaShaderConstants) == 0xAFC,
 // ID3DXEffect is a COM-style interface: the PE inner calls push the interface pointer as the first
 // stack argument and dispatch with __stdcall, even though these outer record binders are ordinary
 // __thiscall members.
-typedef int (__stdcall* EffectSetFloatFn)(void*, int, unsigned int);
-typedef int (__stdcall* EffectSetIntFn)(void*, int, unsigned int);
-typedef int (__stdcall* EffectSetFloatArrayFn)(void*, int, const float*, unsigned int);
-typedef int (__stdcall* EffectSetVectorFn)(void*, int, const float*);
-typedef int (__stdcall* EffectSetTextureFn)(void*, int, IDirect3DBaseTexture9*);
+typedef int (__stdcall* EffectSetFloatFn)(void*, void*, float);
+typedef int (__stdcall* EffectSetIntFn)(void*, void*, int);
+typedef int (__stdcall* EffectSetFloatArrayFn)(void*, void*, const float*, unsigned int);
+typedef int (__stdcall* EffectSetVectorFn)(void*, void*, const float*);
+typedef int (__stdcall* EffectSetTextureFn)(void*, void*, IDirect3DBaseTexture9*);
 
-int __fastcall raBindVec4(void* self, void*, void* effect, int handle)
+inline float raReadWordFloat(const std::uintptr_t* words, unsigned int idx)
+{
+    unsigned int bits = static_cast<unsigned int>(words[idx]);
+    float f = 0.0f;
+    ::memcpy(&f, &bits, sizeof(f));
+    return f;
+}
+
+int __fastcall raBindVec4(void* self, void*, void* effect, void* handle)
 {
     void* const* const table = *static_cast<void* const* const*>(effect);
+#if defined(_M_IX86) || defined(__i386__)
     return reinterpret_cast<EffectSetVectorFn>(table[0x88 / 4])(
         effect, handle, reinterpret_cast<const float*>(
             static_cast<unsigned char*>(self) + 4));
+#else
+    const std::uintptr_t* const words = static_cast<const std::uintptr_t*>(self);
+    float tmp[4] = { raReadWordFloat(words, 1), raReadWordFloat(words, 2),
+                     raReadWordFloat(words, 3), raReadWordFloat(words, 4) };
+    return reinterpret_cast<EffectSetVectorFn>(table[0x88 / 4])(effect, handle, tmp);
+#endif
 }
 
-int __fastcall raBindTexture(void* self, void*, void* effect, int handle)
+int __fastcall raBindTexture(void* self, void*, void* effect, void* handle)
 {
     IDirect3DBaseTexture9* const texture = *reinterpret_cast<IDirect3DBaseTexture9**>(
-        static_cast<unsigned char*>(self) + 4);
+        static_cast<unsigned char*>(self) + sizeof(void*));
     void* const* const table = *static_cast<void* const* const*>(effect);
     return reinterpret_cast<EffectSetTextureFn>(table[0xD0 / 4])(
         effect, handle, texture);
 }
 
-int __fastcall raBindFloat(void* self, void*, void* effect, int handle)
+int __fastcall raBindFloat(void* self, void*, void* effect, void* handle)
 {
-    const unsigned int value = *reinterpret_cast<const unsigned int*>(
+#if defined(_M_IX86) || defined(__i386__)
+    const float value = *reinterpret_cast<const float*>(
         static_cast<unsigned char*>(self) + 4);
+#else
+    const float value = raReadWordFloat(static_cast<const std::uintptr_t*>(self), 1);
+#endif
     void* const* const table = *static_cast<void* const* const*>(effect);
     return reinterpret_cast<EffectSetFloatFn>(table[0x78 / 4])(
         effect, handle, value);
 }
 
-int __fastcall raBindVec3(void* self, void*, void* effect, int handle)
+int __fastcall raBindVec3(void* self, void*, void* effect, void* handle)
 {
     void* const* const table = *static_cast<void* const* const*>(effect);
+#if defined(_M_IX86) || defined(__i386__)
     return reinterpret_cast<EffectSetFloatArrayFn>(table[0x80 / 4])(
         effect, handle, reinterpret_cast<const float*>(
             static_cast<unsigned char*>(self) + 4), 3);
+#else
+    const std::uintptr_t* const words = static_cast<const std::uintptr_t*>(self);
+    float tmp[3] = { raReadWordFloat(words, 1), raReadWordFloat(words, 2),
+                     raReadWordFloat(words, 3) };
+    return reinterpret_cast<EffectSetFloatArrayFn>(table[0x80 / 4])(effect, handle, tmp, 3);
+#endif
 }
 
-int __fastcall raBindVec2(void* self, void*, void* effect, int handle)
+int __fastcall raBindVec2(void* self, void*, void* effect, void* handle)
 {
     void* const* const table = *static_cast<void* const* const*>(effect);
+#if defined(_M_IX86) || defined(__i386__)
     return reinterpret_cast<EffectSetFloatArrayFn>(table[0x80 / 4])(
         effect, handle, reinterpret_cast<const float*>(
             static_cast<unsigned char*>(self) + 4), 2);
+#else
+    const std::uintptr_t* const words = static_cast<const std::uintptr_t*>(self);
+    float tmp[2] = { raReadWordFloat(words, 1), raReadWordFloat(words, 2) };
+    return reinterpret_cast<EffectSetFloatArrayFn>(table[0x80 / 4])(effect, handle, tmp, 2);
+#endif
 }
 
 typedef float* (__fastcall* TransformVec3Fn)(float*, const float*);
 
-int __fastcall raBindTransformedVec3(void* self, void*, void* effect, int handle)
+int __fastcall raBindTransformedVec3(void* self, void*, void* effect, void* handle)
 {
-    const unsigned int* const fields = static_cast<const unsigned int*>(self);
-    const float* const source = reinterpret_cast<const float*>(fields[1] + 4);
+    const std::uintptr_t* const fields = static_cast<const std::uintptr_t*>(self);
     const TransformVec3Fn transform = reinterpret_cast<TransformVec3Fn>(fields[2]);
     float transformed[3];
+#if defined(_M_IX86) || defined(__i386__)
+    const float* const source = reinterpret_cast<const float*>(fields[1] + 4);
     transform(transformed, source);
+#else
+    const std::uintptr_t* const srcWords = reinterpret_cast<const std::uintptr_t*>(fields[1]);
+    float source[3] = { raReadWordFloat(srcWords, 1), raReadWordFloat(srcWords, 2),
+                        raReadWordFloat(srcWords, 3) };
+    transform(transformed, source);
+#endif
     void* const* const table = *static_cast<void* const* const*>(effect);
     return reinterpret_cast<EffectSetFloatArrayFn>(table[0x80 / 4])(
         effect, handle, transformed, 3);
 }
 
-int __fastcall raBindInt(void* self, void*, void* effect, int handle)
+int __fastcall raBindInt(void* self, void*, void* effect, void* handle)
 {
-    const unsigned int value = *reinterpret_cast<const unsigned int*>(
+#if defined(_M_IX86) || defined(__i386__)
+    const int value = *reinterpret_cast<const int*>(
         static_cast<unsigned char*>(self) + 4);
+#else
+    const int value = static_cast<int>(static_cast<const std::uintptr_t*>(self)[1]);
+#endif
     void* const* const table = *static_cast<void* const* const*>(effect);
     return reinterpret_cast<EffectSetIntFn>(table[0x68 / 4])(
         effect, handle, value);
 }
 
-int __fastcall raBindEngineTexture(void* self, void*, void* effect, int handle)
+int __fastcall raBindEngineTexture(void* self, void*, void* effect, void* handle)
 {
     EngineTexture* const texture = *reinterpret_cast<EngineTexture**>(
-        static_cast<unsigned char*>(self) + 4);
+        static_cast<unsigned char*>(self) + sizeof(void*));
     if (!texture)
         return 0;
     void* const* const table = *static_cast<void* const* const*>(effect);
@@ -407,7 +450,11 @@ void initializeRaConstantRegistry()
     {
         const vc71::string name(kRaConstantMetadata[i].name);
         names.push_back(name);
+#if defined(_M_IX86) || defined(__i386__)
         offsets.push_back(kRaConstantMetadata[i].offset);
+#else
+        offsets.push_back(kRaConstantMetadata[i].offset * 2u);
+#endif
     }
 }
 
@@ -740,9 +787,15 @@ struct RenderEntryFartherFirst
 // both walks dispatch it.
 inline bool materialApplyStreams(void* material, Ra::RaShader* shader)
 {
+#ifdef _WIN32
     typedef unsigned char (__fastcall* ApplyStreamsFn)(void*, void*, void*);
     return reinterpret_cast<ApplyStreamsFn>((*static_cast<void***>(material))[1])(
         material, 0, shader) != 0;
+#else
+    typedef bool (*ApplyStreamsFn)(void*, void*);
+    return reinterpret_cast<ApplyStreamsFn>((*static_cast<void***>(material))[1])(
+        material, shader);
+#endif
 }
 
 // A queue's own +0x04 (add), by slot, as the first-person walk's fallback dispatches it.
@@ -836,6 +889,12 @@ void RenderQueue::drawWalkDefault()
             shader->m_queueProfiler = reinterpret_cast<unsigned char*>(this) + 0x10;
             shaderChanged = true;
             passCount = shader->begin(e);                          // +0x08
+            {
+                static int s_dwLog = 0;
+                if (std::getenv("BF2_DEV_DIAG") && ++s_dwLog <= 10)
+                    std::fprintf(stderr, "[DIAG-RQ] drawWalk #%d shader=%p passCount=%u mat=%p\n",
+                                 s_dwLog, shader, passCount, e->material);
+            }
             if (passCount)
                 begunPass = 0;
         }
@@ -862,6 +921,10 @@ void RenderQueue::drawWalkDefault()
                     shaderChanged = false;
                     lastMaterial  = e->material;
                     draw = materialApplyStreams(e->material, shader);   // material +0x04
+                    static int s_msLog = 0;
+                    if (std::getenv("BF2_DEV_DIAG") && ++s_msLog <= 10)
+                        std::fprintf(stderr, "[DIAG-RQ] materialApplyStreams #%d -> %d mat=%p shader=%p\n",
+                                     s_msLog, (int)draw, e->material, shader);
                 }
 
                 if (draw)
@@ -1227,6 +1290,18 @@ void raShaderConstantsSetEngineTexture(unsigned int holderOffset, EngineTexture*
         static_cast<RaShaderConstants*>(g_raShaderConstants), holderOffset, texture);
 }
 
+inline void raConstSetFloats(RaShaderConstants* constants, unsigned int win32Offset,
+                             const float* src, unsigned int count)
+{
+#if defined(_M_IX86) || defined(__i386__)
+    ::memcpy(reinterpret_cast<unsigned char*>(constants) + win32Offset,
+             src, count * sizeof(float));
+#else
+    for (unsigned int i = 0; i < count; ++i)
+        constants->words[(win32Offset / 4u) + i] = floatWord(src[i]);
+#endif
+}
+
 // sub_10014930 is EngineTexture::baseTexture and sub_100846A0 reads
 // the low 16 bits of width/height to form the half-texel offset. The two Vec4 records are copied on
 // every world pass, but their backing values are initialized only once behind bits 0 and 1.
@@ -1263,10 +1338,8 @@ void raShaderConstantsSetAccumulationMap(EngineTexture* texture)
         g_accumulationProjectionOffset[1] = offsetY;
     }
 
-    ::memcpy(reinterpret_cast<unsigned char*>(constants) + 0x294,
-             g_accumulationProjectionScale, sizeof(g_accumulationProjectionScale));
-    ::memcpy(reinterpret_cast<unsigned char*>(constants) + 0x2A8,
-             g_accumulationProjectionOffset, sizeof(g_accumulationProjectionOffset));
+    raConstSetFloats(constants, 0x294u, g_accumulationProjectionScale, 4u);
+    raConstSetFloats(constants, 0x2A8u, g_accumulationProjectionOffset, 4u);
 }
 
 // The Hemi texture is an EngineTexture record (holder +0x134), not a
@@ -1278,16 +1351,14 @@ void raShaderConstantsSetHemiMapTexture(EngineTexture* texture)
 
 void raShaderConstantsSetHemiMapInfo(const float constants[4])
 {
-    ::memcpy(static_cast<unsigned char*>(g_raShaderConstants) + 0x140,
-             constants, 4u * sizeof(float));
+    raConstSetFloats(static_cast<RaShaderConstants*>(g_raShaderConstants), 0x140u, constants, 4u);
 }
 
 // Updates shader fog color and persistent fixed-function fog state.
 // RGB bytes truncate toward zero; packed alpha is always opaque.
 void raShaderConstantsSetFogColor(const float rgbw[4])
 {
-    unsigned char* const block = static_cast<unsigned char*>(g_raShaderConstants);
-    ::memcpy(block + 0xBC, rgbw, 4u * sizeof(float));
+    raConstSetFloats(static_cast<RaShaderConstants*>(g_raShaderConstants), 0xBCu, rgbw, 4u);
 
     unsigned int packed =
         static_cast<unsigned int>(static_cast<int>(rgbw[0] * 255.0f)) | 0xFFFFFF00u;
@@ -1301,22 +1372,19 @@ void raShaderConstantsSetFogColor(const float rgbw[4])
 // sub_10037F60 - FogRange (+0xA8..+0xB4): the four calcFog coefficients, `w*xy + zw`.
 void raShaderConstantsSetFogRange(const float range[4])
 {
-    ::memcpy(static_cast<unsigned char*>(g_raShaderConstants) + 0xA8,
-             range, 4u * sizeof(float));
+    raConstSetFloats(static_cast<RaShaderConstants*>(g_raShaderConstants), 0xA8u, range, 4u);
 }
 
 // sub_10038110 - WaterFogRange (+0xF8..+0x104).
 void raShaderConstantsSetWaterFogRange(const float range[4])
 {
-    ::memcpy(static_cast<unsigned char*>(g_raShaderConstants) + 0xF8,
-             range, 4u * sizeof(float));
+    raConstSetFloats(static_cast<RaShaderConstants*>(g_raShaderConstants), 0xF8u, range, 4u);
 }
 
 // sub_10038140 - WaterFogColor (+0x10C..+0x114), a Vec3 holder.
 void raShaderConstantsSetWaterFogColor(const float rgb[3])
 {
-    ::memcpy(static_cast<unsigned char*>(g_raShaderConstants) + 0x10C,
-             rgb, 3u * sizeof(float));
+    raConstSetFloats(static_cast<RaShaderConstants*>(g_raShaderConstants), 0x10Cu, rgb, 3u);
 }
 
 // Terrain::setupWater (0x100DA210) stores four floats at +0x168, +0x170, +0x178 and +0x180: the
@@ -1324,11 +1392,11 @@ void raShaderConstantsSetWaterFogColor(const float rgb[3])
 // (364), uvLevelAddY (372) and uvLevelMulY (380) - the heightmap's world extent as a UV mapping.
 void raShaderConstantsSetUvLevel(float addX, float mulX, float addY, float mulY)
 {
-    unsigned char* const raw = static_cast<unsigned char*>(g_raShaderConstants);
-    *reinterpret_cast<float*>(raw + 0x168) = addX;
-    *reinterpret_cast<float*>(raw + 0x170) = mulX;
-    *reinterpret_cast<float*>(raw + 0x178) = addY;
-    *reinterpret_cast<float*>(raw + 0x180) = mulY;
+    RaShaderConstants* const constants = static_cast<RaShaderConstants*>(g_raShaderConstants);
+    raConstSetFloats(constants, 0x168u, &addX, 1u);
+    raConstSetFloats(constants, 0x170u, &mulX, 1u);
+    raConstSetFloats(constants, 0x178u, &addY, 1u);
+    raConstSetFloats(constants, 0x180u, &mulY, 1u);
 }
 
 // The owned texture of an EngineTexture holder - the word after its vptr. Terrain::setupWater
@@ -1452,6 +1520,10 @@ void renderQueueEnqueue(RenderQueueEntry* entry, bool transparent, bool firstPer
     else
         queue = static_cast<RenderQueue*>(entry->shader->queue());
 
+    static int s_enqLog = 0;
+    if (std::getenv("BF2_DEV_DIAG") && ++s_enqLog <= 10)
+        std::fprintf(stderr, "[DIAG-RQ] enqueue #%d idx=%u entry=%p shader=%p queue=%p\n",
+                     s_enqLog, index, entry, entry->shader, queue);
     queue->add(entry);     // through the queue's vtable slot +0x04 in the shipped code
 }
 

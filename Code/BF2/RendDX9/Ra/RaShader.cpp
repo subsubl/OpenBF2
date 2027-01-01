@@ -228,12 +228,17 @@ void raRegisterNames(vc71::vector_layout& offsets, vc71::vector_layout& names,
 
 const RaParameterName kRaLightingNames[11] =
 {
-    { "TerrainLightMap",      28 }, { "LightMap",             36 },
-    { "LightMapOffset",       44 }, { "MatBones",             64 },
-    { "OverGrowthAmbient",    76 }, { "ShadowViewProj",       96 },
-    { "ShadowViewProjArray", 164 }, { "ClampViewProjArray",  184 },
-    { "ShadowPosArray",      204 }, { "ShadowSizeArray",     224 },
-    { "ShadowCount",         244 }
+    { "TerrainLightMap",     static_cast<int>(offsetof(RaLightingParameters, terrainLightMap)) },
+    { "LightMap",            static_cast<int>(offsetof(RaLightingParameters, lightMap)) },
+    { "LightMapOffset",      static_cast<int>(offsetof(RaLightingParameters, lightMapOffset)) },
+    { "MatBones",            static_cast<int>(offsetof(RaLightingParameters, matBones)) },
+    { "OverGrowthAmbient",   static_cast<int>(offsetof(RaLightingParameters, overGrowthAmbient)) },
+    { "ShadowViewProj",      static_cast<int>(offsetof(RaLightingParameters, shadowViewProj)) },
+    { "ShadowViewProjArray", static_cast<int>(offsetof(RaLightingParameters, shadowViewProjArray)) },
+    { "ClampViewProjArray",  static_cast<int>(offsetof(RaLightingParameters, clampViewProjArray)) },
+    { "ShadowPosArray",      static_cast<int>(offsetof(RaLightingParameters, shadowPosArray)) },
+    { "ShadowSizeArray",     static_cast<int>(offsetof(RaLightingParameters, shadowSizeArray)) },
+    { "ShadowCount",         static_cast<int>(offsetof(RaLightingParameters, shadowCount)) }
 };
 
 
@@ -241,14 +246,21 @@ const RaParameterName kRaLightingNames[11] =
 
 const RaParameterName kRaObjectNames[15] =
 {
-    { "World",                 8 }, { "ViewProjection",       76 },
-    { "WorldViewProjection", 144 }, { "ShadowProjMat",       212 },
-    { "ShadowOccProjMat",    280 }, { "ShadowTrapMat",       348 },
-    { "GeomBones",           416 }, { "Transparency",        428 },
-    { "ObjectSpaceCamPos",   436 }, { "WindSpeed",           456 },
-    { "WindDir",             464 }, { "UserData",            480 },
-    { "HeightOverTerrain",   500 }, { "HemiMapSkyColor",     508 },
-    { "ObjectSpaceWorldUp",  528 }
+    { "World",               static_cast<int>(offsetof(RaObjectParameters, world)) },
+    { "ViewProjection",      static_cast<int>(offsetof(RaObjectParameters, viewProjection)) },
+    { "WorldViewProjection", static_cast<int>(offsetof(RaObjectParameters, worldViewProjection)) },
+    { "ShadowProjMat",       static_cast<int>(offsetof(RaObjectParameters, shadowProjMat)) },
+    { "ShadowOccProjMat",    static_cast<int>(offsetof(RaObjectParameters, shadowOccProjMat)) },
+    { "ShadowTrapMat",       static_cast<int>(offsetof(RaObjectParameters, shadowTrapMat)) },
+    { "GeomBones",           static_cast<int>(offsetof(RaObjectParameters, geomBones)) },
+    { "Transparency",        static_cast<int>(offsetof(RaObjectParameters, transparency)) },
+    { "ObjectSpaceCamPos",   static_cast<int>(offsetof(RaObjectParameters, objectSpaceCamPos)) },
+    { "WindSpeed",           static_cast<int>(offsetof(RaObjectParameters, windSpeed)) },
+    { "WindDir",             static_cast<int>(offsetof(RaObjectParameters, windDir)) },
+    { "UserData",            static_cast<int>(offsetof(RaObjectParameters, userData)) },
+    { "HeightOverTerrain",   static_cast<int>(offsetof(RaObjectParameters, heightOverTerrain)) },
+    { "HemiMapSkyColor",     static_cast<int>(offsetof(RaObjectParameters, hemiMapSkyColor)) },
+    { "ObjectSpaceWorldUp",  static_cast<int>(offsetof(RaObjectParameters, objectSpaceWorldUp)) }
 };
 
 
@@ -256,7 +268,8 @@ const RaParameterName kRaObjectNames[15] =
 
 const RaParameterName kRaLightArrayNames[2] =
 {
-    { "Lights", 8 }, { "Lights_1X", 16 }
+    { "Lights",    static_cast<int>(offsetof(RaLightArrayParameters, lights)) },
+    { "Lights_1X", static_cast<int>(offsetof(RaLightArrayParameters, lights1xVptr)) }
 };
 
 
@@ -281,7 +294,7 @@ template <typename Fn> inline Fn d3dxFn(void* effect, unsigned int byteOffset)
 
 inline unsigned char* holderPayload(void* self)
 {
-    return static_cast<unsigned char*>(self) + 4;
+    return static_cast<unsigned char*>(self) + sizeof(void*);
 }
 
 // off_101E1480 slot 0 - sub_10037E20: SetVector(handle, &value).
@@ -334,6 +347,15 @@ int __fastcall raApplyEngineTexture(void* self, void*, void* effect, void* handl
     EngineTexture* const texture = *reinterpret_cast<EngineTexture**>(holderPayload(self));
     if (!texture)
         return 0;
+    const uintptr_t addr = reinterpret_cast<uintptr_t>(texture);
+    if (addr < 0x10000u || (addr & 7u) != 0u)
+    {
+        static int s_badTex = 0;
+        if (++s_badTex <= 5)
+            std::fprintf(stderr, "[DIAG-RA] BAD EngineTexture ptr=%p self=%p handle=%s\n",
+                         texture, self, handle ? static_cast<const char*>(handle) : "(null)");
+        return 0;
+    }
     return static_cast<int>(d3dxFn< ::renddx9abi::D3dxSetTextureFn>(effect, 0xD0)(
         effect, handle, texture->baseTexture));
 }
@@ -362,7 +384,7 @@ int __fastcall raApplyLightRecordResolved(void* self, void*, void* effect, void*
     typedef void* (__fastcall* ResolveFn)(void*, void*);
     void** const words = static_cast<void**>(self);
     void* const record = reinterpret_cast<ResolveFn>(words[2])(
-        static_cast<unsigned char*>(words[1]) + 4, 0);
+        static_cast<unsigned char*>(words[1]) + sizeof(void*), 0);
     return static_cast<int>(d3dxFn< ::renddx9abi::D3dxSetValueFn>(effect, 0x50)(
         effect, handle, record, 68u));
 }
@@ -1360,7 +1382,13 @@ bool RaShader::selectTechnique(unsigned int key)
 unsigned int RaShader::begin(RenderQueueEntry* entry)
 {
     if (!m_built && !slot04())                                    // the +0x04 build, by vtable
+    {
+        static int s_bFail = 0;
+        if (std::getenv("BF2_DEV_DIAG") && ++s_bFail <= 10)
+            std::fprintf(stderr, "[DIAG-RA] begin #%d shader=%p slot04() FAILED (m_built=%d m_effect=%p)\n",
+                         s_bFail, this, (int)m_built, m_effect);
         return 0;
+    }
 
     unsigned int passes = 0;
     if (m_effect)
@@ -1382,6 +1410,10 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
             m_effect, &passes, 7u);
         applyParameterSet(m_globalParameters, entry);            // sub_1004B210(this + 0x58)
     }
+    static int s_bOk = 0;
+    if (std::getenv("BF2_DEV_DIAG") && ++s_bOk <= 10)
+        std::fprintf(stderr, "[DIAG-RA] begin #%d shader=%p m_effect=%p tech=%p passes=%u\n",
+                     s_bOk, this, m_effect, m_activeTechnique, passes);
 
     return passes;
 }
@@ -1464,14 +1496,38 @@ void RaShader::applyParameterVector(void* block, const vc71::vector_layout& para
 
     typedef int (__fastcall* ApplyFn)(void*, void*, void*, void*);
     unsigned char* const bytes = static_cast<unsigned char*>(block);
+    if (!bytes)
+        return;
     const vc71::vector_layout* const registry =
-        *reinterpret_cast<const vc71::vector_layout* const*>(bytes + 4);
+        *reinterpret_cast<const vc71::vector_layout* const*>(bytes + sizeof(void*));
+    static int s_apvLog = 0;
+    if (std::getenv("BF2_DEV_DIAG") && ++s_apvLog <= 20)
+    {
+        std::fprintf(stderr, "[DIAG-APV] #%d block=%p reg=%p count=%u\n",
+                     s_apvLog, bytes, registry, count);
+        std::fflush(stderr);
+    }
+    if (!registry || !registry->first)
+        return;
     const unsigned int* const offsets = reinterpret_cast<const unsigned int*>(registry->first);
     for (unsigned int i = 0; i < count; ++i)
     {
         const RaBoundParameter& bound =
             reinterpret_cast<const RaBoundParameter*>(parameters.first)[i];
         unsigned char* const holder = bytes + offsets[bound.offset];
+        void* const vptr = holder ? *reinterpret_cast<void**>(holder) : 0;
+        const uintptr_t va = reinterpret_cast<uintptr_t>(vptr);
+        if (va < 0x10000u || (va & 7u) != 0u)
+        {
+            static int s_badVptr = 0;
+            if (++s_badVptr <= 10)
+            {
+                std::fprintf(stderr, "[DIAG-APV] BAD vptr=%p name=%s idx=%d off=%u block=%p holder=%p\n",
+                             vptr, bound.name.c_str(), bound.offset, offsets[bound.offset], bytes, holder);
+                std::fflush(stderr);
+            }
+            continue;
+        }
         reinterpret_cast<ApplyFn>((*reinterpret_cast<void***>(holder))[0])(
             holder, 0, m_effect, bound.handle);
     }
@@ -1491,6 +1547,12 @@ void RaShader::draw(RenderQueueEntry* entry)
 
     const int primitiveCount = reinterpret_cast<IntSlotFn>(slots[0x10 / 4])(material, 0);
     (void)reinterpret_cast<IntSlotFn>(slots[0x08 / 4])(material, 0);
+    {
+        static int s_raDrawLog = 0;
+        if (std::getenv("BF2_DEV_DIAG") && ++s_raDrawLog <= 15)
+            std::fprintf(stderr, "[DIAG-RA] draw #%d mat=%p prims=%d fx=%p tech=%p\n",
+                         s_raDrawLog, material, primitiveCount, m_effect, m_technique);
+    }
     if (!primitiveCount)
         return;
 
@@ -1502,6 +1564,12 @@ void RaShader::draw(RenderQueueEntry* entry)
     const int minIndex    = reinterpret_cast<IntSlotFn>(slots[0x1C / 4])(material, 0);
     const int baseVertex  = reinterpret_cast<IntSlotFn>(slots[0x18 / 4])(material, 0);
     const int type        = reinterpret_cast<IntSlotFn>(slots[0x14 / 4])(material, 0);
+    {
+        static int s_dipLog = 0;
+        if (std::getenv("BF2_DEV_DIAG") && ++s_dipLog <= 10)
+            std::fprintf(stderr, "[DIAG-RA] DIP #%d type=%d baseV=%d minI=%d numV=%d startI=%d prims=%d fx=%p\n",
+                         s_dipLog, type, baseVertex, minIndex, numVertices, startIndex, primitiveCount, m_effect);
+    }
     m_device->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
                                    static_cast<UINT>(minIndex), static_cast<UINT>(numVertices),
                                    static_cast<UINT>(startIndex),
