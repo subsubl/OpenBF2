@@ -78,7 +78,7 @@ void selectFromTemplate(MeshParticleMesh* self)
 {
     MeshParticleMeshTemplate* const t = self->m_template;
     if (t->m_geoms.first
-        && static_cast<unsigned int>(static_cast<int>(t->m_geoms.last - t->m_geoms.first) >> 4) >= 2u)
+        && static_cast<unsigned int>((t->m_geoms.last - t->m_geoms.first) / sizeof(vc71::vector_layout)) >= 2u)
         self->m_geomIndex = 1;
 
     const int geom = self->m_geomIndex;
@@ -300,7 +300,7 @@ int MeshParticleMesh::getGeomCount() const
     const MeshParticleMeshTemplate* const t = m_template;
     if (!t->m_geoms.first)
         return 0;
-    return static_cast<int>(t->m_geoms.last - t->m_geoms.first) >> 4;
+    return static_cast<int>((t->m_geoms.last - t->m_geoms.first) / sizeof(vc71::vector_layout));
 }
 
 // +0x78, 0x101B0120. -1 = back to lod 0 and clear the explicit byte; otherwise store and raise it.

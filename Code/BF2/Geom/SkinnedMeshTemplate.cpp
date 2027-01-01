@@ -1116,7 +1116,7 @@ void SkinnedMeshTemplate::readLods(::renddx9abi::HostNonlinearStream* stream)
             bool stored = false;
             if (m_lodDistances.first
                 && static_cast<unsigned int>(
-                       (m_lodDistances.last - m_lodDistances.first) >> 4) > geom)
+                       (m_lodDistances.last - m_lodDistances.first) / sizeof(vc71::vector_layout)) > geom)
             {
                 const vc71::vector_layout* const inner =
                     reinterpret_cast<const vc71::vector_layout*>(m_lodDistances.first) + geom;
