@@ -39,6 +39,7 @@ namespace dx9rend {
 extern void* g_rendererBase;
 extern IBase* g_Renderer;
 extern void* g_renderQueues;
+void* rendererFrameTimer();
 }
 namespace geom {
 extern LightManager* g_LightManager;
@@ -332,11 +333,12 @@ void BundledMesh::draw(void*,void*,void*)
         hemiFactor=static_cast<float>(std::pow(static_cast<double>(factor),
                      static_cast<double>(g_LightManager->getShadowSunScalePower())));
     }
-    void* const timer=field<void*>(dx9rend::g_Renderer,0x5DC);
-    const double now=field<double>(timer,0x20);
+    void* const timer=dx9rend::rendererFrameTimer();
+    const double now=timer?field<double>(timer,0x20):0.0;
     const double elapsed=now-m_shadowFadeTime;
     m_shadowFadeTime=now;
-    double fraction=elapsed/field<double>(g_LightManager,0x838);
+    const double fadeDenom=field<double>(g_LightManager,0x838);
+    double fraction=(fadeDenom>0.0)?(elapsed/fadeDenom):1.0;
     if(fraction>1.0)fraction=1.0;
     m_shadowFade=static_cast<float>(m_shadowFade+fraction*(fadeTarget-m_shadowFade));
     m_lights.last=m_lights.first;
@@ -499,7 +501,7 @@ void BundledMesh::draw(void*,void*,void*)
         unsigned int currentFovBits;std::memcpy(&currentFovBits,&m_fov,4);
         void* const projectionView=slot<void*>(dx9rend::g_rendererBase,
                                                 currentFovBits==0xBF800000u?0x50:0xD4);
-        m_parameters.geomBones.a=reinterpret_cast<unsigned int>(m_partTransforms);
+        m_parameters.geomBones.a=reinterpret_cast<uintptr_t>(m_partTransforms);
         m_parameters.geomBones.b=m_lodRecord->partCount;
         std::memcpy(&m_parameters.viewProjection.value,
                     &slot<const Mat4&>(projectionView,0x84),sizeof(Mat4));
@@ -592,7 +594,7 @@ void BundledMesh::draw(void*,void*,void*)
                 vertical.y=right.x*forward.z-forward.x*right.z;
                 vertical.z=forward.x*right.y-right.x*forward.y;
                 copy3(m_inverseTransform->m+12,position(root));
-                m_parameters.geomBones.a=reinterpret_cast<unsigned int>(&m_inverseTransform);
+                m_parameters.geomBones.a=reinterpret_cast<uintptr_t>(&m_inverseTransform);
                 m_parameters.geomBones.b=1;
                 entry->shader=dx9rend::Ra::getShader(
                     static_cast<dx9rend::Ra::RaShaderTable*>(dx9rend::g_renderQueues),vc71::string("BMadditive"),false);

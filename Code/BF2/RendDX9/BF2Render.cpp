@@ -479,7 +479,21 @@ public:
     inline unsigned char* rawBase() { return m_x64RawTail; }
     inline const unsigned char* rawBase() const { return m_x64RawTail; }
 #endif
+    void* frameTimerPtr() const
+    {
+#if defined(_M_IX86) || defined(__i386__)
+        return reinterpret_cast<void*>(reinterpret_cast<const unsigned int*>(rawBase())[375]);
+#else
+        return m_x64FrameTimer;
+#endif
+    }
 };
+
+void* rendererFrameTimer()
+{
+    extern IBase* g_Renderer;
+    return g_Renderer ? static_cast<Renderer*>(g_Renderer)->frameTimerPtr() : 0;
+}
 
 #if defined(_M_IX86) || defined(__i386__)
 static_assert(sizeof(Renderer) == 0x8E0,

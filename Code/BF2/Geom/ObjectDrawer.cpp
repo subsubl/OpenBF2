@@ -395,8 +395,11 @@ void objectDrawerQueryGrid(unsigned int slot, const void* frustum, ObjectDrawerS
     reinterpret_cast<QueryFn>(vtbl[slot / 4])(
         manager, 0, frustum, &out, predicator, 1, 0.0f, time);
 #else
+    // Linux ObjectManager vtable places the Frustum overloads at +0x50 (collision) and
+    // +0x58 (no-collision) rather than Win32 PE's +0x40 and +0x4C.
+    const unsigned int linuxSlot = (slot == 0x40u) ? 0x50u : (slot == 0x4Cu) ? 0x58u : slot;
     typedef void (*QueryFn)(void*, const void*, void*, void*, int, float, float);
-    reinterpret_cast<QueryFn>(vtbl[slot / 4])(
+    reinterpret_cast<QueryFn>(vtbl[linuxSlot / 4])(
         manager, frustum, &out, predicator, 1, 0.0f, time);
 #endif
 }
