@@ -375,6 +375,8 @@ struct ParsedPass
     std::vector<ConstantBinding> vsConstants;
     std::vector<ConstantBinding> psConstants;
     std::vector<StateEntry> renderStates;
+    struct ParamStateEntry { D3DRENDERSTATETYPE state; std::string paramNameLower; };
+    std::vector<ParamStateEntry> paramRenderStates;
     std::vector<SamplerStateEntry> samplerStates;
     std::vector<TextureBind> textures;
 };
@@ -726,6 +728,18 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
         std::string rhs = trim(stmt.substr(eq + 1));
         std::string llhs = toLowerAscii(lhs);
 
+        auto tryParamState = [&](D3DRENDERSTATETYPE st) -> bool {
+            if (rhs.size() >= 3 && rhs.front() == '(' && rhs.back() == ')')
+            {
+                std::string p = toLowerAscii(trim(rhs.substr(1, rhs.size() - 2)));
+                if (!p.empty())
+                {
+                    pass.paramRenderStates.push_back({ st, p });
+                    return true;
+                }
+            }
+            return false;
+        };
         if (llhs == "vertexshader")
         {
             parseCompileExpr(rhs, pass.vsProfile, pass.vsEntry, pass.vsArgs);
@@ -736,43 +750,83 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
         }
         else if (llhs == "alphablendenable")
         {
-            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
-            if (ok) pass.renderStates.push_back({ D3DRS_ALPHABLENDENABLE, v });
+            if (!tryParamState(D3DRS_ALPHABLENDENABLE))
+            {
+                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+                if (ok) pass.renderStates.push_back({ D3DRS_ALPHABLENDENABLE, v });
+            }
         }
         else if (llhs == "alphatestenable")
         {
-            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
-            if (ok) pass.renderStates.push_back({ D3DRS_ALPHATESTENABLE, v });
+            if (!tryParamState(D3DRS_ALPHATESTENABLE))
+            {
+                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+                if (ok) pass.renderStates.push_back({ D3DRS_ALPHATESTENABLE, v });
+            }
+        }
+        else if (llhs == "alphafunc")
+        {
+            if (!tryParamState(D3DRS_ALPHAFUNC))
+            {
+                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+                if (ok) pass.renderStates.push_back({ D3DRS_ALPHAFUNC, v });
+            }
         }
         else if (llhs == "alpharef")
         {
-            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
-            if (ok) pass.renderStates.push_back({ D3DRS_ALPHAREF, v });
+            if (!tryParamState(D3DRS_ALPHAREF))
+            {
+                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+                if (ok) pass.renderStates.push_back({ D3DRS_ALPHAREF, v });
+            }
         }
         else if (llhs == "zenable")
         {
-            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
-            if (ok) pass.renderStates.push_back({ D3DRS_ZENABLE, v });
+            if (!tryParamState(D3DRS_ZENABLE))
+            {
+                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+                if (ok) pass.renderStates.push_back({ D3DRS_ZENABLE, v });
+            }
+        }
+        else if (llhs == "zfunc")
+        {
+            if (!tryParamState(D3DRS_ZFUNC))
+            {
+                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+                if (ok) pass.renderStates.push_back({ D3DRS_ZFUNC, v });
+            }
         }
         else if (llhs == "zwriteenable")
         {
-            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
-            if (ok) pass.renderStates.push_back({ D3DRS_ZWRITEENABLE, v });
+            if (!tryParamState(D3DRS_ZWRITEENABLE))
+            {
+                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+                if (ok) pass.renderStates.push_back({ D3DRS_ZWRITEENABLE, v });
+            }
         }
         else if (llhs == "srcblend")
         {
-            DWORD v = 0;
-            if (parseBlend(rhs, v)) pass.renderStates.push_back({ D3DRS_SRCBLEND, v });
+            if (!tryParamState(D3DRS_SRCBLEND))
+            {
+                DWORD v = 0;
+                if (parseBlend(rhs, v)) pass.renderStates.push_back({ D3DRS_SRCBLEND, v });
+            }
         }
         else if (llhs == "destblend")
         {
-            DWORD v = 0;
-            if (parseBlend(rhs, v)) pass.renderStates.push_back({ D3DRS_DESTBLEND, v });
+            if (!tryParamState(D3DRS_DESTBLEND))
+            {
+                DWORD v = 0;
+                if (parseBlend(rhs, v)) pass.renderStates.push_back({ D3DRS_DESTBLEND, v });
+            }
         }
         else if (llhs == "cullmode")
         {
-            DWORD v = 0;
-            if (parseCull(rhs, v)) pass.renderStates.push_back({ D3DRS_CULLMODE, v });
+            if (!tryParamState(D3DRS_CULLMODE))
+            {
+                DWORD v = 0;
+                if (parseCull(rhs, v)) pass.renderStates.push_back({ D3DRS_CULLMODE, v });
+            }
         }
         else if (llhs.compare(0, 8, "texture[") == 0)
         {
@@ -1484,6 +1538,7 @@ public:
                     m_device->SetTexture(tb.stage, tex);
             }
         }
+        applyParamStates(p);
         applyConstants(p);
         return S_OK;
     }
@@ -1493,7 +1548,10 @@ public:
         {
             const ParsedTechnique* t = resolveTech(m_currentTech);
             if (t && static_cast<size_t>(m_activePass) < t->passes.size())
+            {
+                applyParamStates(t->passes[static_cast<size_t>(m_activePass)]);
                 applyConstants(t->passes[static_cast<size_t>(m_activePass)]);
+            }
         }
         return S_OK;
     }
@@ -1663,6 +1721,23 @@ private:
                     }
                 }
             }
+        }
+    }
+
+    void applyParamStates(const ParsedPass& p)
+    {
+        for (const auto& prs : p.paramRenderStates)
+        {
+            auto it = m_params.find(prs.paramNameLower);
+            if (it == m_params.end() || it->second.data.size() < 4)
+                continue;
+            DWORD val = 0;
+            std::memcpy(&val, it->second.data.data(), sizeof(DWORD));
+            if (prs.state == D3DRS_ALPHABLENDENABLE || prs.state == D3DRS_ALPHATESTENABLE ||
+                prs.state == D3DRS_ZWRITEENABLE || prs.state == D3DRS_ZENABLE)
+                val = val ? 1u : 0u;
+            if (m_stateManager) m_stateManager->SetRenderState(prs.state, val);
+            else if (m_device) m_device->SetRenderState(prs.state, val);
         }
     }
 
