@@ -1309,6 +1309,7 @@ bool BF2Engine::hostServer(const std::string& level,
     deactivateMenu();                                   // static/free function
 
     settings->boolSet("GSIsServer", true);              // ISettingsRepostitory vtable +0x54
+    settings->boolSet("GSMenu", false);
     settings->stringSet("GSLoadLevel", level);          // vtable +0x44
 
     // The call site passes both bools as false (0x8137c5a); see the startGame header block.
@@ -2407,6 +2408,7 @@ bool BF2Engine::startMission(const std::string& map, const std::string& /*mode -
 
     bool isServer = true;
     settings->boolSet(std::string("GSIsServer"), isServer);
+    settings->boolSet(std::string("GSMenu"), false);
     settings->stringSet(std::string("GSLoadLevel"), std::string(map.c_str()));
 #if !DEDICATED
     if (!isDedicated())
