@@ -1412,13 +1412,39 @@ public:
         return SetValue(h, tmp.data(), c * sizeof(D3DXMATRIX));
     }
     HRESULT STDMETHODCALLTYPE GetMatrixArray(D3DXHANDLE h, D3DXMATRIX* m, UINT c) override { return m ? GetValue(h, m, c * sizeof(D3DXMATRIX)) : E_INVALIDARG; }
-    HRESULT STDMETHODCALLTYPE SetMatrixPointerArray(D3DXHANDLE, const D3DXMATRIX**, UINT) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE SetMatrixPointerArray(D3DXHANDLE h, const D3DXMATRIX** m, UINT c) override
+    {
+        if (!m || !c) return S_OK;
+        std::vector<D3DXMATRIX> tmp(c);
+        for (UINT i = 0; i < c; ++i)
+        {
+            if (!m[i])
+            {
+                std::memset(&tmp[i], 0, sizeof(D3DXMATRIX));
+                continue;
+            }
+            for (int r = 0; r < 4; ++r)
+                for (int col = 0; col < 4; ++col)
+                    tmp[i].m[r][col] = m[i]->m[col][r];
+        }
+        return SetValue(h, tmp.data(), c * sizeof(D3DXMATRIX));
+    }
     HRESULT STDMETHODCALLTYPE GetMatrixPointerArray(D3DXHANDLE, D3DXMATRIX**, UINT) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE SetMatrixTranspose(D3DXHANDLE h, const D3DXMATRIX* m) override { return SetValue(h, m, sizeof(D3DXMATRIX)); }
     HRESULT STDMETHODCALLTYPE GetMatrixTranspose(D3DXHANDLE h, D3DXMATRIX* m) override { return GetMatrix(h, m); }
     HRESULT STDMETHODCALLTYPE SetMatrixTransposeArray(D3DXHANDLE h, const D3DXMATRIX* m, UINT c) override { return SetValue(h, m, c * sizeof(D3DXMATRIX)); }
     HRESULT STDMETHODCALLTYPE GetMatrixTransposeArray(D3DXHANDLE h, D3DXMATRIX* m, UINT c) override { return GetMatrixArray(h, m, c); }
-    HRESULT STDMETHODCALLTYPE SetMatrixTransposePointerArray(D3DXHANDLE, const D3DXMATRIX**, UINT) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE SetMatrixTransposePointerArray(D3DXHANDLE h, const D3DXMATRIX** m, UINT c) override
+    {
+        if (!m || !c) return S_OK;
+        std::vector<D3DXMATRIX> tmp(c);
+        for (UINT i = 0; i < c; ++i)
+        {
+            if (m[i]) tmp[i] = *m[i];
+            else std::memset(&tmp[i], 0, sizeof(D3DXMATRIX));
+        }
+        return SetValue(h, tmp.data(), c * sizeof(D3DXMATRIX));
+    }
     HRESULT STDMETHODCALLTYPE GetMatrixTransposePointerArray(D3DXHANDLE, D3DXMATRIX**, UINT) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE SetString(D3DXHANDLE, const char*) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE GetString(D3DXHANDLE, const char** s) override { if (s) *s = ""; return S_OK; }

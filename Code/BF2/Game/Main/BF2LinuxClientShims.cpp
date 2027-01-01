@@ -4,6 +4,7 @@
 #if !DEDICATED && !defined(_WIN32)
 
 #include "../../Core/Ids.h"
+#include "../../IO/Input/Input.h"
 #include "../../IO/Input/KeyboardDevice.h"
 #include "../../IO/Input/MouseDevice.h"
 #include "../../IO/Input/GameControllerDevice.h"
@@ -154,17 +155,20 @@ bool MouseDevice::setCooperativeMode(InputDeviceMode mode) { m_mode = mode; retu
 InputDeviceMode MouseDevice::getCooperativeMode() const { return m_mode; }
 bool MouseDevice::activate() { m_active = true; return true; }
 bool MouseDevice::deActivate() { m_active = false; return true; }
-void MouseDevice::update(float)
+extern IBase* controlMapManager;
+
+void MouseDevice::update(float deltaTime)
 {
-    m_previousButtons = m_buttons;
+    if (deltaTime > 0.0f)
+    {
+        updateSamples(deltaTime);
+        return;
+    }
     int dx = 0, dy = 0;
     const Uint32 btn = SDL_GetRelativeMouseState(&dx, &dy);
-    m_axes[0] = static_cast<float>(dx) * m_axisScale[0];
-    m_axes[1] = static_cast<float>(dy) * m_axisScale[1];
-    m_buttons = 0;
-    if (btn & SDL_BUTTON(SDL_BUTTON_LEFT))   m_buttons |= 1u;
-    if (btn & SDL_BUTTON(SDL_BUTTON_RIGHT))  m_buttons |= 2u;
-    if (btn & SDL_BUTTON(SDL_BUTTON_MIDDLE)) m_buttons |= 4u;
+    m_field0f0 += dx;
+    m_field0f4 += dy;
+    m_field0f8 = static_cast<int>(btn);
 }
 bool MouseDevice::isActive() const { return m_active; }
 bool MouseDevice::getNextInput(InputDeviceAxes&, InputDeviceButtons&, InputDeviceKeys&, bool&) { return false; }
@@ -191,11 +195,52 @@ bool MouseDevice::buttonPressed(InputDeviceButtons b) const
 bool MouseDevice::buttonReleased(InputDeviceButtons b) const
 { const unsigned int mask = static_cast<unsigned int>(b); return ((m_buttons & mask) == 0) && ((m_previousButtons & mask) != 0); }
 float MouseDevice::buttonPressedSampleLatency(InputDeviceButtons) const { return 0.0f; }
-void MouseDevice::peakXYAxis(float& x, float& y) { x = m_axes[0]; y = m_axes[1]; }
+void MouseDevice::peakXYAxis(float& x, float& y)
+{
+    int dx = 0, dy = 0;
+    SDL_GetRelativeMouseState(&dx, &dy);
+    x = static_cast<float>(m_field0f0 + dx);
+    y = static_cast<float>(m_field0f4 + dy);
+    m_field0f0 = 0;
+    m_field0f4 = 0;
+    if (controlMapManager)
+    {
+        IControlMap* map = static_cast<IControlMapManager*>(controlMapManager)->getActive();
+        if (map)
+        {
+            x = map->getAxisScale(static_cast<InputDeviceAxes>(0)) * x * map->getMouseSensitivity();
+            y = map->getAxisScale(static_cast<InputDeviceAxes>(1)) * y * map->getMouseSensitivity();
+            if (map->getInvertMouse())
+                y = -y;
+        }
+    }
+}
 bool MouseDevice::init() { m_active = true; return true; }
 bool MouseDevice::setCooperativeModeForWindow(HWND, InputDeviceMode mode) { m_mode = mode; return true; }
 bool MouseDevice::initDirectInput() { return true; }
-void MouseDevice::updateSamples(float dt) { update(dt); }
+void MouseDevice::updateSamples(float)
+{
+    m_previousButtons = m_buttons;
+    m_axes[0] = static_cast<float>(m_field0f0);
+    m_axes[1] = static_cast<float>(m_field0f4);
+    m_axes[2] = 0.0f;
+    m_field0f0 = 0;
+    m_field0f4 = 0;
+    const Uint32 btn = static_cast<Uint32>(m_field0f8);
+    m_buttons = 0;
+    if (btn & SDL_BUTTON(SDL_BUTTON_LEFT))   m_buttons |= 1u;
+    if (btn & SDL_BUTTON(SDL_BUTTON_RIGHT))  m_buttons |= 2u;
+    if (btn & SDL_BUTTON(SDL_BUTTON_MIDDLE)) m_buttons |= 4u;
+    if (controlMapManager)
+    {
+        IControlMap* map = static_cast<IControlMapManager*>(controlMapManager)->getActive();
+        if (map)
+        {
+            for (int i = 0; i < 4; ++i)
+                m_axes[i] = map->getAxisScale(static_cast<InputDeviceAxes>(i)) * m_axes[i];
+        }
+    }
+}
 
 // Minimal GameControllerDevice stub for Path A Linux client
 GameControllerDevice::GameControllerDevice()
