@@ -60,6 +60,8 @@ bool Window::create(const std::string& title, int width, int height, bool fullsc
     if (!win)
         return false;
 
+    SDL_StartTextInput();
+
     m_hwnd = reinterpret_cast<HWND>(win);
     m_title = title;
     m_width = width;
