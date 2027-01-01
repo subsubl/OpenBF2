@@ -250,7 +250,11 @@ void MouseDevice::updateSamples(float)
         if (map)
         {
             for (int i = 0; i < 4; ++i)
-                m_axes[i] = map->getAxisScale(static_cast<InputDeviceAxes>(i)) * m_axes[i];
+            {
+                const float s = map->getAxisScale(static_cast<InputDeviceAxes>(i));
+                if (s != 0.0f)
+                    m_axes[i] = s * m_axes[i];
+            }
         }
     }
 }
