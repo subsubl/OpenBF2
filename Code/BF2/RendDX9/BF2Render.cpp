@@ -1739,8 +1739,7 @@ bool isCameraUnderWater()
     if (!g_raShaderConstants)
         return false;
     float* m = viewGetMatrixPtr(rendererGetRenderView());
-    return m[13] < *reinterpret_cast<float*>(
-        static_cast<unsigned char*>(g_raShaderConstants) + 444);
+    return m[13] < raShaderConstantsGetFloat(444u);
 }
 
 // One-time notes for the guarded withheld-singleton arms, so the log shows each divergence once
@@ -1766,8 +1765,7 @@ float underwaterDepth()
 {
     if (!g_raShaderConstants)
         return 0.0f;
-    const float waterHeight = *reinterpret_cast<float*>(
-        static_cast<unsigned char*>(g_raShaderConstants) + 444);
+    const float waterHeight = raShaderConstantsGetFloat(444u);
     float* m = viewGetMatrixPtr(rendererGetRenderView());
     const float depth = waterHeight - m[13];
     return (0.0f < depth) ? depth : 0.0f;
@@ -1882,18 +1880,13 @@ void Renderer::roadQueuePass()
 
     IRenderView* const view = rendererGetRenderViewDup();                                   // +0x50
     const double* const dbl = reinterpret_cast<const double*>(this);
-    unsigned char* const constants = static_cast<unsigned char*>(g_raShaderConstants);
-    *reinterpret_cast<float*>(constants + 0x94) += static_cast<float>(dbl[189]);
+    raShaderConstantsAddFloat(0x94u, static_cast<float>(dbl[189]));
 
     {
         const float* const m = view->getViewMatrixPtr()->m;                                  // +0x64
-        float* const matrix = reinterpret_cast<float*>(constants + 0x1C);
-        for (int i = 0; i < 16; ++i)
-            matrix[i] = m[i];
-        float* const camera = reinterpret_cast<float*>(constants + 0x60);
-        camera[0] = matrix[12];
-        camera[1] = matrix[13];
-        camera[2] = matrix[14];
+        raShaderConstantsSetFloats(0x1Cu, m, 16u);
+        const float camera[3] = { m[12], m[13], m[14] };
+        raShaderConstantsSetFloats(0x60u, camera, 3u);
     }
 
     Vec3 sun;
@@ -1905,15 +1898,11 @@ void Renderer::roadQueuePass()
         sun.y = 1.0f;
         sun.z = 1.0f;
     }
-    float* const sunColor = reinterpret_cast<float*>(constants + 0x11C);
-    sunColor[0] = sun.x;
-    sunColor[1] = sun.y;
-    sunColor[2] = sun.z;
+    const float sunColor[3] = { sun.x, sun.y, sun.z };
+    raShaderConstantsSetFloats(0x11Cu, sunColor, 3u);
 
     const float* const fade = geom::roadCompiledRendererFadeOut();
-    float* const roadFadeOut = reinterpret_cast<float*>(constants + 0x12C);
-    roadFadeOut[0] = fade[0];
-    roadFadeOut[1] = fade[1];
+    raShaderConstantsSetFloats(0x12Cu, fade, 2u);
 
     postProductionUpdateFog(underwaterDepth());
 
@@ -2021,14 +2010,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
     if (g_raShaderConstants)
     {
         // sub_10037EE0: view matrix into block+28, camera position into block+96 (WorldSpaceCamPos)
-        float* dst = reinterpret_cast<float*>(
-            static_cast<unsigned char*>(g_raShaderConstants) + 28);
         float* src = viewGetMatrixPtr(getRenderViewDup());
-        for (int i = 0; i < 16; ++i)
-            dst[i] = src[i];
-        float* cam = reinterpret_cast<float*>(
-            static_cast<unsigned char*>(g_raShaderConstants) + 96);
-        cam[0] = src[12]; cam[1] = src[13]; cam[2] = src[14];
+        raShaderConstantsSetFloats(28u, src, 16u);
+        const float cam[3] = { src[12], src[13], src[14] };
+        raShaderConstantsSetFloats(96u, cam, 3u);
     }
 #if defined(_M_IX86) || defined(__i386__)
     frameTimerTick(reinterpret_cast<void*>(dw[375]));
@@ -2222,9 +2207,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
             // sub_100383D0 - GlobalTime accumulate on the withheld constants block.
             if (g_raShaderConstants)
-                *reinterpret_cast<float*>(
-                    static_cast<unsigned char*>(g_raShaderConstants) + 148) +=
-                    static_cast<float>(dbl[189]);
+                raShaderConstantsAddFloat(148u, static_cast<float>(dbl[189]));
 
             // The constants block is still unpublished in this
             // reconstruction, so retain its existing guard while using the exact LightManager
@@ -2232,28 +2215,22 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (g_raShaderConstants && geom::g_LightManager)
             {
                 geom::LightManager* const lights = geom::g_LightManager;
-                unsigned char* const constants =
-                    static_cast<unsigned char*>(g_raShaderConstants);
 
                 const Vec3& staticSky = lights->getStaticSkyColor();
-                *reinterpret_cast<Vec3*>(constants + 0x1F8) = staticSky;
+                raShaderConstantsSetFloats(0x1F8u, &staticSky.x, 3u);
 
                 const Vec3& treeSky = lights->getTreeSkyColor();
-                Vec3& treeSkyConstant = *reinterpret_cast<Vec3*>(constants + 0x154);
-                treeSkyConstant.x = treeSky.x * 0.5f;
-                treeSkyConstant.y = treeSky.y * 0.5f;
-                treeSkyConstant.z = treeSky.z * 0.5f;
+                const float treeSkyScaled[3] = {
+                    treeSky.x * 0.5f, treeSky.y * 0.5f, treeSky.z * 0.5f
+                };
+                raShaderConstantsSetFloats(0x154u, treeSkyScaled, 3u);
 
-                *reinterpret_cast<Vec3*>(constants + 0x214) =
-                    lights->getStaticSpecularColor();
-                *reinterpret_cast<Vec3*>(constants + 0x230) =
-                    lights->getSinglePointColor();
-                *reinterpret_cast<Vec3*>(constants + 0x24C) =
-                    lights->getDynamicPointColor();
-                *reinterpret_cast<unsigned int*>(constants + 0x25C) =
-                    isExpansionPack() ? 1u : 0u;
-                *reinterpret_cast<float*>(constants + 0x264) =
-                    lights->getOccludedSkyNightIntensity();
+                raShaderConstantsSetFloats(0x214u, &lights->getStaticSpecularColor().x, 3u);
+                raShaderConstantsSetFloats(0x230u, &lights->getSinglePointColor().x, 3u);
+                raShaderConstantsSetFloats(0x24Cu, &lights->getDynamicPointColor().x, 3u);
+                raShaderConstantsSetUInt(0x25Cu, isExpansionPack() ? 1u : 0u);
+                const float nightIntensity = lights->getOccludedSkyNightIntensity();
+                raShaderConstantsSetFloats(0x264u, &nightIntensity, 1u);
             }
 
             // the road fade pair into the constants block (sub_10038810), and the underwater fog
@@ -2261,10 +2238,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (g_raShaderConstants && geom::g_RoadCompiledRenderer)
             {
                 const float* fadeOut = geom::roadCompiledRendererFadeOut();
-                float* dst = reinterpret_cast<float*>(
-                    static_cast<unsigned char*>(g_raShaderConstants) + 300);
-                dst[0] = fadeOut[0];
-                dst[1] = fadeOut[1];
+                raShaderConstantsSetFloats(300u, fadeOut, 2u);
             }
 
             // the underwater fog pair, the camera's

@@ -469,6 +469,10 @@ void  raShaderConstantsSetWaterFogColor(const float rgb[3]);
 // Terrain::setupWater's four float stores (+0x168 / +0x170 / +0x178 / +0x180): the value words of
 // the holders the constructor names uvLevelAddX / uvLevelMulX / uvLevelAddY / uvLevelMulY.
 void  raShaderConstantsSetUvLevel(float addX, float mulX, float addY, float mulY);
+void  raShaderConstantsSetFloats(unsigned int win32Offset, const float* src, unsigned int count);
+float raShaderConstantsGetFloat(unsigned int win32Offset);
+void  raShaderConstantsAddFloat(unsigned int win32Offset, float delta);
+void  raShaderConstantsSetUInt(unsigned int win32Offset, unsigned int value);
 // The owned texture of an EngineTexture holder (holderOffset + 4) - Terrain::setupWater tests
 // WaterMap (+0x1A0) before loading the water volume into it.
 EngineTexture* raShaderConstantsGetEngineTexture(unsigned int holderOffset);

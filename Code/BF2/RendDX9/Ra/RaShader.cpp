@@ -1411,9 +1411,9 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
         applyParameterSet(m_globalParameters, entry);            // sub_1004B210(this + 0x58)
     }
     static int s_bOk = 0;
-    if (std::getenv("BF2_DEV_DIAG") && ++s_bOk <= 10)
-        std::fprintf(stderr, "[DIAG-RA] begin #%d shader=%p m_effect=%p tech=%p passes=%u\n",
-                     s_bOk, this, m_effect, m_activeTechnique, passes);
+    if (std::getenv("BF2_DEV_DIAG") && ++s_bOk <= 25)
+        std::fprintf(stderr, "[DIAG-RA] begin #%d name=%s shader=%p m_effect=%p tech=%p passes=%u\n",
+                     s_bOk, m_name.c_str(), this, m_effect, m_activeTechnique, passes);
 
     return passes;
 }

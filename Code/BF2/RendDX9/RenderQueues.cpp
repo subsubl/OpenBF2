@@ -1399,6 +1399,45 @@ void raShaderConstantsSetUvLevel(float addX, float mulX, float addY, float mulY)
     raConstSetFloats(constants, 0x180u, &mulY, 1u);
 }
 
+void raShaderConstantsSetFloats(unsigned int win32Offset, const float* src, unsigned int count)
+{
+    if (g_raShaderConstants && src && count)
+        raConstSetFloats(static_cast<RaShaderConstants*>(g_raShaderConstants), win32Offset, src, count);
+}
+
+float raShaderConstantsGetFloat(unsigned int win32Offset)
+{
+    if (!g_raShaderConstants)
+        return 0.0f;
+#if defined(_M_IX86) || defined(__i386__)
+    return *reinterpret_cast<const float*>(
+        static_cast<const unsigned char*>(g_raShaderConstants) + win32Offset);
+#else
+    const RaShaderConstants* const constants = static_cast<const RaShaderConstants*>(g_raShaderConstants);
+    return raReadWordFloat(constants->words, win32Offset / 4u);
+#endif
+}
+
+void raShaderConstantsAddFloat(unsigned int win32Offset, float delta)
+{
+    if (!g_raShaderConstants)
+        return;
+    const float v = raShaderConstantsGetFloat(win32Offset) + delta;
+    raConstSetFloats(static_cast<RaShaderConstants*>(g_raShaderConstants), win32Offset, &v, 1u);
+}
+
+void raShaderConstantsSetUInt(unsigned int win32Offset, unsigned int value)
+{
+    if (!g_raShaderConstants)
+        return;
+#if defined(_M_IX86) || defined(__i386__)
+    *reinterpret_cast<unsigned int*>(
+        static_cast<unsigned char*>(g_raShaderConstants) + win32Offset) = value;
+#else
+    static_cast<RaShaderConstants*>(g_raShaderConstants)->words[win32Offset / 4u] = value;
+#endif
+}
+
 // The owned texture of an EngineTexture holder - the word after its vptr. Terrain::setupWater
 // tests WaterMap (+0x1A0, the holder the constructor names at 416) before loading the water
 // volume into it.

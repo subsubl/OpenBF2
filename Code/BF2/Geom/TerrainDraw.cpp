@@ -72,11 +72,19 @@ inline unsigned char* constants()
 }
 inline float& constantF(unsigned int byteOffset)
 {
+#if defined(_M_IX86) || defined(__i386__)
     return *reinterpret_cast<float*>(constants() + byteOffset);
+#else
+    return *reinterpret_cast<float*>(constants() + byteOffset * 2u);
+#endif
 }
 inline void*& constantP(unsigned int byteOffset)
 {
+#if defined(_M_IX86) || defined(__i386__)
     return *reinterpret_cast<void**>(constants() + byteOffset);
+#else
+    return *reinterpret_cast<void**>(constants() + byteOffset * 2u);
+#endif
 }
 
 inline ::dice::hfe::world::IHeightmapCluster* heightmapClusterByName()
@@ -403,11 +411,18 @@ void Terrain::applyFrameConstants()
         single[2] = static_cast<float>(constantF(568) * 0.25);
         param(m_hSinglePointColor1X)->setValue(single, 0);
     }
-    param(m_hDynamicPointColor)->setValue(constants() + 588, 0);
-    param(m_hNightTimeMode)->setValue(constants() + 604, 0);
-    param(m_hNightOccludedSkyIntensity)->setValue(constants() + 612, 0);
-    param(m_hFogRange)->setValue(constants() + 168, 0);
-    param(m_hFogColor)->setValue(constants() + 188, 0);
+    {
+        float dynPt[3] = { constantF(588), constantF(592), constantF(596) };
+        param(m_hDynamicPointColor)->setValue(dynPt, 0);
+    }
+    param(m_hNightTimeMode)->setValue(&constantF(604), 0);
+    param(m_hNightOccludedSkyIntensity)->setValue(&constantF(612), 0);
+    {
+        float fogRange[4] = { constantF(168), constantF(172), constantF(176), constantF(180) };
+        param(m_hFogRange)->setValue(fogRange, 0);
+        float fogColor[4] = { constantF(188), constantF(192), constantF(196), constantF(200) };
+        param(m_hFogColor)->setValue(fogColor, 0);
+    }
     {
         float range[4];                                                   // sub_100380E0: +208..+220
         range[0] = constantF(208); range[1] = constantF(212); range[2] = constantF(216); range[3] = constantF(220);
