@@ -164,11 +164,6 @@ int s_peakDy = 0;
 
 void MouseDevice::update(float deltaTime)
 {
-    if (deltaTime > 0.0f)
-    {
-        updateSamples(deltaTime);
-        return;
-    }
     int dx = 0, dy = 0;
     const Uint32 btn = SDL_GetRelativeMouseState(&dx, &dy);
     m_field0f0 += dx;
@@ -176,6 +171,8 @@ void MouseDevice::update(float deltaTime)
     s_peakDx += dx;
     s_peakDy += dy;
     m_field0f8 = static_cast<int>(btn);
+    if (deltaTime > 0.0f)
+        updateSamples(deltaTime);
 }
 bool MouseDevice::isActive() const { return m_active; }
 bool MouseDevice::getNextInput(InputDeviceAxes&, InputDeviceButtons&, InputDeviceKeys&, bool&) { return false; }
