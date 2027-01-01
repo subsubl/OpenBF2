@@ -9736,6 +9736,16 @@ void SwiffPlayer::queueMouseState(int x, int y, int buttons)
         s_lastButtons = buttons;
     }
     MouseState ms; ms.x = x; ms.y = y; ms.buttons = buttons;
+    if (queued_mouse_begin && queued_mouse_end > queued_mouse_begin)
+    {
+        MouseState* last = static_cast<MouseState*>(queued_mouse_end) - 1;
+        if (last->buttons == buttons)
+        {
+            last->x = x;
+            last->y = y;
+            return;
+        }
+    }
     vc71::vectorRef<MouseState> q(&queued_mouse_aux);
     q.push_back(ms);
 }

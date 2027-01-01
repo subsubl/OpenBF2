@@ -1224,6 +1224,10 @@ namespace gameswf
 			// character its own state machine (sprite 0x10080010, text 0x10088650, button 0x100A3020).
 			// Stock 2006 picked a single "topmost entity" here and fed generate_mouse_button_events.
 			m_movie->mouse_update(false);
+			if (m_mouse_buttons == 0 && get_active_entity() != NULL)
+			{
+				set_active_entity(NULL);
+			}
 
 			m_movie->advance(delta_time);
 		}
