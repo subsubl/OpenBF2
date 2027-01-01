@@ -730,7 +730,8 @@ void createRendererPathResources(void* base)
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(
         reinterpret_cast<RendDX9Base*>(base)->renderView);
     float* const viewport = view->getViewport();
-    const float scale = rendererField<float>(base, 0x58C);
+    const float rawScale = rendererField<float>(base, 0x58C);
+    const float scale = (rawScale > 0.001f) ? rawScale : 1.0f;
     const unsigned int scaledWidth = static_cast<unsigned int>(viewport[2] / scale);
     const unsigned int scaledHeight = static_cast<unsigned int>(viewport[3] / scale);
     static_cast<Renderer*>(base)->setHemiScratchTexture(

@@ -53,6 +53,14 @@ using dx9rend::Ra::RaLightingParameters;
 
 template<class T> T& field(void* p,unsigned int offset)
 { return *reinterpret_cast<T*>(static_cast<unsigned char*>(p)+offset); }
+template<class T> T& matField(BundledMeshMaterial* m,unsigned int win32Offset)
+{
+#if defined(_M_IX86) || defined(__i386__)
+    return *reinterpret_cast<T*>(m->m_parameters+(win32Offset-0x10u));
+#else
+    return *reinterpret_cast<T*>(m->m_parameters+(win32Offset-0x10u)*2u);
+#endif
+}
 template<class R> R slot(void* p,unsigned int offset)
 {
     typedef R(__thiscall* Fn)(void*);
@@ -258,21 +266,21 @@ void configureAlpha(BundledMeshMaterial* material,unsigned int mask)
 {
     if(material->m_kind==2)
     {
-        field<unsigned char>(material,0x2C)=1;
+        matField<unsigned char>(material,0x2C)=1;
         if(material->m_state->m_alphaTest)
         {
-            if(mask&0x400)field<int>(material,0xB4)=15;
-            else field<unsigned char>(material,0x2C)=0;
+            if(mask&0x400)matField<int>(material,0xB4)=15;
+            else matField<unsigned char>(material,0x2C)=0;
         }
-        else field<int>(material,0xB4)=127;
+        else matField<int>(material,0xB4)=127;
     }
     else if(material->m_kind==1)
     {
-        field<unsigned char>(material,0x2C)=1;
-        field<int>(material,0xB4)=0;
-        field<unsigned char>(material,0x1C)=1;
-        field<int>(material,0xAC)=1;
-        field<unsigned char>(material,0x24)=0;
+        matField<unsigned char>(material,0x2C)=1;
+        matField<int>(material,0xB4)=0;
+        matField<unsigned char>(material,0x1C)=1;
+        matField<int>(material,0xAC)=1;
+        matField<unsigned char>(material,0x24)=0;
     }
 }
 void setEntry(RenderQueueEntry* entry,BundledMeshMaterial* material,void* object,
@@ -431,7 +439,7 @@ void BundledMesh::draw(void*,void*,void*)
             }
         }
     }
-    const unsigned int materialCount=vc71::vectorSizeIn(*m_lodMaterials,4);
+    const unsigned int materialCount=vc71::vectorSizeIn(*m_lodMaterials,sizeof(void*));
     const Mat4& animationCamera=slot<const Mat4&>(slot<void*>(dx9rend::g_rendererBase,0x50),0x64);
     const unsigned int animation=animationIndex(position(animationCamera));
     const float heightScale=2.0f/worldHeight(m_template->m_bounds,*m_partTransforms[0]);
@@ -443,7 +451,9 @@ void BundledMesh::draw(void*,void*,void*)
     for(unsigned int index=0;index<materialCount;++index)
     {
         BundledMeshMaterial* const material=reinterpret_cast<BundledMeshMaterial**>(m_lodMaterials->first)[index];
+        if(!material)continue;
         BundledMeshState* const state=material->m_state;
+        if(!state)continue;
         unsigned int mask=materialFeatures(material,false,caps);
         if(inside && !(mask&0x1000))mask=(mask&~0x100u)|0x200u;
         unsigned int quality=field<unsigned int>(dx9rend::g_Renderer,0x6CC);
@@ -477,13 +487,13 @@ void BundledMesh::draw(void*,void*,void*)
             }
         }
         configureAlpha(material,mask);
-        field<dx9rend::Ra::RaShader*>(material,0x15C)=bundledMeshShaderForBits(mask);
-        field<float>(material,0x94)=static_cast<float>(m_template->getMaterialValue100(
+        matField<dx9rend::Ra::RaShader*>(material,0x15C)=bundledMeshShaderForBits(mask);
+        matField<float>(material,0x94)=static_cast<float>(m_template->getMaterialValue100(
             m_geomIndex,m_lodIndex,static_cast<unsigned char>(index)));
         if(state->m_envMap)
         {
             dx9rend::EngineTexture* const texture=bundledMeshEnvironmentTexture();
-            dx9rend::EngineTexture*& old=field<dx9rend::EngineTexture*>(material,0x130);
+            dx9rend::EngineTexture*& old=matField<dx9rend::EngineTexture*>(material,0x130);
             if(old!=texture)
             {
                 if(old && --old->refCount==0)
@@ -493,10 +503,10 @@ void BundledMesh::draw(void*,void*,void*)
             }
             const int lod=getLodIndex();
             const int geom=getGeomIndex();
-            field<float>(material,0xA4)=m_template->slot_0x44(geom,lod,index);
+            matField<float>(material,0xA4)=m_template->slot_0x44(geom,lod,index);
         }
         if(state->m_feature39)
-            field<float>(material,0x104)=m_template->getSpecularStaticGloss(
+            matField<float>(material,0x104)=m_template->getSpecularStaticGloss(
                 m_geomIndex,m_lodIndex,static_cast<unsigned char>(index));
         unsigned int currentFovBits;std::memcpy(&currentFovBits,&m_fov,4);
         void* const projectionView=slot<void*>(dx9rend::g_rendererBase,
@@ -531,8 +541,8 @@ void BundledMesh::draw(void*,void*,void*)
         }
         else copy3(m_parameters.hemiMapSkyColor.value,g_LightManager->getSkyColor());
         configureAlpha(material,mask);                    // repeated in the shipped draw
-        field<float>(material,0x114)=heightScale;
-        setEntry(entry,material,&m_parameters,field<dx9rend::Ra::RaShader*>(material,0x15C));
+        matField<float>(material,0x114)=heightScale;
+        setEntry(entry,material,&m_parameters,matField<dx9rend::Ra::RaShader*>(material,0x15C));
         if(material->m_kind==1)
         {
             if(m_template->m_primitiveType==4)entry->lighting.tail10C=3*animation*material->m_primitiveCount;

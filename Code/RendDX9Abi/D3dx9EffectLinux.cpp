@@ -771,6 +771,12 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
                 pass.psEntry = "_bf2_asm_zfill_ps";
                 pass.psArgs.clear();
             }
+            else if (rhs.find("asm") != std::string::npos && pass.vsEntry == "Hi_VS_FullDetailMounten")
+            {
+                pass.psProfile = "ps_2_0";
+                pass.psEntry = "Hi_PS_FullDetailMounten";
+                pass.psArgs.clear();
+            }
             else
             {
                 parseCompileExpr(rhs, pass.psProfile, pass.psEntry, pass.psArgs);

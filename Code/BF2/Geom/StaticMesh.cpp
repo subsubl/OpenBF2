@@ -2592,8 +2592,7 @@ void StaticMesh::drawVanilla()
                 std::memcpy(op.viewProjection.value,
                             dx9rend::rendererGetRenderViewDup()->getViewProjectionMatrixPtr()->m,
                             sizeof(op.viewProjection.value));
-                dx9rend::EngineTexture* const scratch = *reinterpret_cast<dx9rend::EngineTexture**>(
-                    reinterpret_cast<unsigned char*>(dx9rend::g_Renderer) + 0x774);
+                dx9rend::EngineTexture* const scratch = dx9rend::rendererGetHemiScratchTexture();
                 if (scratch)
                     staticMeshSwapD3DTexture(entry->lighting.lightMap.value, scratch->baseTexture);
 

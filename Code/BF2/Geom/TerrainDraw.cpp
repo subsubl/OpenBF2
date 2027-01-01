@@ -488,6 +488,11 @@ void Terrain::applyFrameConstants()
     if (m_drawMain)
     {
         dx9rend::EngineTexture* const accumulation = dx9rend::rendererGetHemiScratchTexture();   // Renderer +0x774
+        static int s_diagAcc = 0;
+        if (std::getenv("BF2_DEV_DIAG") && ++s_diagAcc == 1)
+            ::renddx9abi::logf("[DIAG] Terrain accum=%p %ux%u", accumulation,
+                               accumulation ? (unsigned)accumulation->width : 0u,
+                               accumulation ? (unsigned)accumulation->height : 0u);
         param(m_hTexLayer[1])->setValue(accumulation, 0);
         float halfTexel[2] = { 0.0f, 0.0f };
         if (accumulation && accumulation->width && accumulation->height)

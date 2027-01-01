@@ -1870,6 +1870,13 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
                             param(t->m_hNearTexTiling)->setValue(tiling, 0);
                             param(t->m_hTexLayer[3])->setValue(record->texture, 0);
                             param(t->m_hComponentSelector)->setValue(&detailLayer->selectorX, 0);
+                            static int s_diagDet = 0;
+                            if (std::getenv("BF2_DEV_DIAG") && ++s_diagDet <= 10)
+                                ::renddx9abi::logf("[DIAG] det layer=%d pass=%d idx=%d map=%d detMap=%p tex=%p sel=(%.1f,%.1f,%.1f) tile=(%.2f,%.2f,%.2f,%.2f)",
+                                                   layer, pass, detailLayer->detailIndex, map,
+                                                   detailMap[map], record->texture,
+                                                   detailLayer->selectorX, detailLayer->selectorY, detailLayer->selectorZ,
+                                                   tiling[0], tiling[1], tiling[2], tiling[3]);
                         }
                     }
                     if (t->m_currentPass != pass)

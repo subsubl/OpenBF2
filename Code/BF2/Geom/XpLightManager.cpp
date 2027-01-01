@@ -6847,6 +6847,7 @@ struct LightManager::HostAbi
     { object(self).LightManager::renderShadowMaps(); }
     static void __fastcall setSunDirection(BF2_LM_ARGS Vec3 value)
     { object(self).LightManager::setSunDirection(value); }
+#if defined(_M_IX86) || defined(__i386__)
     static Vec3* __fastcall getSunDirection(BF2_LM_ARGS Vec3* out)
     { *out = object(self).LightManager::getSunDirection(); return out; }
     static void __fastcall setSunColor(BF2_LM_ARGS Vec3 value)
@@ -6857,6 +6858,18 @@ struct LightManager::HostAbi
     { object(self).LightManager::setSunSpecColor(value); }
     static Vec3* __fastcall getSunSpecColor(BF2_LM_ARGS Vec3* out)
     { *out = object(self).LightManager::getSunSpecColor(); return out; }
+#else
+    static Vec3 __fastcall getSunDirection(BF2_LM_THIS)
+    { return object(self).LightManager::getSunDirection(); }
+    static void __fastcall setSunColor(BF2_LM_ARGS Vec3 value)
+    { object(self).LightManager::setSunColor(value); }
+    static Vec3 __fastcall getSunColor(BF2_LM_THIS)
+    { return object(self).LightManager::getSunColor(); }
+    static void __fastcall setSunSpecColor(BF2_LM_ARGS Vec3 value)
+    { object(self).LightManager::setSunSpecColor(value); }
+    static Vec3 __fastcall getSunSpecColor(BF2_LM_THIS)
+    { return object(self).LightManager::getSunSpecColor(); }
+#endif
     static void __fastcall setSunEnabled(BF2_LM_ARGS bool enabled)
     { object(self).LightManager::setSunEnabled(enabled); }
     static bool __fastcall getSunEnabled(BF2_LM_THIS)
