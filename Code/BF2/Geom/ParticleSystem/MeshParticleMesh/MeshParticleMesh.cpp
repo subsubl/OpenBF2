@@ -277,8 +277,13 @@ void MeshParticleMesh::setPartTransformation(const Mat4* value, int part)
 // +0x50, through THE table: `call [eax+4Ch]` with (value, 0).
 void MeshParticleMesh::setGeometryTransformation(const Mat4* value)
 {
+#if defined(_M_IX86) || defined(__i386__)
     typedef void (__fastcall* SetPartFn)(void*, void*, const Mat4*, int);
     reinterpret_cast<SetPartFn>(m_vptr[0x4C / 4])(this, 0, value, 0);
+#else
+    typedef void (*SetPartFn)(void*, const Mat4*, int);
+    reinterpret_cast<SetPartFn>(m_vptr[0x4C / 4])(this, value, 0);
+#endif
 }
 
 // Selects geom and the current LOD without checking their range or loaded state.

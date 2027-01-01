@@ -5,6 +5,7 @@
 #include "OverGrowthCell.h"                  // overGrowthBaseUpdateCells (1015EEB0)
 #include "../GeometryInstanceData.h"          // 100C88A0's +0x28 / +0x2C and the +0xF4 opacity slot
 #include "../MeshTemplate.h"                  // IGeometryTemplate::createInstance (+0x24), MeshBounds
+#include "../StaticMesh.h"
 #include "../StaticMeshTemplate.h"            // the template bounds the shadow walk reads at +0xFC
 #include "../Terrain.h"                       // terrainFrustumIntersectsBox - sub_101C7980
 #include "../XpLightManager.h"                // g_LightManager's type
@@ -105,56 +106,64 @@ inline void* geometrySlot(void* geometry, unsigned int offset)
     return (*reinterpret_cast<void***>(geometry))[offset / 4];
 }
 
+#if defined(_M_IX86) || defined(__i386__)
+#define OG_THUNK_ARGS void*, void*,
+#define OG_CALL_ARGS(self) (self), 0,
+#else
+#define OG_THUNK_ARGS void*,
+#define OG_CALL_ARGS(self) (self),
+#endif
+
 // +0x18 draw(renderView, occluder, flag), `retn 0Ch` (StaticMesh 0x100FF510). The OverGrowth draw
 // always passes (view, 0, 1): 100CA974..100CA981 and 100CA9EC..100CA9F9.
 inline void geometryDraw(void* geometry, IRenderView* view)
 {
-    typedef void (__fastcall* DrawFn)(void*, void*, void*, void*, int);
-    reinterpret_cast<DrawFn>(geometrySlot(geometry, 0x18))(geometry, 0, view, 0, 1);
+    typedef void (__fastcall* DrawFn)(OG_THUNK_ARGS void*, void*, int);
+    reinterpret_cast<DrawFn>(geometrySlot(geometry, 0x18))(OG_CALL_ARGS(geometry) view, 0, 1);
 }
 
 // +0x24 - the shadow record this geometry receives from (StaticMesh +0x34C), one argument.
 inline void geometryAttachShadowRecord(void* geometry, void* record)
 {
-    typedef void (__fastcall* AttachFn)(void*, void*, void*);
-    reinterpret_cast<AttachFn>(geometrySlot(geometry, 0x24))(geometry, 0, record);
+    typedef void (__fastcall* AttachFn)(OG_THUNK_ARGS void*);
+    reinterpret_cast<AttachFn>(geometrySlot(geometry, 0x24))(OG_CALL_ARGS(geometry) record);
 }
 
 // +0x40 getLocalBounds - the selected lod's box (StaticMesh lod record + 4).
 inline const LocalBoundingBox& geometryLocalBounds(void* geometry)
 {
-    typedef const void* (__fastcall* BoundsFn)(void*, void*);
+    typedef const void* (__fastcall* BoundsFn)(OG_THUNK_ARGS void*);
     return *static_cast<const LocalBoundingBox*>(
-        reinterpret_cast<BoundsFn>(geometrySlot(geometry, 0x40))(geometry, 0));
+        reinterpret_cast<BoundsFn>(geometrySlot(geometry, 0x40))(OG_CALL_ARGS(geometry) 0));
 }
 
 // +0x44 getBoundingRadius, float in ST0 (StaticMesh it finalises the lod bounds first,
 // so the call is NOT side-effect free and every shipped repetition is kept).
 inline float geometryBoundingRadius(void* geometry)
 {
-    typedef float (__fastcall* RadiusFn)(void*, void*);
-    return reinterpret_cast<RadiusFn>(geometrySlot(geometry, 0x44))(geometry, 0);
+    typedef float (__fastcall* RadiusFn)(OG_THUNK_ARGS void*);
+    return reinterpret_cast<RadiusFn>(geometrySlot(geometry, 0x44))(OG_CALL_ARGS(geometry) 0);
 }
 
 // +0x48 getGeometryTransformation (StaticMesh the stored pointer or the shared identity).
 inline const Mat4* geometryTransformation(void* geometry)
 {
-    typedef const Mat4* (__fastcall* TransformFn)(void*, void*);
-    return reinterpret_cast<TransformFn>(geometrySlot(geometry, 0x48))(geometry, 0);
+    typedef const Mat4* (__fastcall* TransformFn)(OG_THUNK_ARGS void*);
+    return reinterpret_cast<TransformFn>(geometrySlot(geometry, 0x48))(OG_CALL_ARGS(geometry) 0);
 }
 
 // +0x50 setGeometryTransformation - stores the pointer (StaticMesh 0x100FF2B0), one argument.
 inline void geometrySetTransformation(void* geometry, const Mat4* transform)
 {
-    typedef void (__fastcall* SetTransformFn)(void*, void*, const Mat4*);
-    reinterpret_cast<SetTransformFn>(geometrySlot(geometry, 0x50))(geometry, 0, transform);
+    typedef void (__fastcall* SetTransformFn)(OG_THUNK_ARGS const Mat4*);
+    reinterpret_cast<SetTransformFn>(geometrySlot(geometry, 0x50))(OG_CALL_ARGS(geometry) transform);
 }
 
 // +0xAC - the shadow-caster frame stamp (StaticMesh +0x350), one argument: renderer +0x54.
 inline void geometryStampShadowFrame(void* geometry, unsigned int frameOrdinal)
 {
-    typedef void (__fastcall* StampFn)(void*, void*, unsigned int);
-    reinterpret_cast<StampFn>(geometrySlot(geometry, 0xAC))(geometry, 0, frameOrdinal);
+    typedef void (__fastcall* StampFn)(OG_THUNK_ARGS unsigned int);
+    reinterpret_cast<StampFn>(geometrySlot(geometry, 0xAC))(OG_CALL_ARGS(geometry) frameOrdinal);
 }
 
 
@@ -728,7 +737,8 @@ void OverGrowth::render(IRenderView* view, float time)
                         clampFloat((1.0f - fade) + (1.0f - fade), 0.0f, 1.0f));
                     void* const lodGeometry = acquireGeometry(type, instance);
                     geometrySetDistanceFade(lodGeometry, alpha);
-                    field<unsigned int>(lodGeometry, 0x25C) = field<unsigned int>(instance, 0x54);
+                    *reinterpret_cast<unsigned int*>(&static_cast<StaticMesh*>(lodGeometry)->m_float25C) =
+                        field<unsigned int>(instance, 0x54);
                     geometryDraw(lodGeometry, view);                                   // +0x18
                 }
                 if (fade > 0.0f)                                             // 100CA984 `test ah,41h`
@@ -736,7 +746,8 @@ void OverGrowth::render(IRenderView* view, float time)
                     const float alpha = alphaToCoverageAdjusted(
                         clampFloat(fade + fade, 0.0f, 1.0f));
                     geometrySetDistanceFade(geometry, alpha);
-                    field<unsigned int>(geometry, 0x25C) = field<unsigned int>(instance, 0x54);
+                    *reinterpret_cast<unsigned int*>(&static_cast<StaticMesh*>(geometry)->m_float25C) =
+                        field<unsigned int>(instance, 0x54);
                     geometryDraw(geometry, view);                                      // +0x18
                 }
             }

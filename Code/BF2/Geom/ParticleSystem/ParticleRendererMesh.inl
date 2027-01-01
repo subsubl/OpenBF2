@@ -29,15 +29,25 @@ static void* psmMeshGeometryGetTemplate(void* mesh)
 // setPartTransformation(const Mat4*, int) shape. The pointer is stored, not copied.
 static void psmMeshGeometrySetPartTransformation(void* mesh, const Mat4* transform, int part)
 {
+#if defined(_M_IX86) || defined(__i386__)
     typedef void (__fastcall *Fn)(void*, void*, const Mat4*, int);
     psmMeshGeometrySlot<Fn>(mesh, 0x4C)(mesh, 0, transform, part);
+#else
+    typedef void (*Fn)(void*, const Mat4*, int);
+    psmMeshGeometrySlot<Fn>(mesh, 0x4C)(mesh, transform, part);
+#endif
 }
 
 // +0x50, PE 101AFC20 `this->vslot4C(transform, 0)`, `retn 4` - setGeometryTransformation.
 static void psmMeshGeometrySetTransformation(void* mesh, const Mat4* transform)
 {
+#if defined(_M_IX86) || defined(__i386__)
     typedef void (__fastcall *Fn)(void*, void*, const Mat4*);
     psmMeshGeometrySlot<Fn>(mesh, 0x50)(mesh, 0, transform);
+#else
+    typedef void (*Fn)(void*, const Mat4*);
+    psmMeshGeometrySlot<Fn>(mesh, 0x50)(mesh, transform);
+#endif
 }
 
 // The renderer calls ShaderParameter through its vtable (`call [reg+18h]`, +24h, +28h). Upcast so
