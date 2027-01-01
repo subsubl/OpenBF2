@@ -157,6 +157,11 @@ bool MouseDevice::activate() { m_active = true; return true; }
 bool MouseDevice::deActivate() { m_active = false; return true; }
 extern IBase* controlMapManager;
 
+namespace {
+int s_peakDx = 0;
+int s_peakDy = 0;
+}
+
 void MouseDevice::update(float deltaTime)
 {
     if (deltaTime > 0.0f)
@@ -168,6 +173,8 @@ void MouseDevice::update(float deltaTime)
     const Uint32 btn = SDL_GetRelativeMouseState(&dx, &dy);
     m_field0f0 += dx;
     m_field0f4 += dy;
+    s_peakDx += dx;
+    s_peakDy += dy;
     m_field0f8 = static_cast<int>(btn);
 }
 bool MouseDevice::isActive() const { return m_active; }
@@ -199,21 +206,27 @@ void MouseDevice::peakXYAxis(float& x, float& y)
 {
     int dx = 0, dy = 0;
     SDL_GetRelativeMouseState(&dx, &dy);
-    x = static_cast<float>(m_field0f0 + dx);
-    y = static_cast<float>(m_field0f4 + dy);
-    m_field0f0 = 0;
-    m_field0f4 = 0;
+    x = static_cast<float>(s_peakDx + dx);
+    y = static_cast<float>(s_peakDy + dy);
+    s_peakDx = 0;
+    s_peakDy = 0;
+    float sx = 0.05f, sy = 0.05f;
     if (controlMapManager)
     {
         IControlMap* map = static_cast<IControlMapManager*>(controlMapManager)->getActive();
         if (map)
         {
-            x = map->getAxisScale(static_cast<InputDeviceAxes>(0)) * x * map->getMouseSensitivity();
-            y = map->getAxisScale(static_cast<InputDeviceAxes>(1)) * y * map->getMouseSensitivity();
+            const float ax = map->getAxisScale(static_cast<InputDeviceAxes>(0));
+            const float ay = map->getAxisScale(static_cast<InputDeviceAxes>(1));
+            const float sens = map->getMouseSensitivity();
+            if (ax != 0.0f && sens != 0.0f) sx = ax * sens;
+            if (ay != 0.0f && sens != 0.0f) sy = ay * sens;
             if (map->getInvertMouse())
-                y = -y;
+                sy = -sy;
         }
     }
+    x *= sx;
+    y *= sy;
 }
 bool MouseDevice::init() { m_active = true; return true; }
 bool MouseDevice::setCooperativeModeForWindow(HWND, InputDeviceMode mode) { m_mode = mode; return true; }
