@@ -2252,6 +2252,14 @@ void BF2Engine::updateMenuInput(int renderTicks, float renderDt)
             manager->advanceNextUnread();                                       // vslot +0x3C
         }
     }
+#if !defined(_WIN32)
+    if (menuLogic && menuKeyCount > 0)
+    {
+        io::GameInput* dummy = 0;
+        while (menuKeyCount > 0)
+            menuLogic->handleInput(*dummy);
+    }
+#endif
 #else
     (void)renderTicks; (void)renderDt;
 #endif
