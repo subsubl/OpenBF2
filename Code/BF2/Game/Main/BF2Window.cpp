@@ -70,8 +70,7 @@ bool Window::create(const std::string& title, int width, int height, bool fullsc
     m_hideCursor = hideCursor;
     m_visible = true;
     m_hasFocus = true;
-    if (hideCursor)
-        SDL_ShowCursor(SDL_DISABLE);
+    SDL_ShowCursor(SDL_DISABLE);
     return true;
 }
 

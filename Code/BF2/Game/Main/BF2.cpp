@@ -235,6 +235,15 @@ void BF2::handleInGameWinMessages()
         }
     }
 #elif !DEDICATED
+    {
+        static bool s_relMouse = false;
+        const bool wantRelMouse = (menuLogic == nullptr);
+        if (wantRelMouse != s_relMouse)
+        {
+            s_relMouse = wantRelMouse;
+            SDL_SetRelativeMouseMode(wantRelMouse ? SDL_TRUE : SDL_FALSE);
+        }
+    }
     SDL_Event ev;
     while (SDL_PollEvent(&ev))
     {
