@@ -2383,7 +2383,7 @@ bool BF2Engine::playDemo(bool fromConfigName, const std::string& name)
 
 // Starts the named level using the game mode from settings; mode is unused.
 // Rebuilds the level string from c_str before calling startGame(false, false).
-bool BF2Engine::startMission(const std::string& map, const std::string& /*mode - never read in either image (BF2.exe 0x406010)*/)
+bool BF2Engine::startMission(const std::string& map, const std::string& mode)
 {
 #if !DEDICATED
     // BF2.exe 0x406010 in front of the shared body: a non-developer client must be logged in, and an
@@ -2409,6 +2409,8 @@ bool BF2Engine::startMission(const std::string& map, const std::string& /*mode -
     bool isServer = true;
     settings->boolSet(std::string("GSIsServer"), isServer);
     settings->boolSet(std::string("GSMenu"), false);
+    if (!mode.empty())
+        settings->stringSet(std::string("GSGameMode"), std::string(mode.c_str()));
     settings->stringSet(std::string("GSLoadLevel"), std::string(map.c_str()));
 #if !DEDICATED
     if (!isDedicated())
