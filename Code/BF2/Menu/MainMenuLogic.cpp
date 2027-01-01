@@ -345,6 +345,7 @@ bool MainMenuLogic::handleClipboardShortcut(char character)
     CloseClipboard();
 #else
     (void)character;
+    return false;
 #endif
     return true;
 }
