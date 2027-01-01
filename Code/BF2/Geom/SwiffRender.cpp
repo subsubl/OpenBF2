@@ -524,6 +524,23 @@ int registryGetOrLoad(SwiffTextureRegistry& reg, const vc71::string& name,
     else if (!empty && raw[0] == '$')
     {
         path = raw + 1;
+        ::renddx9abi::EngineFileData probe = ::renddx9abi::readEngineFile(path.c_str());
+        if (!probe.data)
+        {
+            vc71::string modPath = modDirectory();
+            modPath += "/";
+            modPath += raw + 1;
+            ::renddx9abi::EngineFileData modProbe = ::renddx9abi::readEngineFile(modPath.c_str());
+            if (modProbe.data)
+            {
+                path = modPath;
+                ::renddx9abi::freeEngineFile(modProbe);
+            }
+        }
+        else
+        {
+            ::renddx9abi::freeEngineFile(probe);
+        }
     }
     else if (!empty && raw[0] == '#')
     {

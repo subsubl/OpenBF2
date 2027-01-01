@@ -424,7 +424,7 @@ bool classifyHlslType(const std::string& rawType, D3DXPARAMETER_CLASS& outClass,
     {
         outClass = D3DXPC_SCALAR; outType = D3DXPT_FLOAT; outBytes = 4; return true;
     }
-    if (t == "int")
+    if (t == "int" || t == "int1" || t == "uint" || t == "uint1" || t == "dword")
     {
         outClass = D3DXPC_SCALAR; outType = D3DXPT_INT; outBytes = 4; return true;
     }
@@ -765,7 +765,16 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
         }
         else if (llhs == "pixelshader")
         {
-            parseCompileExpr(rhs, pass.psProfile, pass.psEntry, pass.psArgs);
+            if (rhs.find("asm") != std::string::npos && rhs.find("texld") != std::string::npos && rhs.find("mov_sat") != std::string::npos)
+            {
+                pass.psProfile = "ps_2_0";
+                pass.psEntry = "_bf2_asm_zfill_ps";
+                pass.psArgs.clear();
+            }
+            else
+            {
+                parseCompileExpr(rhs, pass.psProfile, pass.psEntry, pass.psArgs);
+            }
         }
         else if (llhs == "alphablendenable")
         {
@@ -2023,7 +2032,10 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
                 {
                     CachedStage cs;
                     std::string specEntry;
-                    const std::string specHlsl = specializeHlslEntry(hlsl, p.psEntry, p.psArgs, ++wrapCounter, specEntry);
+                    const std::string baseHlsl = (p.psEntry == "_bf2_asm_zfill_ps")
+                        ? (hlsl + "\nfloat4 _bf2_asm_zfill_ps(float2 t0 : TEXCOORD0) : COLOR { float4 r1 = tex2D(sampler0Clamp, t0); return float4(r1.z * vGIColor.xyz, saturate(r1.y)); }\n")
+                        : hlsl;
+                    const std::string specHlsl = specializeHlslEntry(baseHlsl, p.psEntry, p.psArgs, ++wrapCounter, specEntry);
                     cs.ok = compileStageToD3dbc(specHlsl, p.psProfile, specEntry, cs.bc);
                     if (cs.ok)
                         parseD3dbcCtab(cs.bc, cs.constants);

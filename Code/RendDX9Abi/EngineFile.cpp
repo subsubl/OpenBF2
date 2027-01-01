@@ -36,6 +36,22 @@ EngineFileData readEngineFile(const char* path)
         name, static_cast<HostFileMode>(kFileModeShipped),
         static_cast<HostFileAccess>(kFileAccessShipped), 0);
 
+#if !defined(_WIN32)
+    if (!stream)
+    {
+        HostString lower(path);
+        for (size_t i = 0; i < lower.size(); ++i)
+        {
+            unsigned char ch = static_cast<unsigned char>(lower[i]);
+            if (ch == '\\') lower[i] = '/';
+            else if (ch >= 'A' && ch <= 'Z') lower[i] = static_cast<char>(ch - 'A' + 'a');
+        }
+        stream = ::dice::hfe::fileManager->open(
+            lower, static_cast<HostFileMode>(kFileModeShipped),
+            static_cast<HostFileAccess>(kFileAccessShipped), 0);
+    }
+#endif
+
     if (!stream)
         return out;
 
