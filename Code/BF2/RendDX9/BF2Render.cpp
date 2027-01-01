@@ -2068,6 +2068,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         {
             void* om = objectManager;
             void*** omv = reinterpret_cast<void***>(om);
+#ifdef _WIN32
             typedef float (__fastcall* GetF)(void*, void*);
             typedef void  (__fastcall* SetF)(void*, void*, float);
             const float fogA = reinterpret_cast<GetF>((*omv)[49])(om, 0);   // +196
@@ -2076,6 +2077,16 @@ bool Renderer::renderFrame(double time, float deltaTime)
             reinterpret_cast<SetF>((*omv)[46])(om, 0, fl[434]);             // +184
             reinterpret_cast<SetF>((*omv)[48])(om, 0, fl[432]);             // +192
             reinterpret_cast<SetF>((*omv)[50])(om, 0, fl[433]);             // +200
+#else
+            typedef float (*GetF)(void*);
+            typedef void  (*SetF)(void*, float);
+            const float fogA = reinterpret_cast<GetF>((*omv)[49])(om);
+            const float fogB = reinterpret_cast<GetF>((*omv)[51])(om);
+            const float fogC = reinterpret_cast<GetF>((*omv)[47])(om);
+            reinterpret_cast<SetF>((*omv)[46])(om, fl[434]);
+            reinterpret_cast<SetF>((*omv)[48])(om, fl[432]);
+            reinterpret_cast<SetF>((*omv)[50])(om, fl[433]);
+#endif
             if (m_objectDrawer)
             {
                 void*** dv = reinterpret_cast<void***>(m_objectDrawer);
@@ -2095,9 +2106,15 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             else
                 noteOnce(16u, "ObjectDrawer (fog block)");
+#ifdef _WIN32
             reinterpret_cast<SetF>((*omv)[48])(om, 0, fogA);
             reinterpret_cast<SetF>((*omv)[50])(om, 0, fogB);
             reinterpret_cast<SetF>((*omv)[46])(om, 0, fogC);
+#else
+            reinterpret_cast<SetF>((*omv)[48])(om, fogA);
+            reinterpret_cast<SetF>((*omv)[50])(om, fogB);
+            reinterpret_cast<SetF>((*omv)[46])(om, fogC);
+#endif
         }
 
         if (self[1714])
