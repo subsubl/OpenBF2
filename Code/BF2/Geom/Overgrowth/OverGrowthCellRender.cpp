@@ -73,12 +73,8 @@ const unsigned int kCellCorner      = 0x08;    // Vec3 - the cell's corner (base
 const unsigned int kCellSize        = 0x14;    // float - the cell edge
 const unsigned int kCellLeafStream  = 0x2A4;   // OverGrowthCellMesh* - the non-"tile_" materials
 const unsigned int kCellTrunkStream = 0x2A8;   // OverGrowthCellMesh* - the "tile_" materials
-// The material block (RaStreamDataEditable +0x0C) holders the draw writes: PosUnpack's value at
-// block +0x128 (holder +0x124, StaticMeshMaterial.cpp's RaMaterialParameters), and the Ra shader
-// the block keeps at +0x14C (rebuildCells stores "LeafOG" / "TrunkOG" there; the StaticMesh draw's
-// staticMeshMaterialShader and TerrainDraw's water read the same word).
-const unsigned int kBlockPosUnpackValue = 0x128;
-const unsigned int kBlockShader         = 0x14C;
+// Cell-stream material-block fields are accessed via StaticMeshMaterial.cpp's typed
+// raMaterialPosUnpack / raMaterialWaterShader helpers so x64 RaMaterialParameters offsets match.
 
 // One vertex of the cell streams - 16 bytes, the stride appendGeometry hands append (`push 10h`) and the
 // cell constructor gives both streams. Element descriptors (OverGrowthCells.cpp, 100D0C90): position SHORT4,
@@ -239,7 +235,7 @@ void submitCellStream(OverGrowthCellMesh* stream, const Mat4& world, const Vec3&
     op.objectSpaceCamPos.value[1] = cameraLocal.y;                              //   (w keeps the block's 1)
     op.objectSpaceCamPos.value[2] = cameraLocal.z;
     {
-        float* const posUnpack = reinterpret_cast<float*>(stream->m_materialParameters + kBlockPosUnpackValue);
+        float* const posUnpack = dx9rend::Ra::raMaterialPosUnpack(stream->m_materialParameters);
         posUnpack[0] = kPositionDecode;                                          // 0x10031150 with the
         posUnpack[1] = kPositionDecode;                                          // stack Vec4 (s, s, s, 1)
         posUnpack[2] = kPositionDecode;
@@ -272,8 +268,7 @@ void submitCellStream(OverGrowthCellMesh* stream, const Mat4& world, const Vec3&
     entry->material = stream;                                                    // entry +0x000
     entry->materialParameters = stream->m_materialParameters;                    // entry +0x004 = stream + 0x0C
     entry->objectParameters = stream->m_objectParameters;                        // entry +0x118 = stream + 0x1A4
-    entry->shader = *reinterpret_cast<dx9rend::Ra::RaShader**>(
-        stream->m_materialParameters + kBlockShader);                            // entry +0x138 = [stream + 0x158]
+    entry->shader = dx9rend::Ra::raMaterialWaterShader(stream->m_materialParameters);
     // The PE inlines index 0 of sub_10041A70: the shader's own queue (+0x04) through its add slot (+0x04).
     dx9rend::renderQueueEnqueue(entry, false, false, false);
 }
