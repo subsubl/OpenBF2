@@ -1174,8 +1174,15 @@ int __fastcall sr_slot8(BF2_SR_ARGS int)
 
 // upload an RGBA image: swap R<->B in place, load as A8R8G8B8 (21), register.
 // The descriptor: {data, width, height, pitch}.
-int __fastcall sr_uploadRgba(BF2_SR_ARGS unsigned int* desc)
+int __fastcall sr_uploadRgba(BF2_SR_ARGS void* imagePtr)
 {
+    // image::image_base {Uint8* m_data; int m_width, m_height, m_pitch;} - the data pointer is
+    // pointer-sized, so the fields sit at +8/+12/+16 on x64 (not unsigned int[4]).
+    struct ImageView { unsigned char* data; int width; int height; int pitch; };
+    const ImageView* const im = static_cast<const ImageView*>(imagePtr);
+    if (!im || !im->data)
+        return -1;
+    const unsigned int desc[4] = { 0u, (unsigned int)im->width, (unsigned int)im->height, (unsigned int)im->pitch };
     SwiffRender* s = static_cast<SwiffRender*>(self);
     void* device = ::dice::hfe::dx9rend::renderDevice();
     if (!device)
@@ -1187,7 +1194,7 @@ int __fastcall sr_uploadRgba(BF2_SR_ARGS unsigned int* desc)
     IDirect3DSurface9* surface = 0;
     t->GetSurfaceLevel(0, &surface);
 
-    unsigned char* row = reinterpret_cast<unsigned char*>(desc[0]);
+    unsigned char* row = im->data;
     for (unsigned int y = 0; y < desc[2]; ++y)
     {
         unsigned char* px = row;
@@ -1201,7 +1208,7 @@ int __fastcall sr_uploadRgba(BF2_SR_ARGS unsigned int* desc)
     }
 
     RECT rect = { 0, 0, (LONG)desc[1], (LONG)desc[2] };
-    if (D3DXLoadSurfaceFromMemory(surface, 0, 0, reinterpret_cast<void*>(desc[0]), 21, desc[3],
+    if (D3DXLoadSurfaceFromMemory(surface, 0, 0, im->data, 21, desc[3],
                                   0, &rect, 0xFFFFFFFF, 0) < 0)
     {
         if (surface) surface->Release();

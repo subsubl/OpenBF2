@@ -110,8 +110,21 @@ void BF2HudManager::handleGameInput(float /*delta*/, io::GameInput& input)
     ref2System->setInput(input, 0);
     if (!m_field258) return;
     int sensitivity = m_field180;
-    const float y = (input.mappingFlags & 0x200000u) ? input.inputs[21] : 0.0f;
-    const float x = (input.mappingFlags & 0x100000u) ? input.inputs[20] : 0.0f;
+    float y = (input.mappingFlags & 0x200000u) ? input.inputs[21] : 0.0f;
+    float x = (input.mappingFlags & 0x100000u) ? input.inputs[20] : 0.0f;
+    // The pointer axes are not bound in the default control map on this port; fall back to the
+    // mouse-look axes (PIMouseLookX/Y = 4/5) so the spawn-screen cursor follows the mouse.
+    if (x == 0.0f && (input.mappingFlags & (1ULL << 4)))
+        x = input.inputs[4];
+    if (y == 0.0f && (input.mappingFlags & (1ULL << 5)))
+        y = input.inputs[5];
+    {
+        static bool s_diag = std::getenv("BF2_DEV_DIAG") != 0;
+        static int s_n = 0;
+        if (s_diag && (x != 0.0f || y != 0.0f) && ++s_n <= 20)
+            std::fprintf(stderr, "[DIAG] handleGameInput pointer dx=%.3f dy=%.3f flags=%llx\n", x, y,
+                         (unsigned long long)input.mappingFlags);
+    }
     meme::Rect bounds = {-400.0f, -300.0f, 800.0f, 600.0f, 0.0f};
     // Do not cache getMode: every comparison is a separate retail virtual call.
     if (getMode() == 3 || getMode() == 4 || getMode() == 5 || getMode() == 7
