@@ -1857,6 +1857,9 @@ private:
     XpRenderRecordLayout& operator=(const XpRenderRecordLayout&);
 };
 
+#if !(defined(_M_IX86) || defined(__i386__))
+static_assert(sizeof(XpRenderRecordLayout) == 0x4B0, "x64 Xp render-record layout drift");
+#endif
 #if defined(_M_IX86)
 static_assert(sizeof(XpLight) == 0x38, "retail XpLight layout drift");
 #if defined(_M_IX86) || defined(__i386__)
@@ -7204,6 +7207,7 @@ void constructLightManager(void* self)
 
     // The two VC7.1 std::set<LightSource*> facades own distinct sentinels. Retail dereferences the
     // allocation results unconditionally; do not introduce an OOM recovery arm here.
+    lmField<unsigned char*>(self, 0x190) = 0;
     constructLightSet(lmOwnedLights(self));
     constructLightSet(lmActiveLights(self));
     constructEmptyVector(self, 0x1D0);
@@ -7324,7 +7328,7 @@ void constructLightManager(void* self)
         reinterpret_cast<dx9rend::RenderPathListener*>(
             static_cast<unsigned char*>(self) + lmOffset(8)));
     createSmallLightTextures(self);
-    reserveEmptyVector(lmField<vc71::vector_layout>(self, 0x79C), 150, 0x498);
+    reserveEmptyVector(lmField<vc71::vector_layout>(self, 0x79C), 150, sizeof(XpRenderRecordLayout));
 
     ::renddx9abi::logf("LightManager: built at 0x%08X (retail size 0x980); lifecycle, shadow "
                        "resources and outer shadow transaction recovered",

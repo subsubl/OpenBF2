@@ -162,8 +162,13 @@ bool lightRecordUsesSecondShadowMap(void* record)
 // creates and releases them at 0x100F0xxx through its lmField accessor).
 dx9rend::EngineTexture* lightManagerShadowMap(unsigned int byteOffset)
 {
+#if defined(_M_IX86) || defined(__i386__)
+    const unsigned int off = byteOffset;
+#else
+    const unsigned int off = byteOffset * 2u;
+#endif
     return *reinterpret_cast<dx9rend::EngineTexture**>(
-        reinterpret_cast<unsigned char*>(g_LightManager) + byteOffset);
+        reinterpret_cast<unsigned char*>(g_LightManager) + off);
 }
 
 // the sort predicate _Sort receives in edx (0x101AA75C):

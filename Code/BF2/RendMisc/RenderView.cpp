@@ -573,7 +573,8 @@ void RenderView::rebuildProjection()
     {
         const double cotHalf = 1.0 / ::tan(static_cast<double>(m_fov) * 0.5);
         const float  m00     = static_cast<float>(cotHalf * m_aspect);
-        const float  q       = (m_nearPlane + m_farPlane) / m_farPlane;
+        const float  safeFar = (m_farPlane > 0.001f) ? m_farPlane : 1000.0f;
+        const float  q       = (m_nearPlane + safeFar) / safeFar;
 
         float* m = m_matrix[4].m;
         for (int i = 0; i < 16; ++i)

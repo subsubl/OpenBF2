@@ -74,7 +74,12 @@ template<class T> const T& field(const OverGrowthCell* object, unsigned int offs
 const unsigned int kDrawTypeSize     = ogScaledOffset(0xA0);
 const unsigned int kPatchSize        = kOgPatchStride;
 const int          kInstanceSize     = 0x60;   // 100CA6E0 / 100CAA05 (magic 0x2AAAAAAB, sar 4)
-const unsigned int kShadowRecordSize = 0x498;  // 100CB5E8, 101617A2 (LightManager +0x79C records)
+const unsigned int kShadowRecordSize =
+#if defined(_M_IX86) || defined(__i386__)
+    0x498;  // 100CB5E8, 101617A2 (LightManager +0x79C records)
+#else
+    0x4B0;
+#endif
 
 // byte_102390C0 - file-backed 1 in .data with exactly ONE reference in the image, the read at
 // 0x100CA70E, and no writer: the +0x58 skip below can never fire in retail. Kept mutable so the load

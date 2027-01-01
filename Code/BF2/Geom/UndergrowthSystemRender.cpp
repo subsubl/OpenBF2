@@ -1242,10 +1242,17 @@ void UndergrowthSystem::render(float time)
     // NOT gated on dynamicShadowsEnable; the record vector is fetched three times, as shipped.
     {
         const vc71::vector_layout& records = terrainShadowRecords();
-        if (records.first && (records.last - records.first) / 1176 != 0)
+#if defined(_M_IX86) || defined(__i386__)
+        constexpr unsigned int kShadowRecordStride = 0x498u;
+        constexpr unsigned int kShadowMapOffset = 0x21Cu;
+#else
+        constexpr unsigned int kShadowRecordStride = 0x4B0u;
+        constexpr unsigned int kShadowMapOffset = 0x21Cu * 2u;
+#endif
+        if (records.first && (records.last - records.first) / kShadowRecordStride != 0)
         {
             m_paramShadowMap->setValue(*reinterpret_cast<void* const*>(
-                reinterpret_cast<unsigned char*>(g_LightManager) + 0x21C), 0);
+                reinterpret_cast<unsigned char*>(g_LightManager) + kShadowMapOffset), 0);
             m_paramShadowProjMatrix->setValue(terrainShadowRecords().first + 0x2F8, 0);
             m_paramShadowTrapMatrix->setValue(terrainShadowRecords().first + 0x3B8, 0);
         }
@@ -1404,12 +1411,17 @@ void UndergrowthSystem::render(float time)
         if (m_dynamicShadowsEnable)
         {
             const vc71::vector_layout& records = terrainShadowRecords();    // sub_1015C550, once
+#if defined(_M_IX86) || defined(__i386__)
+            constexpr unsigned int kShadowRecordStride = 0x498u;
+#else
+            constexpr unsigned int kShadowRecordStride = 0x4B0u;
+#endif
             for (unsigned int k = 0;
-                 records.first && k < static_cast<unsigned int>((records.last - records.first) / 1176);
+                 records.first && k < static_cast<unsigned int>((records.last - records.first) / kShadowRecordStride);
                  ++k)
             {
                 const Frustum* const shadowFrustum =
-                    reinterpret_cast<const Frustum*>(records.first + k * 1176u + 0x10);
+                    reinterpret_cast<const Frustum*>(records.first + k * kShadowRecordStride + 0x10);
                 if (terrainFrustumIntersectsBox(shadowFrustum, &bounds.min.x))
                 {
                     shadowed = true;

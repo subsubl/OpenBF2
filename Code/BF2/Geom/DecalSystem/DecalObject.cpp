@@ -880,6 +880,8 @@ bool DecalObject::getTerrainPatch(float x, float z, Vec3* vertices, unsigned int
 {
     world::IHeightmapCluster* const cluster = static_cast<world::IHeightmapCluster*>(
         static_cast<void*>(particleHeightmapCluster()));
+    if (!cluster)
+        return false;
     const Vec3& scale = cluster->getPrimaryScale();                        // PE +0x54
     const float stepX = scale.x;
     const float stepZ = scale.z;

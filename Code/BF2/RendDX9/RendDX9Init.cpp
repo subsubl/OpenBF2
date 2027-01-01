@@ -1634,8 +1634,13 @@ bool rendererRenderProbe(void* renderer, const char* vertexShader, const char* p
         textureGetLevelSurface(rendererGetHemiScratchTexture(), 0, 0x7FFFFFFFu);      // edi
     // the source is the Renderer's back-buffer reference, also read
     // through dword_1023D098 (the Renderer's reset listener fills +0x76C with GetBackBuffer).
+#if defined(_M_IX86) || defined(__i386__)
     IDirect3DSurface9* const backBuffer = *reinterpret_cast<IDirect3DSurface9**>(
         reinterpret_cast<unsigned char*>(g_Renderer) + 0x76C);
+#else
+    IDirect3DSurface9* const backBuffer = *reinterpret_cast<IDirect3DSurface9**>(
+        reinterpret_cast<unsigned char*>(g_Renderer) + 0x76C * 2u);
+#endif
     b->device->StretchRect(backBuffer, 0, target, 0, D3DTEXF_NONE);     // +0x88
 
     D3DSURFACE_DESC desc;                                               // [ebp-4Ch]

@@ -2059,7 +2059,12 @@ bool QuadPatch::gatherShadowRanges(void** lockedIndices, int* cursor)
     const vc71::vector_layout& records = terrainShadowRecords();
     for (unsigned int i = 0; ; ++i)
     {
-        if (!records.first || i >= static_cast<unsigned int>((records.last - records.first) / 1176))
+#if defined(_M_IX86) || defined(__i386__)
+        constexpr unsigned int kShadowRecordStride = 0x498u;
+#else
+        constexpr unsigned int kShadowRecordStride = 0x4B0u;
+#endif
+        if (!records.first || i >= static_cast<unsigned int>((records.last - records.first) / kShadowRecordStride))
             break;
         (void)lockedIndices;
         (void)cursor;

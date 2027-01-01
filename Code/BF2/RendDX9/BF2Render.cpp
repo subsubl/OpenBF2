@@ -2339,6 +2339,32 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (self[1701] && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
 
+            if (std::getenv("BF2_DUMP_FRAME"))
+            {
+                static int s_worldDiag = 0;
+                if (++s_worldDiag == 120)
+                {
+                    IDirect3DDevice9* dev = static_cast<const RendDX9Base*>(g_rendererBase)->device;
+                    IDirect3DSurface9* rt0 = 0; IDirect3DSurface9* ds = 0; IDirect3DSurface9* bb = 0;
+                    D3DVIEWPORT9 vp = {};
+                    DWORD ze = 0, zw = 0, zf = 0, cm = 0, cw = 0;
+                    dev->GetRenderTarget(0, &rt0);
+                    dev->GetDepthStencilSurface(&ds);
+                    dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb);
+                    dev->GetViewport(&vp);
+                    dev->GetRenderState(D3DRS_ZENABLE, &ze);
+                    dev->GetRenderState(D3DRS_ZWRITEENABLE, &zw);
+                    dev->GetRenderState(D3DRS_ZFUNC, &zf);
+                    dev->GetRenderState(D3DRS_CULLMODE, &cm);
+                    dev->GetRenderState(D3DRS_COLORWRITEENABLE, &cw);
+                    ::renddx9abi::logf("[DIAG] WorldPassEnd #120: rt0=%p bb=%p ds=%p vp=(%u,%u,%u,%u,%.2f,%.2f) z=%u/%u/%u cull=%u cw=0x%X",
+                        rt0, bb, ds, vp.X, vp.Y, vp.Width, vp.Height, vp.MinZ, vp.MaxZ, ze, zw, zf, cm, cw);
+                    if (rt0) rt0->Release();
+                    if (ds) ds->Release();
+                    if (bb) bb->Release();
+                }
+            }
+
             if (self[1700])
                 roadQueuePass();
             if (self[1700])
@@ -2352,6 +2378,50 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     // IRoadEditableRenderer +0x18 drawAll, the slot is
                     // the same in every flavour - IBase's four, then add / remove / drawAll.
                     static_cast<geom::IRoadEditableRenderer*>(geom::g_RoadEditableRenderer)->drawAll();
+                }
+            }
+
+            if (std::getenv("BF2_DUMP_FRAME"))
+            {
+                static int s_preSkyDump = 0;
+                if (++s_preSkyDump == 120)
+                {
+                    IDirect3DDevice9* dev = static_cast<const RendDX9Base*>(g_rendererBase)->device;
+                    IDirect3DSurface9* bb = 0;
+                    if (dev && dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb) >= 0 && bb)
+                    {
+                        D3DSURFACE_DESC desc = {};
+                        bb->GetDesc(&desc);
+                        IDirect3DSurface9* sys = 0;
+                        if (dev->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format, D3DPOOL_SYSTEMMEM, &sys, 0) >= 0 && sys)
+                        {
+                            if (dev->GetRenderTargetData(bb, sys) >= 0)
+                            {
+                                D3DLOCKED_RECT lr = {};
+                                if (sys->LockRect(&lr, 0, D3DLOCK_READONLY) >= 0)
+                                {
+                                    if (FILE* f = std::fopen("/tmp/bf2_terrain120.ppm", "wb"))
+                                    {
+                                        std::fprintf(f, "P6\n%u %u\n255\n", desc.Width, desc.Height);
+                                        const unsigned char* base = static_cast<const unsigned char*>(lr.pBits);
+                                        for (UINT y = 0; y < desc.Height; ++y)
+                                        {
+                                            const unsigned char* row = base + y * lr.Pitch;
+                                            for (UINT x = 0; x < desc.Width; ++x)
+                                            {
+                                                unsigned char rgb[3] = { row[x * 4 + 2], row[x * 4 + 1], row[x * 4 + 0] };
+                                                std::fwrite(rgb, 1, 3, f);
+                                            }
+                                        }
+                                        std::fclose(f);
+                                    }
+                                    sys->UnlockRect();
+                                }
+                            }
+                            sys->Release();
+                        }
+                        bb->Release();
+                    }
                 }
             }
 
@@ -2377,6 +2447,50 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 }
                 else
                     noteOnce(128u, "SkyDome (draw pass)");
+            }
+
+            if (std::getenv("BF2_DUMP_FRAME"))
+            {
+                static int s_worldDump = 0;
+                if (++s_worldDump == 120)
+                {
+                    IDirect3DDevice9* dev = static_cast<const RendDX9Base*>(g_rendererBase)->device;
+                    IDirect3DSurface9* bb = 0;
+                    if (dev && dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb) >= 0 && bb)
+                    {
+                        D3DSURFACE_DESC desc = {};
+                        bb->GetDesc(&desc);
+                        IDirect3DSurface9* sys = 0;
+                        if (dev->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format, D3DPOOL_SYSTEMMEM, &sys, 0) >= 0 && sys)
+                        {
+                            if (dev->GetRenderTargetData(bb, sys) >= 0)
+                            {
+                                D3DLOCKED_RECT lr = {};
+                                if (sys->LockRect(&lr, 0, D3DLOCK_READONLY) >= 0)
+                                {
+                                    if (FILE* f = std::fopen("/tmp/bf2_world120.ppm", "wb"))
+                                    {
+                                        std::fprintf(f, "P6\n%u %u\n255\n", desc.Width, desc.Height);
+                                        const unsigned char* base = static_cast<const unsigned char*>(lr.pBits);
+                                        for (UINT y = 0; y < desc.Height; ++y)
+                                        {
+                                            const unsigned char* row = base + y * lr.Pitch;
+                                            for (UINT x = 0; x < desc.Width; ++x)
+                                            {
+                                                unsigned char rgb[3] = { row[x * 4 + 2], row[x * 4 + 1], row[x * 4 + 0] };
+                                                std::fwrite(rgb, 1, 3, f);
+                                            }
+                                        }
+                                        std::fclose(f);
+                                    }
+                                    sys->UnlockRect();
+                                }
+                            }
+                            sys->Release();
+                        }
+                        bb->Release();
+                    }
+                }
             }
 
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
@@ -2617,6 +2731,55 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (g_renderEntryPool)
                 *static_cast<unsigned int*>(g_renderEntryPool) = 0;
 
+            if (std::getenv("BF2_DUMP_FRAME"))
+            {
+                static int s_dumpCount = 0;
+                ++s_dumpCount;
+                if (s_dumpCount == 120)
+                {
+                    IDirect3DDevice9* dev = static_cast<const RendDX9Base*>(g_rendererBase)->device;
+                    IDirect3DSurface9* bb = 0;
+                    if (dev && dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb) >= 0 && bb)
+                    {
+                        D3DSURFACE_DESC desc = {};
+                        bb->GetDesc(&desc);
+                        IDirect3DSurface9* sys = 0;
+                        if (dev->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format,
+                                                             D3DPOOL_SYSTEMMEM, &sys, 0) >= 0 && sys)
+                        {
+                            if (dev->GetRenderTargetData(bb, sys) >= 0)
+                            {
+                                D3DLOCKED_RECT lr = {};
+                                if (sys->LockRect(&lr, 0, D3DLOCK_READONLY) >= 0 && lr.pBits)
+                                {
+                                    if (FILE* f = std::fopen("/tmp/bf2_frame120.ppm", "wb"))
+                                    {
+                                        std::fprintf(f, "P6\n%u %u\n255\n", desc.Width, desc.Height);
+                                        for (unsigned y = 0; y < desc.Height; ++y)
+                                        {
+                                            const unsigned char* row =
+                                                static_cast<const unsigned char*>(lr.pBits) + y * lr.Pitch;
+                                            for (unsigned x = 0; x < desc.Width; ++x)
+                                            {
+                                                const unsigned char bgr[3] = { row[x * 4 + 2], row[x * 4 + 1], row[x * 4 + 0] };
+                                                std::fwrite(bgr, 1, 3, f);
+                                            }
+                                        }
+                                        std::fclose(f);
+                                        std::fprintf(stderr, "[DIAG] Dumped /tmp/bf2_frame120.ppm (%ux%u)\n",
+                                                     desc.Width, desc.Height);
+                                        std::fflush(stderr);
+                                    }
+                                    sys->UnlockRect();
+                                }
+                            }
+                            sys->Release();
+                        }
+                        bb->Release();
+                    }
+                }
+            }
+
             endScene();
         }
 
@@ -2737,15 +2900,14 @@ void rendererRestoreHemiViews(IRenderView* primary, IRenderView* secondary)
 
 void rendererSetHemiTarget(EngineTexture* texture)
 {
-    unsigned char* const raw = static_cast<unsigned char*>(g_rendererBase);
-    IDirect3DSurface9*& fallback = *reinterpret_cast<IDirect3DSurface9**>(raw + 0x0F4);
+    IDirect3DSurface9*& fallback = rendererField<IDirect3DSurface9*>(g_rendererBase, 0x0F4);
     fallback = texture ? textureGetLevelSurface(texture, 0, 0x7FFFFFFFu) : 0;
 
     // sub_10005920(0, 0, 0, 0x7fffffff): with a null texture argument the renderer takes +0xF4,
     // AddRefs it around StateManager +0x60, then releases that temporary reference.
     IDirect3DSurface9* selected = fallback;
     if (!selected)
-        selected = *reinterpret_cast<IDirect3DSurface9**>(raw + 0x76C);
+        selected = rendererField<IDirect3DSurface9*>(g_rendererBase, 0x76C);
     if (selected)
         selected->AddRef();
     stateManagerSetRenderTarget(0, selected);
@@ -3125,10 +3287,9 @@ namespace {
 // dropped. The same tail rendererSetHemiTarget ends with.
 void rendererSelectTempBackBuffer()
 {
-    unsigned char* const raw = static_cast<unsigned char*>(g_rendererBase);
-    IDirect3DSurface9* selected = *reinterpret_cast<IDirect3DSurface9**>(raw + 0x0F4);
+    IDirect3DSurface9* selected = rendererField<IDirect3DSurface9*>(g_rendererBase, 0x0F4);
     if (!selected)
-        selected = *reinterpret_cast<IDirect3DSurface9**>(raw + 0x76C);
+        selected = rendererField<IDirect3DSurface9*>(g_rendererBase, 0x76C);
     if (selected)
         selected->AddRef();
     stateManagerSetRenderTarget(0, selected);
@@ -3247,7 +3408,7 @@ void rendererRenderOrthoTopDown(IDirect3DSurface9* target, IDirect3DSurface9* de
     IDirect3DSurface9* previousDepthStencil = 0;
     device->GetDepthStencilSurface(&previousDepthStencil);                               // +0xA0
     device->SetDepthStencilSurface(depthStencil);                                        // +0x9C
-    *reinterpret_cast<IDirect3DSurface9**>(raw + 0x0F4) = target;
+    rendererField<IDirect3DSurface9*>(g_rendererBase, 0x0F4) = target;
     rendererSelectTempBackBuffer();
 
     EngineTexture* const savedScratch = renderer->getHemiScratchTexture();              // +0x774
@@ -3277,7 +3438,7 @@ void rendererRenderOrthoTopDown(IDirect3DSurface9* target, IDirect3DSurface9* de
     }
 
     device->SetDepthStencilSurface(previousDepthStencil);                                // +0x9C
-    IDirect3DSurface9*& tempBackBuffer = *reinterpret_cast<IDirect3DSurface9**>(raw + 0x0F4);
+    IDirect3DSurface9*& tempBackBuffer = rendererField<IDirect3DSurface9*>(g_rendererBase, 0x0F4);
     if (tempBackBuffer)
         tempBackBuffer->Release();
     tempBackBuffer = 0;
@@ -3429,7 +3590,7 @@ bool rendererRenderEnvMapFace(unsigned int size, EngineTexture* cube, int face, 
     renderer->setRenderView(view);                                                       // +0x44
     renderer->setRenderViewDup(view);                                                    // +0x4C
 
-    IDirect3DSurface9*& tempBackBuffer = *reinterpret_cast<IDirect3DSurface9**>(raw + 0x0F4);
+    IDirect3DSurface9*& tempBackBuffer = rendererField<IDirect3DSurface9*>(g_rendererBase, 0x0F4);
     tempBackBuffer = textureGetLevelSurface(cube, 0u, static_cast<unsigned int>(face));
     rendererSelectTempBackBuffer();
     renderer->renderFrame(0.0, 0.0f);                                                    // +0x28

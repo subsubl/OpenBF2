@@ -143,19 +143,31 @@ unsigned int& terrainRendererStat(unsigned int byteOffset)
         static_cast<unsigned char*>(dx9rend::g_rendererBase) + 264 + byteOffset);
 }
 
-vc71::vector_layout& terrainShadowRecords()
+constexpr unsigned int kShadowRecordStride =
+#if defined(_M_IX86) || defined(__i386__)
+    0x498u;
+#else
+    0x4B0u;
+#endif
+
+inline unsigned int lmScaledOffset(unsigned int offset)
 {
 #if defined(_M_IX86) || defined(__i386__)
-    return *reinterpret_cast<vc71::vector_layout*>(lightManagerRaw() + 0x79C);
+    return offset;
 #else
-    return *reinterpret_cast<vc71::vector_layout*>(lightManagerRaw() + 0x79C * 2u);
+    return offset * 2u;
 #endif
+}
+
+vc71::vector_layout& terrainShadowRecords()
+{
+    return *reinterpret_cast<vc71::vector_layout*>(lightManagerRaw() + lmScaledOffset(0x79C));
 }
 
 unsigned int terrainShadowRecordCount()
 {
     const vc71::vector_layout& v = terrainShadowRecords();
-    return v.first ? static_cast<unsigned int>((v.last - v.first) / 1176) : 0u;
+    return v.first ? static_cast<unsigned int>((v.last - v.first) / kShadowRecordStride) : 0u;
 }
 
 bool terrainFrustumIntersectsBox(const Frustum* frustum, const float* minMax)
@@ -317,7 +329,7 @@ void Terrain::updateWaterConstants()
             const vc71::vector_layout& records = terrainShadowRecords();
             if (records.first)
             {
-                const unsigned int count = static_cast<unsigned int>((records.last - records.first) / 1176);
+                const unsigned int count = static_cast<unsigned int>((records.last - records.first) / kShadowRecordStride);
                 if (static_cast<float>(count) != 0.0f)
                 {
                     ::memcpy(op.shadowProjMat.value, records.first + 760, 64);
@@ -357,6 +369,9 @@ void Terrain::applyFrameConstants()
         const Mat4* const viewM = view->getInverseViewMatrixPtr();        // +0x68
         reinterpret_cast<Mat4*>(m_viewProj)->fullMult(*viewM, *proj);
     }
+    static int s_diagVp = 0;
+    if (std::getenv("BF2_DEV_DIAG") && ++s_diagVp == 1)
+        ::renddx9abi::logf("[DIAG] Terrain::applyFrameConstants: m_hMatViewProj=%p m_effect=%p", m_hMatViewProj, m_effect);
     param(m_hMatViewProj)->setValue(m_viewProj, 0);
     {
         const float* const camera = view->getViewMatrixPtr()->m + 12;     // +0x64 row 3
@@ -671,7 +686,7 @@ void Terrain::drawMain()
 
     const vc71::vector_layout& records = terrainShadowRecords();
     if (records.first
-        && static_cast<unsigned int>((records.last - records.first) / 1176) != 0u
+        && static_cast<unsigned int>((records.last - records.first) / kShadowRecordStride) != 0u
         && g_LightManager->getShadowUpdatesEnabled()                      // +0x128
         && m_shadowGatherThreshold > 0.1f
         && m_indexBufferCount > 1000u)
@@ -758,7 +773,7 @@ void Terrain::drawMain()
             {
                 dx9rend::effectBeginPass(m_effect, 7u);
                 dx9rend::indexBufferBind(m_indexBuffer);
-                param(m_hShadowMap)->setValue(*reinterpret_cast<void**>(lightManagerRaw() + 0x21C), 0);
+                param(m_hShadowMap)->setValue(*reinterpret_cast<void**>(lightManagerRaw() + lmScaledOffset(0x21C)), 0);
                 for (QuadPatch** p = reinterpret_cast<QuadPatch**>(m_shadowPatches.first);
                      p != reinterpret_cast<QuadPatch**>(m_shadowPatches.last); ++p)
                     (*p)->drawShadow();
@@ -786,7 +801,7 @@ void Terrain::drawMain()
         IDirect3DSurface9* const surface = dx9rend::textureGetLevelSurface(
             dx9rend::rendererGetHemiScratchTexture(), 0, 0x7FFFFFFFu);
         IDirect3DSurface9* const backBuffer = *reinterpret_cast<IDirect3DSurface9**>(
-            static_cast<unsigned char*>(dx9rend::g_rendererBase) + 0x76C);
+            static_cast<unsigned char*>(dx9rend::g_rendererBase) + lmScaledOffset(0x76C));
         if (surface && backBuffer)
         {
             dx9rend::Ra::raRendererDevice()->StretchRect(backBuffer, 0, surface, 0, D3DTEXF_NONE);   // device +0x88
@@ -823,7 +838,7 @@ void Terrain::drawMaskLights()
     if (s_lights.first)                                                   // sub_100E1C20(0, 0)
         s_lights.last = s_lights.first;
     g_LightManager->getVisibleLightsByMask(s_lights, 2313u, 0u);          // +0x18
-    for (char* p = s_lights.first; p != s_lights.last; p += 4)            // the end re-read every pass
+    for (char* p = s_lights.first; p != s_lights.last; p += sizeof(world::LightSource*))            // the end re-read every pass
     {
         world::LightSource* const light = *reinterpret_cast<world::LightSource**>(p);
         struct PointLightRecord                                           // pointlight, 0x1C bytes
@@ -900,6 +915,7 @@ void Terrain::drawFinal()
     vc71::vector_layout* const list = m_culler->visiblePatches();
     if (m_compactVertices)
         dx9rend::vertexBufferBindStream(m_baseGridVertexBuffer, 0);
+    dx9rend::indexBufferBind(m_lodIndexBuffer);
     dx9rend::vertexDeclarationBind(m_vertexDeclaration);
     dx9rend::effectSetTechniqueByName(m_effect, vc71::string(m_lowQuality ? "Low_Terrain" : "Hi_Terrain"));
     dx9rend::effectBegin(m_effect);
@@ -909,11 +925,14 @@ void Terrain::drawFinal()
         {
             const unsigned int nVis = list->first ? static_cast<unsigned int>((list->last - list->first) / sizeof(TerrainCullerNode*)) : 0;
             QuadPatch* p0 = nVis ? (*reinterpret_cast<TerrainCullerNode**>(list->first))->patch : 0;
-            ::renddx9abi::logf("[DIAG] Terrain::drawFinal #10: lowQ=%d lowQB=%d hemiMode=%d msaa=%d nVis=%u sun=(%.2f,%.2f,%.2f) gi=(%.2f,%.2f,%.2f) amb=(%.2f,%.2f,%.2f) p0=%p noDet=%d cmap=%p lmap=%p lowd=%p det0=%p det1=%p",
-                (int)m_lowQuality, (int)m_lowQualityB, dx9rend::rendererGetHemiRenderMode(), (int)isMultisampleActive(), nVis,
+            ::renddx9abi::logf("[DIAG] Terrain::drawFinal #10: lowQ=%d lowQB=%d compact=%d vb=%p ib=%p decl=%p p0vb=%p hemiMode=%d msaa=%d nVis=%u sun=(%.2f,%.2f,%.2f) gi=(%.2f,%.2f,%.2f) amb=(%.2f,%.2f,%.2f) cam=(%.1f,%.1f,%.1f,%.1f) vp0=(%.4f,%.4f,%.4f,%.4f) vp3=(%.2f,%.2f,%.2f,%.2f) p0=%p noDet=%d cmap=%p lmap=%p lowd=%p det0=%p det1=%p",
+                (int)m_lowQuality, (int)m_lowQualityB, (int)m_compactVertices, m_baseGridVertexBuffer, m_lodIndexBuffer, m_vertexDeclaration, p0 ? p0->vertexBuffer : 0, dx9rend::rendererGetHemiRenderMode(), (int)isMultisampleActive(), nVis,
                 m_sunColor.x, m_sunColor.y, m_sunColor.z,
                 m_giColor.x, m_giColor.y, m_giColor.z,
                 m_ambientColor.x, m_ambientColor.y, m_ambientColor.z,
+                m_cameraPosition[0], m_cameraPosition[1], m_cameraPosition[2], m_cameraPosition[3],
+                m_viewProj[0], m_viewProj[1], m_viewProj[2], m_viewProj[3],
+                m_viewProj[12], m_viewProj[13], m_viewProj[14], m_viewProj[15],
                 (void*)p0, p0 ? (int)p0->hasNoDetailLayers : -1,
                 p0 ? p0->colormap : 0, p0 ? p0->lightmap : 0, p0 ? p0->lowDetailmap : 0,
                 p0 ? p0->detailMap[0] : 0, p0 ? p0->detailMap[1] : 0);
@@ -993,7 +1012,7 @@ dx9rend::Ra::RaShader* Terrain::pickWaterTechnique(const float* box, const float
         return m_waterDistantTechnique;
     unsigned int i = 0;
     for (const char* r = records.first;
-         !terrainFrustumIntersectsBox(reinterpret_cast<const Frustum*>(r + 16), box); r += 1176)
+         !terrainFrustumIntersectsBox(reinterpret_cast<const Frustum*>(r + 16), box); r += kShadowRecordStride)
     {
         if (++i >= terrainShadowRecordCount())
             return m_waterDistantTechnique;
@@ -1236,7 +1255,7 @@ void Terrain::drawWaterCell(float x0, float z0, float x1, float z1, void* lightm
     if (g_LightManager->getDynamicShadowsEnabled())
     {
         const vc71::vector_layout& records = terrainShadowRecords();
-        if (records.first && static_cast<unsigned int>((records.last - records.first) / 1176) != 0u)
+        if (records.first && static_cast<unsigned int>((records.last - records.first) / kShadowRecordStride) != 0u)
         {
             ::memcpy(op.shadowProjMat.value, records.first + 760, 64);
             ::memcpy(op.shadowTrapMat.value, records.first + 952, 64);

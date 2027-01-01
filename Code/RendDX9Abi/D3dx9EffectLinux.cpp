@@ -420,7 +420,7 @@ bool classifyHlslType(const std::string& rawType, D3DXPARAMETER_CLASS& outClass,
     outRows = 1;
     outCols = 1;
 
-    if (t == "float" || t == "half" || t == "scalar" || t == "double")
+    if (t == "float" || t == "half" || t == "scalar" || t == "double" || t == "vec1" || t == "float1" || t == "half1")
     {
         outClass = D3DXPC_SCALAR; outType = D3DXPT_FLOAT; outBytes = 4; return true;
     }
@@ -444,19 +444,19 @@ bool classifyHlslType(const std::string& rawType, D3DXPARAMETER_CLASS& outClass,
     {
         outClass = D3DXPC_VECTOR; outType = D3DXPT_FLOAT; outCols = 4; outBytes = 16; return true;
     }
-    if (t == "float3x3" || t == "half3x3" || t == "mat3")
+    if (t == "float3x3" || t == "half3x3" || t == "mat3" || t == "mat3x3")
     {
         outClass = D3DXPC_MATRIX_COLUMNS; outType = D3DXPT_FLOAT; outRows = 3; outCols = 3; outBytes = 36; return true;
     }
-    if (t == "float4x3" || t == "half4x3")
+    if (t == "float4x3" || t == "half4x3" || t == "mat4x3")
     {
         outClass = D3DXPC_MATRIX_COLUMNS; outType = D3DXPT_FLOAT; outRows = 4; outCols = 3; outBytes = 48; return true;
     }
-    if (t == "float3x4" || t == "half3x4")
+    if (t == "float3x4" || t == "half3x4" || t == "mat3x4")
     {
         outClass = D3DXPC_MATRIX_COLUMNS; outType = D3DXPT_FLOAT; outRows = 3; outCols = 4; outBytes = 48; return true;
     }
-    if (t == "float4x4" || t == "half4x4" || t == "mat4" || t == "matrix")
+    if (t == "float4x4" || t == "half4x4" || t == "mat4" || t == "mat4x4" || t == "matrix")
     {
         outClass = D3DXPC_MATRIX_COLUMNS; outType = D3DXPT_FLOAT; outRows = 4; outCols = 4; outBytes = 64; return true;
     }
@@ -481,6 +481,19 @@ void parseGlobalParameters(const std::string& hlsl, std::vector<ParamSlot>& outP
     while (i < n)
     {
         const char c = hlsl[i];
+        if (c == '/' && i + 1 < n && hlsl[i + 1] == '/')
+        {
+            i += 2;
+            while (i < n && hlsl[i] != '\n') ++i;
+            continue;
+        }
+        if (c == '/' && i + 1 < n && hlsl[i + 1] == '*')
+        {
+            i += 2;
+            while (i + 1 < n && !(hlsl[i] == '*' && hlsl[i + 1] == '/')) ++i;
+            i = (i + 1 < n) ? (i + 2) : n;
+            continue;
+        }
         if (c == '{') { ++braceDepth; ++i; continue; }
         if (c == '}') { if (braceDepth > 0) --braceDepth; ++i; continue; }
         if (braceDepth != 0 || std::isspace(static_cast<unsigned char>(c)) || c == ';')
@@ -517,7 +530,11 @@ void parseGlobalParameters(const std::string& hlsl, std::vector<ParamSlot>& outP
                 if (closeB == std::string::npos) { scan = n; break; }
                 // If '=' appeared before '{', this is a variable initializer — keep scanning to ';'.
                 std::string prefix = hlsl.substr(stmtStart, scan - stmtStart);
-                if (prefix.find('=') != std::string::npos)
+                const size_t eqPos = prefix.find('=');
+                const size_t parenPos = prefix.find('(');
+                const bool isFunction = parenPos != std::string::npos &&
+                                        (eqPos == std::string::npos || parenPos < eqPos);
+                if (eqPos != std::string::npos && !isFunction)
                 {
                     scan = closeB + 1;
                     continue;
@@ -1303,8 +1320,15 @@ public:
         for (const auto& kv : m_params)
         {
             if (!kv.second.semantic.empty() && toLowerAscii(kv.second.semantic) == lsem)
+            {
+                if (lsem == "matviewproj" && std::getenv("BF2_DEV_DIAG"))
+                    std::fprintf(stderr, "[DIAG-FX] GetParameterBySemantic(matVIEWPROJ) -> found '%s' class=%d type=%d bytes=%u\n",
+                                 kv.first.c_str(), (int)kv.second.paramClass, (int)kv.second.paramType, kv.second.bytes);
                 return kv.first.c_str();
+            }
         }
+        if (lsem == "matviewproj" && std::getenv("BF2_DEV_DIAG"))
+            std::fprintf(stderr, "[DIAG-FX] GetParameterBySemantic(matVIEWPROJ) -> NOT FOUND! params=%zu\n", m_params.size());
         return getOrCreateParam(semantic);
     }
     D3DXHANDLE STDMETHODCALLTYPE GetParameterElement(D3DXHANDLE, UINT) override { return 0; }
@@ -1394,6 +1418,12 @@ public:
     HRESULT STDMETHODCALLTYPE SetMatrix(D3DXHANDLE h, const D3DXMATRIX* m) override
     {
         if (!m) return S_OK;
+        if (h && std::getenv("BF2_DEV_DIAG") && (std::string(h) == "mviewproj" || std::string(h) == "matviewproj"))
+        {
+            static int s_smLog = 0;
+            if (++s_smLog <= 3)
+                std::fprintf(stderr, "[DIAG-FX] SetMatrix(%s) m0=(%.3f,%.3f,%.3f,%.3f)\n", h, m->m[0][0], m->m[0][1], m->m[0][2], m->m[0][3]);
+        }
         D3DXMATRIX t;
         for (int r = 0; r < 4; ++r)
             for (int c = 0; c < 4; ++c)
@@ -1527,7 +1557,7 @@ public:
             const char* v = std::getenv("BF2_DEV_DIAG");
             s_devDiag = (v && v[0] && v[0] != '0') ? 1 : 0;
         }
-        if (s_devDiag && s_bpLog < 8)
+        if (s_devDiag && (s_bpLog < 8 || t->name.find("Terrain") != std::string::npos || t->name.find("Sky") != std::string::npos) && s_bpLog < 40)
         {
             ++s_bpLog;
             std::fprintf(stderr, "[vkd3d-fx] BeginPass #%d tech=%s pass=%u sm=%p vs=%p ps=%p rs=%zu prs=%zu ss=%zu tex=%zu vsC=%zu psC=%zu\n",
@@ -1535,6 +1565,24 @@ public:
                          static_cast<void*>(p.vs), static_cast<void*>(p.ps),
                          p.renderStates.size(), p.paramRenderStates.size(), p.samplerStates.size(), p.textures.size(),
                          p.vsConstants.size(), p.psConstants.size());
+            if (s_bpLog <= 20 && (t->name == "SkyDomeNV3x" || (t->name == "Hi_Terrain" && passIdx == 4)))
+            {
+                for (const auto& b : p.vsConstants)
+                {
+                    auto it = m_params.find(b.nameLower);
+                    const size_t sz = (it != m_params.end()) ? it->second.data.size() : 0;
+                    const float* f = (sz >= 16) ? reinterpret_cast<const float*>(it->second.data.data()) : 0;
+                    std::fprintf(stderr, "  [vsC] name=%s set=%u reg=%u cnt=%u sz=%zu f=(%.3f,%.3f,%.3f,%.3f)\n",
+                                 b.nameLower.c_str(), b.registerSet, b.registerIndex, b.registerCount, sz,
+                                 f ? f[0] : 0.0f, f ? f[1] : 0.0f, f ? f[2] : 0.0f, f ? f[3] : 0.0f);
+                }
+                for (const auto& b : p.psConstants)
+                {
+                    IDirect3DBaseTexture9* tex = (b.registerSet == 3) ? resolveTexture(b.nameLower) : 0;
+                    std::fprintf(stderr, "  [psC] name=%s set=%u reg=%u cnt=%u tex=%p\n",
+                                 b.nameLower.c_str(), b.registerSet, b.registerIndex, b.registerCount, static_cast<void*>(tex));
+                }
+            }
             std::fflush(stderr);
         }
 
@@ -2004,6 +2052,21 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
 
     static int s_fxIdx = 0;
     const int idx = ++s_fxIdx;
+    if (std::getenv("BF2_DEV_DIAG") && hlsl.find("matVIEWPROJ") != std::string::npos)
+    {
+        std::fprintf(stderr, "[DIAG-FX #%02d] hlsl has matVIEWPROJ; parsed %zu params:", idx, parsedParams.size());
+        for (const auto& ps : parsedParams) std::fprintf(stderr, " %s", ps.name.c_str());
+        const size_t at = hlsl.find("matVIEWPROJ");
+        if (FILE* df = std::fopen("/tmp/bf2_terrain_hlsl.txt", "wb")) { std::fwrite(hlsl.data(), 1, hlsl.size(), df); std::fclose(df); }
+        std::fprintf(stderr, "\n[DIAG-FX] ctx: %.160s\n", hlsl.substr(at > 80 ? at - 80 : 0, 160).c_str());
+    }
+    if (std::getenv("BF2_DEV_DIAG"))
+    {
+        for (const auto& ps : parsedParams)
+            if (toLowerAscii(ps.name) == "mviewproj")
+                std::fprintf(stderr, "[DIAG-FX #%02d] parsed mViewProj sem='%s' class=%d type=%d bytes=%u\n",
+                             idx, ps.semantic.c_str(), (int)ps.paramClass, (int)ps.paramType, ps.bytes);
+    }
     std::fprintf(stderr, "[vkd3d-d3dbc #%02d] techs=%zu (valid=%d) vs=%d/%d ps=%d/%d ctab=%zu params=%zu\n",
                  idx, techs.size(), validTechs, vsOk, vsOk + vsFail, psOk, psOk + psFail, ctabTotal,
                  parsedParams.size());

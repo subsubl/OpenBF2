@@ -1317,6 +1317,7 @@ void videoOptionsConstruct(void* base)
     VideoOptions* vo = reinterpret_cast<VideoOptions*>(
         static_cast<unsigned char*>(base) + offsetof(RendDX9Base, videoOptions));
     vo->vptr = const_cast<void**>(kVideoOptionsVtable);
+    vo->dynFloat = 1.0f;
     vo->vptrEventHandler = const_cast<void**>(kVideoOptionsEventVtable);
     vo->aaList.first = nullptr;
     vo->aaList.last = nullptr;
