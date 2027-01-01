@@ -2009,9 +2009,8 @@ bool StaticMesh::lightSampleableSlot10ReturnsTrue() const
 
 unsigned int StaticMesh::materialShaderBits(void* material, bool pointLightPass)
 {
-    unsigned char* const mat = static_cast<unsigned char*>(material);
-    const ShaderMaterial* const shaderMaterial =
-        *reinterpret_cast<const ShaderMaterial* const*>(mat + 0x28);
+    const StaticMeshMaterial* const mat = static_cast<const StaticMeshMaterial*>(material);
+    const ShaderMaterial* const shaderMaterial = mat->m_shaderMaterial;
     unsigned int bits = g_shaderComboFlags[shaderMaterial->shaderCombo];    // dword_1023A9D0
 
     typedef unsigned int (__fastcall* GetFlagsFn)(const void*, void*);
@@ -2034,7 +2033,7 @@ unsigned int StaticMesh::materialShaderBits(void* material, bool pointLightPass)
             bits |= 0x200u;
     }
 
-    if (*reinterpret_cast<const unsigned int*>(mat + 0x17C) == 2u)       // m_alphaMode
+    if (mat->m_alphaMode == 2u)
         bits |= 0x800u;
     return bits;
 }

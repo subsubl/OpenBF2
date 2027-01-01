@@ -631,7 +631,9 @@ void parseGlobalParameters(const std::string& hlsl, std::vector<ParamSlot>& outP
                                 if (toLowerAscii(trim(sline.substr(0, seq))) == "texture")
                                 {
                                     std::string rhs = trim(sline.substr(seq + 1));
-                                    if (rhs.size() >= 2 && rhs.front() == '<' && rhs.back() == '>')
+                                    if (rhs.size() >= 2 &&
+                                        ((rhs.front() == '<' && rhs.back() == '>') ||
+                                         (rhs.front() == '(' && rhs.back() == ')')))
                                         rhs = trim(rhs.substr(1, rhs.size() - 2));
                                     if (!rhs.empty())
                                         slot.samplerTextureLower = toLowerAscii(rhs);
@@ -1502,10 +1504,10 @@ public:
         if (s_devDiag && s_bpLog < 8)
         {
             ++s_bpLog;
-            std::fprintf(stderr, "[vkd3d-fx] BeginPass #%d tech=%s pass=%u sm=%p vs=%p ps=%p rs=%zu ss=%zu tex=%zu vsC=%zu psC=%zu\n",
+            std::fprintf(stderr, "[vkd3d-fx] BeginPass #%d tech=%s pass=%u sm=%p vs=%p ps=%p rs=%zu prs=%zu ss=%zu tex=%zu vsC=%zu psC=%zu\n",
                          s_bpLog, t->name.c_str(), passIdx, static_cast<void*>(m_stateManager),
                          static_cast<void*>(p.vs), static_cast<void*>(p.ps),
-                         p.renderStates.size(), p.samplerStates.size(), p.textures.size(),
+                         p.renderStates.size(), p.paramRenderStates.size(), p.samplerStates.size(), p.textures.size(),
                          p.vsConstants.size(), p.psConstants.size());
             std::fflush(stderr);
         }
