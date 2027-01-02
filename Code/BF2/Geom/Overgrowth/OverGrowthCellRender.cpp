@@ -195,7 +195,7 @@ bool containsCounted(const vc71::string& text, const char* needle, unsigned int 
 
 // The cell centre both bodies derive: (corner.x + half, corner.y, corner.z + half), half = edge * 0.5
 // (100D1D46..100D1D88 and 100D1057..100D1089, the same association: half + corner).
-Vec3 cellCentre(const void* cell)
+Vec3 cellCentre(const OverGrowthCell* cell)
 {
     const float half = field<float>(cell, kCellSize) * 0.5f;
     Vec3 centre;
