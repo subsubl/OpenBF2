@@ -1175,15 +1175,18 @@ void Terrain::drawWaterCell(float x0, float z0, float x1, float z1, void* lightm
     namespace Ra = dx9rend::Ra;
     if (!m_waterGridGeometry)
     {
-        // sub_1005F340(140292): a count word, then 256 RaObjectParameters.
-        unsigned char* const ring = static_cast<unsigned char*>(::renddx9abi::engineAlloc(140292u));
+        // A count word (aligned for RaObjectParameters on x64), then 256 RaObjectParameters.
+        const unsigned int stride = static_cast<unsigned int>(sizeof(Ra::RaObjectParameters));
+        const unsigned int header = static_cast<unsigned int>(alignof(Ra::RaObjectParameters));
+        unsigned char* const ring = static_cast<unsigned char*>(
+            ::renddx9abi::engineAlloc(header + 256u * stride));
         unsigned char* objects = 0;
         if (ring)
         {
             *reinterpret_cast<int*>(ring) = 256;
-            objects = ring + 4;
+            objects = ring + header;
             for (int i = 0; i < 256; ++i)
-                Ra::raObjectParametersConstruct(objects + 548 * i);
+                Ra::raObjectParametersConstruct(objects + stride * static_cast<unsigned int>(i));
         }
         m_waterObjectRing = objects;
         if (!m_waterGridGeometry)
@@ -1252,7 +1255,7 @@ void Terrain::drawWaterCell(float x0, float z0, float x1, float z1, void* lightm
     entry->material = m_waterGridGeometry;
     entry->materialParameters = m_materialParameters;                     // stored twice, as shipped
     Ra::RaObjectParameters& op = *reinterpret_cast<Ra::RaObjectParameters*>(
-        m_waterObjectRing + 548 * m_waterObjectRingCursor);
+        m_waterObjectRing + sizeof(Ra::RaObjectParameters) * static_cast<unsigned int>(m_waterObjectRingCursor));
     m_waterObjectRingCursor = m_waterObjectRingCursor + 1;
 
     ::dice::hfe::world::IHeightmapCluster* const cluster = heightmapClusterByName();

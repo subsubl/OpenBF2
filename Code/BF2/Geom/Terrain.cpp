@@ -2076,10 +2076,12 @@ Terrain::~Terrain()
     // The member remains unchanged.
     if (m_waterObjectRing)
     {
-        unsigned char* const block = m_waterObjectRing - 4;
+        const unsigned int header = static_cast<unsigned int>(alignof(dx9rend::Ra::RaObjectParameters));
+        const unsigned int stride = static_cast<unsigned int>(sizeof(dx9rend::Ra::RaObjectParameters));
+        unsigned char* const block = m_waterObjectRing - header;
         const int count = *reinterpret_cast<const int*>(block);
         for (int i = count - 1; i >= 0; --i)                                    // `sub eax,1 / js` - signed
-            dx9rend::Ra::raObjectParametersDestroy(m_waterObjectRing + 548 * i);
+            dx9rend::Ra::raObjectParametersDestroy(m_waterObjectRing + stride * static_cast<unsigned int>(i));
         ::renddx9abi::engineFree(block);
     }
 
