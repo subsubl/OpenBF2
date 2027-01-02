@@ -222,8 +222,16 @@ void MouseDevice::peakXYAxis(float& x, float& y)
                 sy = -sy;
         }
     }
-    x *= sx;
-    y *= sy;
+    static const float s_sdlScale = []() {
+        if (const char* v = std::getenv("BF2_MOUSE_SCALE"))
+        {
+            const float f = static_cast<float>(std::atof(v));
+            if (f > 0.0f) return f;
+        }
+        return 0.08f; // ControlMap default axisScale (0.03) is ~15x too fast for raw SDL2 pixel deltas
+    }();
+    x *= sx * s_sdlScale;
+    y *= sy * s_sdlScale;
 }
 bool MouseDevice::init() { m_active = true; return true; }
 bool MouseDevice::setCooperativeModeForWindow(HWND, InputDeviceMode mode) { m_mode = mode; return true; }
@@ -246,11 +254,19 @@ void MouseDevice::updateSamples(float)
         IControlMap* map = static_cast<IControlMapManager*>(controlMapManager)->getActive();
         if (map)
         {
+            static const float s_sdlScale = []() {
+                if (const char* v = std::getenv("BF2_MOUSE_SCALE"))
+                {
+                    const float f = static_cast<float>(std::atof(v));
+                    if (f > 0.0f) return f;
+                }
+                return 0.08f;
+            }();
             for (int i = 0; i < 4; ++i)
             {
                 const float s = map->getAxisScale(static_cast<InputDeviceAxes>(i));
                 if (s != 0.0f)
-                    m_axes[i] = s * m_axes[i];
+                    m_axes[i] = s * s_sdlScale * m_axes[i];
             }
         }
     }

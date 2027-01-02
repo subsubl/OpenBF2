@@ -1990,6 +1990,7 @@ void SkinnedMesh::draw(void*, void*, void*)
         entry->material           = material;
         entry->materialParameters = material + 0x38;
         entry->objectParameters   = ra;
+#if defined(_M_IX86) || defined(__i386__)
         *reinterpret_cast<void**>(reinterpret_cast<unsigned char*>(entry) + 0x138) =
             *reinterpret_cast<void**>(material + 0x184);
         // +0x4C / +0x50 - this material's bone palette and its count. This is where the skinning
@@ -1998,9 +1999,15 @@ void SkinnedMesh::draw(void*, void*, void*)
             &m_bonePalettes[i][0];
         *reinterpret_cast<unsigned int*>(reinterpret_cast<unsigned char*>(entry) + 0x50) =
             m_boneCounts[i];
-
         unsigned char* const params =
             *reinterpret_cast<unsigned char**>(reinterpret_cast<unsigned char*>(entry) + 0x128);
+#else
+        entry->shader = static_cast<dx9rend::Ra::RaShader*>(
+            *reinterpret_cast<void**>(material + 0x184));
+        entry->lighting.matBones.a = reinterpret_cast<std::uintptr_t>(&m_bonePalettes[i][0]);
+        entry->lighting.matBones.b = m_boneCounts[i];
+        unsigned char* const params = static_cast<unsigned char*>(entry->lightArray.lights.value);
+#endif
         {
             const Vec3& sun = g_LightManager->getSunColor();                   // +0x1AC
             float* const dst = reinterpret_cast<float*>(params + 24);
@@ -2043,11 +2050,16 @@ void SkinnedMesh::draw(void*, void*, void*)
             // shipped pair rather than folded to the value it actually yields.
             unsigned int rebased = bits & 0xFFFFFCBFu;
             rebased = (rebased & 0xFFFFFF00u) | ((bits & 0x3Fu) | 0x80u);
+#if defined(_M_IX86) || defined(__i386__)
             *reinterpret_cast<void**>(reinterpret_cast<unsigned char*>(lit) + 0x138) =
                 findShaderForBits(rebased);
 
             unsigned char* const litParams =
                 *reinterpret_cast<unsigned char**>(reinterpret_cast<unsigned char*>(lit) + 0x128);
+#else
+            lit->shader = static_cast<dx9rend::Ra::RaShader*>(findShaderForBits(rebased));
+            unsigned char* const litParams = static_cast<unsigned char*>(lit->lightArray.lights.value);
+#endif
             std::memcpy(litParams, reinterpret_cast<unsigned char*>(m_lightRecords.first)
                                        + kLightRecordStride * l, kLightRecordStride);
 

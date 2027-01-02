@@ -2217,6 +2217,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 geom::LightManager* const lights = geom::g_LightManager;
 
                 const Vec3& staticSky = lights->getStaticSkyColor();
+                {
+                    static int s_skyLog = 0;
+                    if (std::getenv("BF2_DEV_DIAG") && ++s_skyLog <= 3)
+                        ::renddx9abi::logf("[DIAG] LightManager staticSky=(%.3f,%.3f,%.3f) staticSpec=(%.3f,%.3f,%.3f) singlePt=(%.3f,%.3f,%.3f)",
+                            staticSky.x, staticSky.y, staticSky.z,
+                            lights->getStaticSpecularColor().x, lights->getStaticSpecularColor().y, lights->getStaticSpecularColor().z,
+                            lights->getSinglePointColor().x, lights->getSinglePointColor().y, lights->getSinglePointColor().z);
+                }
                 raShaderConstantsSetFloats(0x1F8u, &staticSky.x, 3u);
 
                 const Vec3& treeSky = lights->getTreeSkyColor();
