@@ -453,18 +453,8 @@ void BM_CALLCONV bm_shadow(BundledMesh* s BM_THUNK_ARGS,void* a,void* b,void* c,
 void* BM_CALLCONV bm_destroy(void* s BM_THUNK_ARGS,unsigned char flags) { return bundledMeshDestroyFlags(s,flags); }
 void BM_CALLCONV bm_setPart(BundledMesh* s BM_THUNK_ARGS,const Mat4* value,int part) { s->setPartTransformation(value,part); }
 void BM_CALLCONV bm_setBones(BundledMesh* s BM_THUNK_ARGS,const Mat4* value,int count) {
-#if defined(_M_IX86) || defined(__i386__)
+    // Game-side callers now use the PE slot order (+0x4C setPart, +0x54 setBones).
     s->setBoneTransforms(value,count);
-#else
-    // On Linux ELF, DestroyableWindowsBundle/RotationalBundle calls slot 21 (+0x54)
-    // as setPartTransformation(mat, part) with part < m_maxPartCount, while
-    // SoldierAnimation calls slot 21 as setBoneTransforms(bones, count) with
-    // count >= m_maxPartCount.
-    if (s->m_template && count >= 0 && count < static_cast<int>(s->m_template->m_maxPartCount))
-        s->setPartTransformation(value, count);
-    else
-        s->setBoneTransforms(value, count);
-#endif
 }
 void BM_CALLCONV bm_setName(BundledMesh* s BM_THUNK_ARGS,const vc71::string& value) { s->m_name=value.c_str(); }
 void BM_CALLCONV bm_uvTranslate(BundledMesh* s BM_THUNK_ARGS,int i,float x,float y) { s->setUvTranslation(i,x,y); }
