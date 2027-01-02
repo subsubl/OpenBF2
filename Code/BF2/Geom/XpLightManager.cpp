@@ -3979,7 +3979,7 @@ Mat4 calculateDirectionalShadowMatrix(void* manager)
     projective.m[10] = 1.0f
         / (((receiverBounds.maximum.z - receiverBounds.minimum.z)
            / (fittedBounds.maximum.y - fittedBounds.minimum.y)) * maximumSlope);
-    projective.m[14] = -(p * q / denominator);
+    projective.m[12] = -(p * q / denominator);
     fitted = multiplyShadowMatrices(fitted, projective);
     Mat4 remap = Mat4::getIdentity();
     remap.m[0] = 2.0f;
