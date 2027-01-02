@@ -120,17 +120,25 @@ void destroyStaticMeshRenderer(StaticMeshRenderer* self)
     self->m_name.~string();
 }
 
+#if defined(_M_IX86) || defined(__i386__)
+#define SMR_CALLCONV __fastcall
+#define SMR_DUMMY_EDX void*,
+#else
+#define SMR_CALLCONV
+#define SMR_DUMMY_EDX
+#endif
+
 #define RD9_SMR_FRONTIER(name, qualified, slotOffset)                               \
-    void __fastcall name(void* self, void*)                                         \
+    void SMR_CALLCONV name(void* self)                                              \
     {                                                                               \
         RD9_FRONTIER_AT("dice::hfe::geom::StaticMeshRenderer::" qualified,           \
                         self, slotOffset);                                          \
     }
 
 // Primary spine - refcount at +0x28.
-int __fastcall smr_addRef(void* self, void*) { return ++static_cast<StaticMeshRenderer*>(self)->m_refCount; }
-int __fastcall smr_getRc (void* self, void*) { return   static_cast<StaticMeshRenderer*>(self)->m_refCount; }
-int __fastcall smr_release(void* self, void*)
+int SMR_CALLCONV smr_addRef(void* self) { return ++static_cast<StaticMeshRenderer*>(self)->m_refCount; }
+int SMR_CALLCONV smr_getRc (void* self) { return   static_cast<StaticMeshRenderer*>(self)->m_refCount; }
+int SMR_CALLCONV smr_release(void* self)
 {
     StaticMeshRenderer* p = static_cast<StaticMeshRenderer*>(self);
     const int remaining = --p->m_refCount;
@@ -142,22 +150,22 @@ int __fastcall smr_release(void* self, void*)
     return remaining;
 }
 // accepts iid 1 and 820013, returns this.
-void* __fastcall smr_qi(void* self, void*, unsigned int iid)
+void* SMR_CALLCONV smr_qi(void* self, SMR_DUMMY_EDX unsigned int iid)
 {
     if (iid == RD9_IID_IBASE || iid == IID_IStaticMeshRenderer)
         return self;
     return 0;
 }
 // +0x10 nullsub_53 (empty), +0x14 `return 0`.
-void __fastcall smr_null10(void*, void*) { }
-int  __fastcall smr_ret0  (void*, void*) { return 0; }
+void SMR_CALLCONV smr_null10(void*) { }
+int  SMR_CALLCONV smr_ret0  (void*) { return 0; }
 // +0x18 setEnabled (byte store at +0x04), +0x1C getEnabled.
-void __fastcall smr_setEnabled(void* self, void*, int v)
+void SMR_CALLCONV smr_setEnabled(void* self, SMR_DUMMY_EDX int v)
 { static_cast<StaticMeshRenderer*>(self)->setEnabled(static_cast<unsigned char>(v)); }
-int  __fastcall smr_getEnabled(void* self, void*)
+int  SMR_CALLCONV smr_getEnabled(void* self)
 { return static_cast<StaticMeshRenderer*>(self)->getEnabled(); }
 // +0x24 getName - return the address of the embedded name string (this+0x08).
-void* __fastcall smr_getName(void* self, void*) { return &static_cast<StaticMeshRenderer*>(self)->m_name; }
+void* SMR_CALLCONV smr_getName(void* self) { return &static_cast<StaticMeshRenderer*>(self)->m_name; }
 
 // +0x20 setName (string::operator= at this+8). The argument's type (vc71::string* vs char*) is not
 // pinned and nothing recovered calls it on the singleton, so it is a named frontier rather than a
@@ -170,7 +178,7 @@ RD9_SMR_FRONTIER(smr_setName, "setName (0x10121A10)", 0x20)
 // Releases loaded lightmap-atlas pages on CEUnloadLevel so the next level reloads them.
 // Requires all ten atlas objects; ignores other event categories and ids.
 
-void __fastcall smr_handleEvent(void* self, void*, int category, unsigned int id, void*, void*)
+void SMR_CALLCONV smr_handleEvent(void* self, SMR_DUMMY_EDX int category, unsigned int id, void*, void*)
 {
     if (category != 5 || id != 13)                                     // ECCore / CEUnloadLevel
         return;
@@ -587,9 +595,15 @@ IBase* __fastcall createStaticMeshRenderer(unsigned int iid, IBase* outer)
     StaticMeshRenderer* self = static_cast<StaticMeshRenderer*>(storage);
     constructStaticMeshRenderer(self);
 
+#if defined(_M_IX86) || defined(__i386__)
     void* itf = smr_qi(self, 0, iid);
     if (!itf)
         smr_release(self, 0);
+#else
+    void* itf = smr_qi(self, iid);
+    if (!itf)
+        smr_release(self);
+#endif
     return static_cast<IBase*>(itf);
 }
 
