@@ -163,7 +163,7 @@ public:
     bool reserved10() const override { return at<unsigned char>(0x128)!=0; }
     void reserved11(std::intptr_t value) override { at<std::intptr_t>(0x10)=value; }
     std::intptr_t reserved12() const override { return at<std::intptr_t>(0x10); }
-    void reserved13(int value) override { at<int>(0x30)=value; }
+    void reserved13(std::intptr_t value) override { at<std::intptr_t>(0x30)=value; }
     void* reserved14(const void* value) override { at<Mat4>(0x34)=*static_cast<const Mat4*>(value); return &at<Mat4>(0x34); }
     const void* reserved15() const override { return &at<Mat4>(0x34); }
     void reserved16(const Vec3& value) override { at<Vec3>(0xCC)=value; }

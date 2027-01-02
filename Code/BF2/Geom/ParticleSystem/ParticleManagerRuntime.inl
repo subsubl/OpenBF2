@@ -146,7 +146,28 @@ void psmDrainDestroy(ParticleSystemManager* self)
             {
                 self->m_instances.first[i] = self->m_instances.last[-1];
                 --self->m_instances.last;
-                if (instance) instance->destroy();
+                // Guarantee no stale bucket or reclassification entry survives instance destruction.
+                if (instance)
+                {
+                    vc71::setEraseValue(psmReclassification(self), instance);
+                    for (unsigned int b = 0; b < 10; ++b)
+                    {
+                        ParticleSystemInstanceList& bucket = self->m_renderBuckets[b];
+                        for (unsigned int j = 0; j < bucket.size(); )
+                        {
+                            if (bucket.first[j] == instance)
+                            {
+                                bucket.first[j] = bucket.last[-1];
+                                --bucket.last;
+                            }
+                            else
+                            {
+                                ++j;
+                            }
+                        }
+                    }
+                    instance->destroy();
+                }
                 break;
             }
     }

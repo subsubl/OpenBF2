@@ -55,7 +55,7 @@ public:
     virtual bool reserved10() const = 0;                                      // +0x28
     virtual void reserved11(std::intptr_t value) = 0;                         // +0x2C
     virtual std::intptr_t reserved12() const = 0;                             // +0x30
-    virtual void reserved13(int value) = 0;                                   // +0x34
+    virtual void reserved13(std::intptr_t value) = 0;                         // +0x34
     virtual void* reserved14(const void* value) = 0;                          // +0x38
     virtual const void* reserved15() const = 0;                               // +0x3C
     virtual void reserved16(const Vec3& value) = 0;                           // +0x40

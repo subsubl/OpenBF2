@@ -198,7 +198,7 @@ public:
     bool reserved10() const override { return psmShared13IsVisible(this); }             // 10183A00 shared
     void reserved11(std::intptr_t value) override { at<std::intptr_t>(0x10)=value; }                         // 1017A500 (all five)
     std::intptr_t reserved12() const override { return at<std::intptr_t>(0x10); }                          // 1010DE20 (all five)
-    void reserved13(int value) override { at<int>(0x30)=value; }                         // 1017C200 (all five)
+    void reserved13(std::intptr_t value) override { at<std::intptr_t>(0x30)=value; }                         // 1017C200 (all five)
     void* reserved14(const void* value) override
     { at<Mat4>(0x34)=*static_cast<const Mat4*>(value); return &at<Mat4>(0x34); }
     const void* reserved15() const override { return &at<Mat4>(0x34); }                // 10179DD0 (all five)

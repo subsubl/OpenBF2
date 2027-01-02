@@ -1815,11 +1815,56 @@ public:
         if (passes) *passes = static_cast<UINT>(t->passes.size());
         return S_OK;
     }
+    static bool isLeakyRenderState(D3DRENDERSTATETYPE st)
+    {
+        return st == D3DRS_COLORWRITEENABLE || st == D3DRS_FOGENABLE ||
+               st == D3DRS_STENCILENABLE || st == D3DRS_DEPTHBIAS ||
+               st == D3DRS_SLOPESCALEDEPTHBIAS || st == D3DRS_FILLMODE;
+    }
+
+    void saveRenderState(D3DRENDERSTATETYPE st)
+    {
+        if (!isLeakyRenderState(st) || !m_device) return;
+        for (const auto& s : m_savedRenderStates)
+            if (s.state == st) return;
+        DWORD prev = 0;
+        if (SUCCEEDED(m_device->GetRenderState(st, &prev)))
+            m_savedRenderStates.push_back({ st, prev });
+    }
+
+    void saveSamplerState(DWORD stage, D3DSAMPLERSTATETYPE type)
+    {
+        if (type != D3DSAMP_MIPMAPLODBIAS || !m_device) return;
+        for (const auto& s : m_savedSamplerStates)
+            if (s.stage == stage && s.type == type) return;
+        DWORD prev = 0;
+        if (SUCCEEDED(m_device->GetSamplerState(stage, type, &prev)))
+            m_savedSamplerStates.push_back({ stage, type, prev });
+    }
+
+    void restoreSavedStates()
+    {
+        for (auto it = m_savedRenderStates.rbegin(); it != m_savedRenderStates.rend(); ++it)
+        {
+            if (m_stateManager) m_stateManager->SetRenderState(it->state, it->value);
+            else if (m_device) m_device->SetRenderState(it->state, it->value);
+        }
+        m_savedRenderStates.clear();
+        for (auto it = m_savedSamplerStates.rbegin(); it != m_savedSamplerStates.rend(); ++it)
+        {
+            if (m_stateManager) m_stateManager->SetSamplerState(it->stage, it->type, it->value);
+            else if (m_device) m_device->SetSamplerState(it->stage, it->type, it->value);
+        }
+        m_savedSamplerStates.clear();
+    }
+
     HRESULT STDMETHODCALLTYPE BeginPass(UINT passIdx) override
     {
         const ParsedTechnique* t = resolveTech(m_currentTech);
         if (!t || passIdx >= t->passes.size() || (!m_stateManager && !m_device)) return E_FAIL;
         m_activePass = static_cast<int>(passIdx);
+        m_savedRenderStates.clear();
+        m_savedSamplerStates.clear();
         const ParsedPass& p = t->passes[passIdx];
 
         static int s_bpLog = 0;
@@ -1884,7 +1929,10 @@ public:
             m_stateManager->SetVertexShader(p.vs);
             m_stateManager->SetPixelShader(p.ps);
             for (const auto& rs : p.renderStates)
+            {
+                saveRenderState(rs.state);
                 m_stateManager->SetRenderState(rs.state, rs.value);
+            }
             // Apply sampler_state defaults BEFORE pass-level samplerStates so pass overrides win.
             for (const auto& b : p.psConstants)
             {
@@ -1892,10 +1940,16 @@ public:
                 auto sit = m_params.find(b.nameLower);
                 if (sit != m_params.end())
                     for (const auto& ss : sit->second.samplerStates)
+                    {
+                        saveSamplerState(b.registerIndex, ss.first);
                         m_stateManager->SetSamplerState(b.registerIndex, ss.first, ss.second);
+                    }
             }
             for (const auto& ss : p.samplerStates)
+            {
+                saveSamplerState(ss.stage, ss.type);
                 m_stateManager->SetSamplerState(ss.stage, ss.type, ss.value);
+            }
             for (const auto& tb : p.textures)
             {
                 if (IDirect3DBaseTexture9* tex = resolveTexture(toLowerAscii(tb.paramName)))
@@ -1907,17 +1961,26 @@ public:
             m_device->SetVertexShader(p.vs);
             m_device->SetPixelShader(p.ps);
             for (const auto& rs : p.renderStates)
+            {
+                saveRenderState(rs.state);
                 m_device->SetRenderState(rs.state, rs.value);
+            }
             for (const auto& b : p.psConstants)
             {
                 if (b.registerSet != 3) continue;
                 auto sit = m_params.find(b.nameLower);
                 if (sit != m_params.end())
                     for (const auto& ss : sit->second.samplerStates)
+                    {
+                        saveSamplerState(b.registerIndex, ss.first);
                         m_device->SetSamplerState(b.registerIndex, ss.first, ss.second);
+                    }
             }
             for (const auto& ss : p.samplerStates)
+            {
+                saveSamplerState(ss.stage, ss.type);
                 m_device->SetSamplerState(ss.stage, ss.type, ss.value);
+            }
             for (const auto& tb : p.textures)
             {
                 if (IDirect3DBaseTexture9* tex = resolveTexture(toLowerAscii(tb.paramName)))
@@ -1972,6 +2035,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE EndPass() override
     {
+        restoreSavedStates();
         m_activePass = -1;
         return S_OK;
     }
@@ -2212,6 +2276,7 @@ private:
             if (prs.state == D3DRS_ALPHABLENDENABLE || prs.state == D3DRS_ALPHATESTENABLE ||
                 prs.state == D3DRS_ZWRITEENABLE || prs.state == D3DRS_ZENABLE)
                 val = val ? 1u : 0u;
+            saveRenderState(prs.state);
             if (m_stateManager) m_stateManager->SetRenderState(prs.state, val);
             else if (m_device) m_device->SetRenderState(prs.state, val);
         }
@@ -2229,6 +2294,8 @@ private:
     ID3DXEffectStateManager* m_stateManager = 0;
     D3DXHANDLE m_currentTech = 0;
     int m_activePass = -1;
+    std::vector<StateEntry> m_savedRenderStates;
+    std::vector<SamplerStateEntry> m_savedSamplerStates;
     std::vector<ParsedTechnique> m_techs;
     std::map<std::string, ParamSlot> m_params;
     std::vector<std::string> m_paramNames;
