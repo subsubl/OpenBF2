@@ -534,6 +534,16 @@ inline const RaMaterialParameters& params(const StaticMeshMaterial* m)
 
 // [CHOSEN, not recovered] Shared forwards let RaShader construct/destroy the material
 // parameter block and trigger its one-time parameter-name registration.
+void*& staticMeshMaterialCubeMap(StaticMeshMaterial* material)
+{
+    return *reinterpret_cast<void**>(&params(material).cubeMap.value);
+}
+
+void* staticMeshMaterialDetailMap(const StaticMeshMaterial* material)
+{
+    return params(material).detailMap.value;
+}
+
 } // namespace geom
 
 namespace dx9rend {

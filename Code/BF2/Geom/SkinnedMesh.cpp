@@ -1298,7 +1298,7 @@ void* SkinnedMesh::getShadowCasterFrame()
 // flags "is translucent" below 1.0f.
 void SkinnedMesh::setTransparency(float alpha)
 {
-    *reinterpret_cast<float*>(m_objectParameters + (0x510 - 0x360)) = alpha;
+    reinterpret_cast<dx9rend::Ra::RaObjectParameters*>(m_objectParameters)->transparency.value = alpha;
 }
 
 
@@ -1543,14 +1543,16 @@ void SkinnedMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsign
                                     **reinterpret_cast<void* const* const*>(material + 8), 0);
         }
 
-        const unsigned int primitives = *reinterpret_cast<const unsigned int*>(material + 0x20);
+        const SkinnedMeshMaterialRecord* const mat =
+            reinterpret_cast<const SkinnedMeshMaterialRecord*>(material);
+        const unsigned int primitives = mat->primitiveCount;
         dx9rend::rendererDrawIndexedPrimitive(
             primitives,
             t->m_primitiveType,                                          // template +0xAC
-            *reinterpret_cast<const int*>(material + 0x18),
+            static_cast<int>(mat->vertexStart),
             0,
-            *reinterpret_cast<const unsigned int*>(material + 0x24),
-            *reinterpret_cast<const unsigned int*>(material + 0x1C));
+            mat->vertexCount,
+            mat->indexStart);
 
         skinnedMeshCountShadowPrimitives(primitives);                    // renderer stats +0x23C
     }
@@ -1635,7 +1637,9 @@ void SkinnedMesh::draw(void*, void*, void*)
     // nothing; below 1.0f he is merely flagged translucent and takes a different queue later.
     if (!rendererFlagAt(0x6A3))
         return;
-    const float transparency = *reinterpret_cast<const float*>(m_objectParameters + (0x510 - 0x360));
+    dx9rend::Ra::RaObjectParameters& op =
+        *reinterpret_cast<dx9rend::Ra::RaObjectParameters*>(m_objectParameters);
+    const float transparency = op.transparency.value;
     if (transparency < 0.0000099999997f)
         return;
 
@@ -1661,7 +1665,7 @@ void SkinnedMesh::draw(void*, void*, void*)
     const float distance = static_cast<float>(std::sqrt(dx * dx + dy * dy + dz * dz));
     m_distanceToCamera = distance;                                    // +0x344
     // The same value is also written into the Ra block at +0x580, where the shader reads it.
-    *reinterpret_cast<float*>(m_objectParameters + (0x580 - 0x360)) = distance;
+    std::memcpy(&op.tail220, &distance, sizeof(distance));
 
     updateLodSelection();
 
@@ -1854,21 +1858,20 @@ void SkinnedMesh::draw(void*, void*, void*)
     // Fill the per-object shader parameters.
     unsigned char* const ra = m_objectParameters;
 
-    // +0x3F4 = world x viewProjection -> WorldViewProjection.
-    reinterpret_cast<Mat4*>(ra + (0x3F4 - 0x360))
+    // world x viewProjection -> WorldViewProjection.
+    reinterpret_cast<Mat4*>(op.worldViewProjection.value)
         ->fullMult(*m_transform, *viewSlot<const Mat4*>(view, 0x84));
-    // +0x36C = the transform verbatim -> World. The same store StaticMesh.cpp makes.
-    std::memcpy(ra + (0x36C - 0x360), m_transform->m, sizeof(Mat4));
-    // +0x518 = the camera's translation through m_matrix60 (= fullInvert(*m_transform)), w = 1
-    // -> ObjectSpaceCamPos. Settled from `lea ecx, [esi+60h]` at 0x101A801B, not from the
-    // decompiler, which rendered the receiver as an operand.
+    // the transform verbatim -> World. The same store StaticMesh.cpp makes.
+    std::memcpy(op.world.value, m_transform->m, sizeof(Mat4));
+    // the camera's translation through m_matrix60 (= fullInvert(*m_transform)), w = 1
+    // -> ObjectSpaceCamPos.
     mat4TransformPointVec4(m_matrix60, &viewSlot<const Mat4*>(view, 0x64)->m[12],
-                           ra + (0x518 - 0x360), 0x3F800000u);
+                           op.objectSpaceCamPos.value, 0x3F800000u);
     // ObjectSpaceWorldUp retains multiplication by zero to preserve NaN/infinity behavior.
     const float* const inv = m_matrix60.m;
-    *reinterpret_cast<float*>(ra + (0x574 - 0x360)) = (inv[8] + inv[0]) * 0.0f + inv[4];
-    *reinterpret_cast<float*>(ra + (0x578 - 0x360)) = (inv[9] + inv[1]) * 0.0f + inv[5];
-    *reinterpret_cast<float*>(ra + (0x57C - 0x360)) = (inv[10] + inv[2]) * 0.0f + inv[6];
+    op.objectSpaceWorldUp.value[0] = (inv[8] + inv[0]) * 0.0f + inv[4];
+    op.objectSpaceWorldUp.value[1] = (inv[9] + inv[1]) * 0.0f + inv[5];
+    op.objectSpaceWorldUp.value[2] = (inv[10] + inv[2]) * 0.0f + inv[6];
 
     const unsigned int materials =
         m_lodMaterials && m_lodMaterials->first
@@ -1902,8 +1905,8 @@ void SkinnedMesh::draw(void*, void*, void*)
         }
     }
 
-    // +0x558 = the height probe's first output -> HeightOverTerrain.
-    *reinterpret_cast<unsigned int*>(ra + (0x558 - 0x360)) = m_dword48;
+    // the height probe's first output -> HeightOverTerrain.
+    std::memcpy(&op.heightOverTerrain.value, &m_dword48, sizeof(m_dword48));
 
     // The shader quality, from IRenderer::getVideoOptions()'s +0x04 with 4.
     void* const videoOptions = viewSlot<void*>(base, 0x74);
@@ -1937,6 +1940,13 @@ void SkinnedMesh::draw(void*, void*, void*)
     {
         unsigned char* const material =
             reinterpret_cast<unsigned char*>(m_lodMaterials->first) + kMaterialStride * i;
+        SkinnedMeshMaterialRecord* const mat =
+            reinterpret_cast<SkinnedMeshMaterialRecord*>(material);
+#if defined(_M_IX86) || defined(__i386__)
+        void*& matShader = *reinterpret_cast<void**>(mat->parameters + (0x184 - 0x38));
+#else
+        void*& matShader = *reinterpret_cast<void**>(mat->parameters + (0x184 - 0x38) * 2);
+#endif
 
         const unsigned int mask = buildShaderDefineMask(material, false, quality);
 
@@ -1953,7 +1963,7 @@ void SkinnedMesh::draw(void*, void*, void*)
         unsigned int bits = shaderMaskTable()[index] & mask;
         if ((bits & 0x1Bu) == 0)
             bits |= 1u;
-        *reinterpret_cast<void**>(material + 0x184) = findShaderForBits(bits);
+        matShader = findShaderForBits(bits);
 
         // The shadow matrices, copied out of the +0x33C object - but only while this instance is a
         // shadow caster on this frame, the same +0xA8/+0xB0 pair buildShaderDefineMask consults.
@@ -1964,35 +1974,35 @@ void SkinnedMesh::draw(void*, void*, void*)
             if (m_dword33C)
             {
                 const unsigned char* const caster = static_cast<const unsigned char*>(m_dword33C);
-                std::memcpy(ra + (0x438 - 0x360), caster + 0x2F8, sizeof(Mat4));
-                std::memcpy(ra + (0x4C0 - 0x360), caster + 0x3B8, sizeof(Mat4));
-                std::memcpy(ra + (0x47C - 0x360), caster + 0x338, sizeof(Mat4));
+                std::memcpy(op.shadowProjMat.value, caster + 0x2F8, sizeof(Mat4));
+                std::memcpy(op.shadowTrapMat.value, caster + 0x3B8, sizeof(Mat4));
+                std::memcpy(op.shadowOccProjMat.value, caster + 0x338, sizeof(Mat4));
             }
         }
 
-        // +0x560 = the sky colour -> HemiMapSkyColor. The ambient scale is applied only on the
+        // the sky colour -> HemiMapSkyColor. The ambient scale is applied only on the
         // expansion-pack path; the other arm copies the colour through untouched.
         const Vec3& skyColor = g_LightManager->getSkyColor();                  // +0x30
         if (viewSlot<unsigned char>(base, 0xAC))
         {
-            *reinterpret_cast<float*>(ra + (0x560 - 0x360)) = ambientScale * skyColor.x;
-            *reinterpret_cast<float*>(ra + (0x564 - 0x360)) = ambientScale * skyColor.y;
-            *reinterpret_cast<float*>(ra + (0x568 - 0x360)) = ambientScale * skyColor.z;
+            op.hemiMapSkyColor.value[0] = ambientScale * skyColor.x;
+            op.hemiMapSkyColor.value[1] = ambientScale * skyColor.y;
+            op.hemiMapSkyColor.value[2] = ambientScale * skyColor.z;
         }
         else
         {
-            *reinterpret_cast<float*>(ra + (0x560 - 0x360)) = skyColor.x;
-            *reinterpret_cast<float*>(ra + (0x564 - 0x360)) = skyColor.y;
-            *reinterpret_cast<float*>(ra + (0x568 - 0x360)) = skyColor.z;
+            op.hemiMapSkyColor.value[0] = skyColor.x;
+            op.hemiMapSkyColor.value[1] = skyColor.y;
+            op.hemiMapSkyColor.value[2] = skyColor.z;
         }
 
         dx9rend::RenderQueueEntry* const entry = dx9rend::renderEntryPoolAcquire();
         entry->material           = material;
-        entry->materialParameters = material + 0x38;
+        entry->materialParameters = mat->parameters;
         entry->objectParameters   = ra;
 #if defined(_M_IX86) || defined(__i386__)
         *reinterpret_cast<void**>(reinterpret_cast<unsigned char*>(entry) + 0x138) =
-            *reinterpret_cast<void**>(material + 0x184);
+            matShader;
         // +0x4C / +0x50 - this material's bone palette and its count. This is where the skinning
         // reaches the shader, and it is why the palettes are per-material rather than per-instance.
         *reinterpret_cast<void**>(reinterpret_cast<unsigned char*>(entry) + 0x4C) =
@@ -2002,8 +2012,7 @@ void SkinnedMesh::draw(void*, void*, void*)
         unsigned char* const params =
             *reinterpret_cast<unsigned char**>(reinterpret_cast<unsigned char*>(entry) + 0x128);
 #else
-        entry->shader = static_cast<dx9rend::Ra::RaShader*>(
-            *reinterpret_cast<void**>(material + 0x184));
+        entry->shader = static_cast<dx9rend::Ra::RaShader*>(matShader);
         entry->lighting.matBones.a = reinterpret_cast<std::uintptr_t>(&m_bonePalettes[i][0]);
         entry->lighting.matBones.b = m_boneCounts[i];
         unsigned char* const params = static_cast<unsigned char*>(entry->lightArray.lights.value);
@@ -2042,7 +2051,7 @@ void SkinnedMesh::draw(void*, void*, void*)
         {
             dx9rend::RenderQueueEntry* const lit = dx9rend::renderEntryPoolAcquire();
             lit->material           = material;
-            lit->materialParameters = material + 0x38;
+            lit->materialParameters = mat->parameters;
             lit->objectParameters   = ra;
 
             // THE RE-base IS TWO steps AND THE first ONE IS dead: `bits & 0xFFFFFCBF` is computed

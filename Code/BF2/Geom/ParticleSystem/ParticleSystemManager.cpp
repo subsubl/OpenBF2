@@ -1118,8 +1118,7 @@ bool psmCameraIsUnderWater()
     dx9rend::IRenderView* const view =
         static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getRenderView();
     const float* const matrix = reinterpret_cast<const float*>(view->getViewMatrixPtr());
-    return matrix[13] < *reinterpret_cast<const float*>(
-        static_cast<const unsigned char*>(dx9rend::g_raShaderConstants) + 0x1BC);
+    return matrix[13] < dx9rend::raShaderConstantsGetFloat(0x1BCu);
 }
 
 // Each preparation updates the derived settings and temporarily expands the

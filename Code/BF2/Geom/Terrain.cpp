@@ -1884,8 +1884,13 @@ namespace {
 // re-reads the global.
 inline dx9rend::EngineTexture*& raWaterMapTexture()
 {
+#if defined(_M_IX86) || defined(__i386__)
+    const unsigned int off = 0x1A4u;
+#else
+    const unsigned int off = 0x1A4u * 2u;
+#endif
     return *reinterpret_cast<dx9rend::EngineTexture**>(
-        static_cast<unsigned char*>(dx9rend::g_raShaderConstants) + 0x1A4);
+        static_cast<unsigned char*>(dx9rend::g_raShaderConstants) + off);
 }
 
 // A parameter handle's release: vslot +0x08 of the ShaderParameter init() took a reference on
@@ -2139,7 +2144,7 @@ Terrain::~Terrain()
     //     through vslot 0 with 1 (0x100E1730), then vector::clear() - _Tidy in VC7.1.
     //     The bound is the file's count (+0x320), re-read every pass, not the vector's size: a
     //     high-quality reloadForLowQuality appends a second set whose records are never deleted.
-    if (vc71::vectorSizeIn(m_detailTextures, 4u) != 0)
+    if (vc71::vectorSizeIn(m_detailTextures, sizeof(TerrainDetailTexture*)) != 0)
     {
         for (int i = 0; i < m_detailTextureCount; ++i)
         {

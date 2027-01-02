@@ -379,7 +379,7 @@ inline unsigned char* raConstants()
 
 inline float raConstantF(unsigned int byteOffset)
 {
-    return *reinterpret_cast<const float*>(raConstants() + byteOffset);
+    return dx9rend::raShaderConstantsGetFloat(byteOffset);
 }
 
 // The "HeightmapCluster" singleton by name - rebuildPatches and buildPatch look it up on every call
@@ -1288,7 +1288,10 @@ void UndergrowthSystem::render(float time)
     color.z = rgb.z;
     m_paramStaticPointColor->setValue(&color, 0);
 
-    m_paramFogRange->setValue(raConstants() + 0xA8, 0);                     // FogRange holder
+    const float fogRange[4] = {
+        raConstantF(0xA8), raConstantF(0xAC), raConstantF(0xB0), raConstantF(0xB4)
+    };
+    m_paramFogRange->setValue(fogRange, 0);                                 // FogRange holder
 
     Vec4 fogColor;                                                           // [ebp-18h], a copy
     fogColor.x = raConstantF(0xBC);
@@ -1306,7 +1309,10 @@ void UndergrowthSystem::render(float time)
 
     dx9rend::postProductionUpdateFog(dx9rend::underwaterDepth());           // sub_1004FDA0(sub_100F7B00())
 
-    m_paramWaterFogRange->setValue(raConstants() + 0xF8, 0);
+    const float waterFogRange[4] = {
+        raConstantF(0xF8), raConstantF(0xFC), raConstantF(0x100), raConstantF(0x104)
+    };
+    m_paramWaterFogRange->setValue(waterFogRange, 0);
     m_paramTexLayer0->setValue(m_atlasTexture, 0);
     m_paramWorldViewProjection->setValue(view->getViewProjectionMatrixPtr(), 0);   // +0x84
     m_paramWorldView->setValue(view->getInverseViewMatrixPtr(), 0);                // +0x68

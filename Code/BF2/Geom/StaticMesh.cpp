@@ -80,6 +80,8 @@ void stateManagerPop();
 }
 
 namespace geom {
+void*& staticMeshMaterialCubeMap(StaticMeshMaterial* material);
+void*  staticMeshMaterialDetailMap(const StaticMeshMaterial* material);
 
 extern LightManager* g_LightManager;      // XpLightManager.cpp, dword_1024B914
 extern IBase*        g_StaticMeshRenderer; // StaticMeshRenderer.cpp, dword_1024B8F8
@@ -2577,7 +2579,10 @@ void StaticMesh::drawVanilla()
 
                 // The material block's CubeMap holder (material + 0x148 / +0x14C): the terrain's
                 // +0x6C0 object's texture, else the LightManager's cube at its +0x248.
-                if (!*reinterpret_cast<void**>(material + 0x14C))
+                StaticMeshMaterial* const mat =
+                    reinterpret_cast<StaticMeshMaterial*>(material);
+                void*& cubeSlot = staticMeshMaterialCubeMap(mat);
+                if (!cubeSlot)
                 {
                     const unsigned char* const terrainCube =
                         *reinterpret_cast<const unsigned char* const*>(terrain + 0x6C0);
@@ -2585,7 +2590,7 @@ void StaticMesh::drawVanilla()
                         ? *reinterpret_cast<dx9rend::EngineTexture* const*>(terrainCube + 0x10)
                         : *reinterpret_cast<dx9rend::EngineTexture* const*>(
                               reinterpret_cast<const unsigned char*>(g_LightManager) + 0x248);
-                    staticMeshAssignTexture(*reinterpret_cast<void**>(material + 0x14C), cube);
+                    staticMeshAssignTexture(cubeSlot, cube);
                 }
                 entry->shader = staticMeshMaterialShader(material);
                 dx9rend::renderQueueAddToSlot(9, entry);                         // RSMTWater, +0x28
@@ -2601,8 +2606,10 @@ void StaticMesh::drawVanilla()
                 if (scratch)
                     staticMeshSwapD3DTexture(entry->lighting.lightMap.value, scratch->baseTexture);
 
+                StaticMeshMaterial* const roadMat =
+                    reinterpret_cast<StaticMeshMaterial*>(material);
                 dx9rend::Ra::RaShader* shader;
-                if (*reinterpret_cast<const void* const*>(material + 0xF0) == 0)   // DetailMap.value
+                if (staticMeshMaterialDetailMap(roadMat) == 0)   // DetailMap.value
                     shader = staticMeshFindShaderBits(0xF1000000u);
                 else if (t->m_roadNoBlend)
                     shader = staticMeshFindShaderBits(0xF4000000u);
@@ -2693,15 +2700,17 @@ void StaticMesh::drawVanilla()
                     }
                     else
                     {
+                        StaticMeshMaterial* const pointMat =
+                            reinterpret_cast<StaticMeshMaterial*>(material);
                         const ShaderMaterial* const shaderMaterial =
-                            *reinterpret_cast<const ShaderMaterial* const*>(material + 0x28);
+                            pointMat->m_shaderMaterial;
                         unsigned int pointBits = g_shaderComboFlags[shaderMaterial->shaderCombo];
                         typedef unsigned int (__fastcall* GetFlagsFn)(const void*, void*);
                         if ((reinterpret_cast<GetFlagsFn>(m_vptr[0xC4 / 4])(this, 0)
                              & 1u) != 0)
                             pointBits &= ~8u;
                         pointBits |= 0x400u;
-                        if (*reinterpret_cast<const unsigned int*>(material + 0x17C) == 2u)
+                        if (pointMat->m_alphaMode == 2u)
                             pointBits |= 0x800u;
                         pointShader = staticMeshFindShaderBits(qualityMask & pointBits);
                     }

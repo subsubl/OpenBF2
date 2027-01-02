@@ -395,7 +395,7 @@ void BundledMesh::draw(void*,void*,void*)
         const int maximum=g_LightManager->getMaxLightsPerBundledMesh();
         g_LightManager->gatherLightsForGeometry(this,m_lights,maximum,required,0,true);
     }
-    const unsigned int lightCount=vc71::vectorSizeIn(m_lights,4);
+    const unsigned int lightCount=vc71::vectorSizeIn(m_lights,sizeof(world::LightSource*));
     resizePod(m_lightRecords,lightCount,sizeof(RaLightRecord),true);
     for(unsigned int i=0;i<lightCount;++i)
     {
@@ -408,7 +408,7 @@ void BundledMesh::draw(void*,void*,void*)
         record.invRangeSq=1.0f/(range*range);
         Vec3 color=lightColor(light);
         templ=lightTemplate(light);
-        if(!templ->getIsDynamic())
+        if(templ && !templ->getIsDynamic())
         { color.x*=m_shadowFade;color.y*=m_shadowFade;color.z*=m_shadowFade; }
         copy3(record.color,color);
     }
@@ -592,7 +592,7 @@ void BundledMesh::draw(void*,void*,void*)
             const Vec3 direction=subtract(position(*getGeometryTransformation()),origin);
             void* hitObject=0;
             const bool hit=bundledMeshTraceAdditive(this,origin,direction,hitObject);
-            float& fade=field<float>(this,0x2A0);
+            float& fade=*reinterpret_cast<float*>(&m_dword2A0);
             if(!hit || hitObject==refreshRootObject())fade=1.0f;
             else if(fade>epsilon)
             {

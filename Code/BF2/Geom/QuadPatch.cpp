@@ -11,6 +11,7 @@
 #include "../../RendDX9Abi/Vc71String.h"
 #include "../../RendDX9Abi/Vc71Vector.h"
 #include "QuadPatch.h"
+#include "../RendMisc/EnvMapSystem/EnvMapManager.h"
 #include "Terrain.h"
 #include "XpLightManager.h"
 #include "../Math/Frustum.h"
@@ -1835,9 +1836,9 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
                             currentDetailMap = map;
                             param(t->m_hTexLayer[2])->setValue(detailMap[map], 0);
                         }
-                        // The real EnvMapManager now owns the borrowed texture at +64.
-                        void* envTexture = record->planeMap ? 0 :
-                            *reinterpret_cast<void**>(reinterpret_cast<unsigned char*>(terrainEnvMapManager()) + 0x64);
+                        // The real EnvMapManager now owns the borrowed texture (m_currentTexture, +0x64 on Win32).
+                        void* envTexture = (record->planeMap || !terrainEnvMapManager()) ? 0 :
+                            static_cast<Rend::EnvMapManager*>(terrainEnvMapManager())->m_currentTexture;
                         if (layer == t->m_currentDetailLayer)
                         {
                             if (record->planeMap)

@@ -560,11 +560,28 @@ void DecalRenderer::beginPass(int kind)
     const Mat4* const cameraView = renderer()->getRenderViewDup()->getViewMatrixPtr();  // +0x50, +0x64
     m_paramWorldSpaceCamPos->setValue(&cameraView->m[12], 0);              // +0x1F8, view + 0x30
 
-    m_paramFogRange->setValue(raConstants() + 0xA8, 0);                    // +0x1E4
-    m_paramFogColor->setValue(raConstants() + 0xBC, 0);                    // +0x1E8
-    m_paramWaterFogColor->setValue(raConstants() + 0x10C, 0);              // +0x1EC, sub_10037EB0
-    m_paramWaterFogRange->setValue(raConstants() + 0xF8, 0);               // +0x1F0, sub_10037EA0
-    m_paramCameraToWater->setValue(raConstants() + 0x1D8, 0);              // +0x1F4
+    const float fogRange[4] = {
+        dx9rend::raShaderConstantsGetFloat(0xA8u), dx9rend::raShaderConstantsGetFloat(0xACu),
+        dx9rend::raShaderConstantsGetFloat(0xB0u), dx9rend::raShaderConstantsGetFloat(0xB4u)
+    };
+    const float fogColor[4] = {
+        dx9rend::raShaderConstantsGetFloat(0xBCu), dx9rend::raShaderConstantsGetFloat(0xC0u),
+        dx9rend::raShaderConstantsGetFloat(0xC4u), dx9rend::raShaderConstantsGetFloat(0xC8u)
+    };
+    const float waterFogColor[3] = {
+        dx9rend::raShaderConstantsGetFloat(0x10Cu), dx9rend::raShaderConstantsGetFloat(0x110u),
+        dx9rend::raShaderConstantsGetFloat(0x114u)
+    };
+    const float waterFogRange[4] = {
+        dx9rend::raShaderConstantsGetFloat(0xF8u), dx9rend::raShaderConstantsGetFloat(0xFCu),
+        dx9rend::raShaderConstantsGetFloat(0x100u), dx9rend::raShaderConstantsGetFloat(0x104u)
+    };
+    const float cameraToWater = dx9rend::raShaderConstantsGetFloat(0x1D8u);
+    m_paramFogRange->setValue(fogRange, 0);                                // +0x1E4
+    m_paramFogColor->setValue(fogColor, 0);                                // +0x1E8
+    m_paramWaterFogColor->setValue(waterFogColor, 0);                      // +0x1EC, sub_10037EB0
+    m_paramWaterFogRange->setValue(waterFogRange, 0);                      // +0x1F0, sub_10037EA0
+    m_paramCameraToWater->setValue(&cameraToWater, 0);                     // +0x1F4
 
     dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);
     dx9rend::effectBegin(m_effect);
