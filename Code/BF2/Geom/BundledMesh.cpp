@@ -393,7 +393,12 @@ void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
     dx9rend::ShaderParameter* unpack=dx9rend::effectGetShaderParameterBorrowedTyped(g_bundledShadowEffect,vc71::string("POSUNPACK"));
     const float scale[4]={m_template->m_decompressScale.x,m_template->m_decompressScale.y,m_template->m_decompressScale.z,1};
     unpack->setValue(scale,0);
-    if(light && field<unsigned char>(light,0x495))
+#if defined(_M_IX86) || defined(__i386__)
+    constexpr unsigned int kQuality3Flag = 0x495u;
+#else
+    constexpr unsigned int kQuality3Flag = 0x4A9u;
+#endif
+    if(light && field<unsigned char>(light,kQuality3Flag))
     {
         combined=Mat4::getIdentity();
         combined.fullMult(field<Mat4>(light,0x238),field<Mat4>(light,0x278));

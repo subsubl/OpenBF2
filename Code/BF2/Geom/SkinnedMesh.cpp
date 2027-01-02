@@ -1502,7 +1502,12 @@ void SkinnedMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsign
     dx9rend::indexBufferBind(t->m_indexBuffer);                          // +0x9C
 
     const unsigned char* const casterBytes = static_cast<const unsigned char*>(caster);
-    if (casterBytes && casterBytes[0x495])
+#if defined(_M_IX86) || defined(__i386__)
+    constexpr unsigned int kQuality3Flag = 0x495u;
+#else
+    constexpr unsigned int kQuality3Flag = 0x4A9u;
+#endif
+    if (casterBytes && casterBytes[kQuality3Flag])
     {
         Mat4 light = Mat4::getIdentity();
         light.fullMult(*m_transform, *reinterpret_cast<const Mat4*>(casterBytes + 0x238));
