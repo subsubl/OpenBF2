@@ -61,7 +61,7 @@ struct map_layout
     {
         comp = 0;
 #if !defined(_M_IX86) && !defined(__i386__)
-        if (nodeSize == 0x30 && nodeSize < sizeof(map_node))
+        if (nodeSize < sizeof(map_node))
             nodeSize = static_cast<unsigned>(sizeof(map_node));
 #endif
 
