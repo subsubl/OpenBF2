@@ -250,8 +250,8 @@ bool MouseDevice::initDirectInput() { return true; }
 void MouseDevice::updateSamples(float)
 {
     m_previousButtons = m_buttons;
-    m_axes[0] = static_cast<float>(m_field0f0);
-    m_axes[1] = static_cast<float>(m_field0f4);
+    m_axes[0] = static_cast<float>(static_cast<int>(m_field0f0));
+    m_axes[1] = static_cast<float>(static_cast<int>(m_field0f4));
     m_axes[2] = 0.0f;
     m_field0f0 = 0;
     m_field0f4 = 0;
