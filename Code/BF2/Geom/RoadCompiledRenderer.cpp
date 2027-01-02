@@ -656,8 +656,20 @@ void RoadCompiledRenderer::updateFrameConstants()
         m_paramGIColor->setValue(gi, 0);
     }
 
-    m_paramFogRange->setValue(raConstants() + kRaFogRange, 0);
-    m_paramFogColor->setValue(raConstants() + kRaFogColor, 0);
+    const float fogRange[4] = {
+        dx9rend::raShaderConstantsGetFloat(kRaFogRange),
+        dx9rend::raShaderConstantsGetFloat(kRaFogRange + 4u),
+        dx9rend::raShaderConstantsGetFloat(kRaFogRange + 8u),
+        dx9rend::raShaderConstantsGetFloat(kRaFogRange + 12u)
+    };
+    const float fogColor[4] = {
+        dx9rend::raShaderConstantsGetFloat(kRaFogColor),
+        dx9rend::raShaderConstantsGetFloat(kRaFogColor + 4u),
+        dx9rend::raShaderConstantsGetFloat(kRaFogColor + 8u),
+        dx9rend::raShaderConstantsGetFloat(kRaFogColor + 12u)
+    };
+    m_paramFogRange->setValue(fogRange, 0);
+    m_paramFogColor->setValue(fogColor, 0);
     m_paramWorldSpaceCamPos->setValue(m_worldSpaceCamPos, 0);
 
     dx9rend::EngineTexture* const hemi = dx9rend::rendererGetHemiScratchTexture();          // g_Renderer +0x774
@@ -687,13 +699,21 @@ void RoadCompiledRenderer::updateFrameConstants()
     m_paramTexProjScale->setValue(s_texProjScale, 0);
     m_paramTexProjOffset->setValue(s_texProjOffset, 0);
 
-    m_paramSinglePointColor->setValue(raConstants() + kRaSinglePointColor, 0);
+    const float singlePoint[3] = {
+        dx9rend::raShaderConstantsGetFloat(kRaSinglePointColor),
+        dx9rend::raShaderConstantsGetFloat(kRaSinglePointColor + 4u),
+        dx9rend::raShaderConstantsGetFloat(kRaSinglePointColor + 8u)
+    };
+    m_paramSinglePointColor->setValue(singlePoint, 0);
     m_paramTexLayer2->setValue(dx9rend::rendererGetHemiScratchTexture(), 0);
 
     {
-        const float* const holder = reinterpret_cast<const float*>(
-            raConstants() + kRaAmbientIlluminationRange);
-        const float range[4] = { holder[0], holder[1], holder[2], holder[3] };
+        const float range[4] = {
+            dx9rend::raShaderConstantsGetFloat(kRaAmbientIlluminationRange),
+            dx9rend::raShaderConstantsGetFloat(kRaAmbientIlluminationRange + 4u),
+            dx9rend::raShaderConstantsGetFloat(kRaAmbientIlluminationRange + 8u),
+            dx9rend::raShaderConstantsGetFloat(kRaAmbientIlluminationRange + 12u)
+        };
         m_paramAmbientIlluminationRange->setValue(range, 0);
     }
 

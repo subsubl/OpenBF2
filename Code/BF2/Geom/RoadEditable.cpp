@@ -442,8 +442,20 @@ void RoadEditable::draw()
     m_paramBlendFactor->setFloat(m_template->getBlendFactor());              // +0x24 / +0x3C
     m_paramMaterial->setFloat(static_cast<float>(m_template->getMaterial())
                               * 0.0039215689f);                              // flt_101E2B98 (1/255)
-    m_paramFogRange->setValue(raConstants() + kRaFogRange, 0);
-    m_paramFogColor->setValue(raConstants() + kRaFogColor, 0);
+    const float fogRange[4] = {
+        dx9rend::raShaderConstantsGetFloat(kRaFogRange),
+        dx9rend::raShaderConstantsGetFloat(kRaFogRange + 4u),
+        dx9rend::raShaderConstantsGetFloat(kRaFogRange + 8u),
+        dx9rend::raShaderConstantsGetFloat(kRaFogRange + 12u)
+    };
+    const float fogColor[4] = {
+        dx9rend::raShaderConstantsGetFloat(kRaFogColor),
+        dx9rend::raShaderConstantsGetFloat(kRaFogColor + 4u),
+        dx9rend::raShaderConstantsGetFloat(kRaFogColor + 8u),
+        dx9rend::raShaderConstantsGetFloat(kRaFogColor + 12u)
+    };
+    m_paramFogRange->setValue(fogRange, 0);
+    m_paramFogColor->setValue(fogColor, 0);
 
     dx9rend::effectSetTechniqueByName(m_effect, vc71::string("roadeditable"));
     dx9rend::effectBegin(m_effect);

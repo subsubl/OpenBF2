@@ -3781,8 +3781,8 @@ void collectDirectionalCasterBounds(void* manager, const Mat4& inverseView,
     std::vector<world::IObject*> ordered(first, first + count);
     std::sort(ordered.begin(), ordered.end(),
         [](world::IObject* lhs, world::IObject* rhs) {
-            return reinterpret_cast<unsigned int>(lhs)
-                 < reinterpret_cast<unsigned int>(rhs);
+            return reinterpret_cast<std::uintptr_t>(lhs)
+                 < reinterpret_cast<std::uintptr_t>(rhs);
         });
     ordered.erase(std::unique(ordered.begin(), ordered.end()), ordered.end());
 
