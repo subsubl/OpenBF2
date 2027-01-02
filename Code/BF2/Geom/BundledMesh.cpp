@@ -452,7 +452,16 @@ void BM_CALLCONV bm_draw(BundledMesh* s BM_THUNK_ARGS,void* a,void* b,void* c) {
 void BM_CALLCONV bm_shadow(BundledMesh* s BM_THUNK_ARGS,void* a,void* b,void* c,void* d,void* e,void* f) { s->drawShadowMap(a,b,c,d,e,f); }
 void* BM_CALLCONV bm_destroy(void* s BM_THUNK_ARGS,unsigned char flags) { return bundledMeshDestroyFlags(s,flags); }
 void BM_CALLCONV bm_setPart(BundledMesh* s BM_THUNK_ARGS,const Mat4* value,int part) { s->setPartTransformation(value,part); }
-void BM_CALLCONV bm_setBones(BundledMesh* s BM_THUNK_ARGS,const Mat4* value,int count) { s->setBoneTransforms(value,count); }
+void BM_CALLCONV bm_setBones(BundledMesh* s BM_THUNK_ARGS,const Mat4* value,int count) {
+#if defined(_M_IX86) || defined(__i386__)
+    s->setBoneTransforms(value,count);
+#else
+    // On Linux ELF, bf2_client's IGeometry vtable has two destructor slots, so
+    // setPartTransformation(const Mat4*, int part) lands at slot 21 (+0x54)
+    // which is bm_setBones in this PE-ordered table (see DestroyableWindowsBundle.cpp).
+    s->setPartTransformation(value,count);
+#endif
+}
 void BM_CALLCONV bm_setName(BundledMesh* s BM_THUNK_ARGS,const vc71::string& value) { s->m_name=value.c_str(); }
 void BM_CALLCONV bm_uvTranslate(BundledMesh* s BM_THUNK_ARGS,int i,float x,float y) { s->setUvTranslation(i,x,y); }
 void BM_CALLCONV bm_uvRotate(BundledMesh* s BM_THUNK_ARGS,int i,float angle) { s->setUvRotation(i,angle); }
