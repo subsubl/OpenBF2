@@ -359,14 +359,13 @@ void BundledMesh::updateLodSelection()
     const unsigned int count=geom.distances.first ? static_cast<unsigned int>((geom.distances.last-geom.distances.first)/4):0;
     const float* distances=reinterpret_cast<const float*>(geom.distances.first);
     unsigned int selected=0;
-    unsigned char* const rraw=dx9rend::rendererRawBase();
     for(unsigned int i=0;i<count;++i)
-        if(rraw && distances[i]*field<float>(rraw,0x84C)*field<float>(rraw,0x8B4)<threshold)selected=i+1;
+        if(distances[i]*field<float>(dx9rend::g_Renderer,0x84C)*field<float>(dx9rend::g_Renderer,0x8B4)<threshold)selected=i+1;
     if(selected!=m_lodIndex) { m_lodIndex=selected; dispatch<void>(this,0x6C,static_cast<int>(m_geomIndex)); }
     m_shaderLod=0;
-    if(rraw && field<unsigned char>(rraw,0x708))
+    if(field<unsigned char>(dx9rend::g_Renderer,0x708))
         for(int i=3;i>=0;--i)
-            if(threshold>field<float>(rraw,0x72C+4*i)) { m_shaderLod=i+1; break; }
+            if(threshold>field<float>(dx9rend::g_Renderer,0x72C+4*i)) { m_shaderLod=i+1; break; }
 }
 
 void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)

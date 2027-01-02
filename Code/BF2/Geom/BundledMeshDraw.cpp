@@ -476,9 +476,8 @@ void BundledMesh::draw(void*,void*,void*)
         if(!state)continue;
         unsigned int mask=materialFeatures(material,false,caps);
         if(inside && !(mask&0x1000))mask=(mask&~0x100u)|0x200u;
-        unsigned char* const rraw=dx9rend::rendererRawBase();
-        unsigned int quality=rraw?field<unsigned int>(rraw,0x6CC):0u;
-        if(rraw && field<unsigned char>(rraw,0x708) && m_shaderLod>quality)quality=m_shaderLod;
+        unsigned int quality=field<unsigned int>(dx9rend::g_Renderer,0x6CC);
+        if(field<unsigned char>(dx9rend::g_Renderer,0x708) && m_shaderLod>quality)quality=m_shaderLod;
         const unsigned int qualityMask=bundledMeshQualityMask(quality);
         mask&=qualityMask;if(!(mask&0x5F))mask|=1;
         RenderQueueEntry* const entry=dx9rend::renderEntryPoolAcquire();
@@ -576,7 +575,7 @@ void BundledMesh::draw(void*,void*,void*)
             else
             {
                 Vec3 direction=lightDirection(skyLight);
-                if(dx9rend::rendererRawBase() && field<unsigned char>(dx9rend::rendererRawBase(),0x69C))
+                if(field<unsigned char>(dx9rend::g_Renderer,0x69C))
                 {
                     const Mat4& eye=slot<const Mat4&>(slot<void*>(dx9rend::g_Renderer,0x48),0x64);
                     direction=subtract(position(*getGeometryTransformation()),position(eye));

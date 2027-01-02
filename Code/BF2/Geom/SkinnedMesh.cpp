@@ -1952,8 +1952,8 @@ void SkinnedMesh::draw(void*, void*, void*)
         const unsigned int mask = buildShaderDefineMask(material, false, quality);
 
         // Only the alternate path clamps this index, and it clamps to the LOD index.
-        unsigned char* const rraw = dx9rend::rendererRawBase();
-        unsigned int index = rraw ? *reinterpret_cast<const unsigned int*>(rraw + 0x6CC) : 0u;
+        unsigned int index = *reinterpret_cast<const unsigned int*>(
+            reinterpret_cast<const unsigned char*>(dx9rend::g_Renderer) + 0x6CC);
         if (rendererFlagAt(0x6D0))
         {
             const unsigned int available = shaderMaskTableSize();
