@@ -58,7 +58,24 @@ template<class T> T& matField(BundledMeshMaterial* m,unsigned int win32Offset)
 #if defined(_M_IX86) || defined(__i386__)
     return *reinterpret_cast<T*>(m->m_parameters+(win32Offset-0x10u));
 #else
-    return *reinterpret_cast<T*>(m->m_parameters+(win32Offset-0x10u)*2u);
+    // Exact x64 offsets inside RaMaterialParameters (StaticMeshMaterial.cpp).
+    unsigned int off;
+    switch (win32Offset)
+    {
+    case 0x1Cu:  off = 0x018u; break; // alphaBlendEnable.value
+    case 0x24u:  off = 0x028u; break; // depthWrite.value
+    case 0x2Cu:  off = 0x038u; break; // alphaTest.value
+    case 0x94u:  off = 0x0C8u; break; // specularPower.value
+    case 0xA4u:  off = 0x0E8u; break; // reflectivity.value
+    case 0xACu:  off = 0x0F8u; break; // cullMode.value
+    case 0xB4u:  off = 0x108u; break; // alphaTestRef.value
+    case 0x104u: off = 0x1A8u; break; // staticGloss.value
+    case 0x114u: off = 0x1C8u; break; // invHemiHeightScale.value
+    case 0x130u: off = 0x1F0u; break; // cubeMap.value
+    case 0x15Cu: off = 0x298u; break; // cached RaShader*
+    default:     off = (win32Offset-0x10u)*2u; break;
+    }
+    return *reinterpret_cast<T*>(m->m_parameters+off);
 #endif
 }
 template<class R> R slot(void* p,unsigned int offset)

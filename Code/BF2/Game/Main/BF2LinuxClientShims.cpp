@@ -228,7 +228,7 @@ void MouseDevice::peakXYAxis(float& x, float& y)
             const float f = static_cast<float>(std::atof(v));
             if (f > 0.0f) return f;
         }
-        return 0.08f; // ControlMap default axisScale (0.03) is ~15x too fast for raw SDL2 pixel deltas
+        return 0.008f; // ControlMap default axisScale (0.03) * g_lookFactor (5.0) is ~125x too fast for raw SDL2 px
     }();
     x *= sx * s_sdlScale;
     y *= sy * s_sdlScale;
@@ -260,7 +260,7 @@ void MouseDevice::updateSamples(float)
                     const float f = static_cast<float>(std::atof(v));
                     if (f > 0.0f) return f;
                 }
-                return 0.08f;
+                return 0.008f;
             }();
             for (int i = 0; i < 4; ++i)
             {
