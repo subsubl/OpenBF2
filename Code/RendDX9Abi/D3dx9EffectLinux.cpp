@@ -2274,6 +2274,7 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
     replaceAll("ps_1_2", "ps_2_0");
     replaceAll("ps_1_3", "ps_2_0");
     replaceAll("ps_1_4", "ps_2_0");
+    replaceAll("sampler2D inHeightSampler", "sampler inHeightSampler");
     // Strip legacy profile prefix inside register(vs_2_0, c12) -> register(c12),
     // tolerating whitespace emitted by vkd3d_shader_preprocess (e.g. `register ( vs_2_0 , c12 )`).
     {
