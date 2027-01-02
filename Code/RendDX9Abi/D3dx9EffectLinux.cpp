@@ -1901,6 +1901,35 @@ private:
                         else          m_device->SetPixelShaderConstantF(b.registerIndex, padded, 1);
                     }
                 }
+                else if (b.nameLower == "lights" && slot.data.size() >= 68 && (slot.data.size() % 68) == 0)
+                {
+                    // Unpack tightly packed RaLightRecord (68 B: pos[3], dir[3], color[3], scaled24,
+                    // spec[4], invRangeSq, ...) into 16-byte HLSL register rows for struct Light.
+                    const UINT numLights = static_cast<UINT>(slot.data.size() / 68);
+                    std::vector<float> unpacked(numLights * 20, 0.0f);
+                    for (UINT li = 0; li < numLights; ++li)
+                    {
+                        const float* src = reinterpret_cast<const float*>(slot.data.data() + li * 68);
+                        float* dst = unpacked.data() + li * 20;
+                        dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2];
+                        dst[4] = src[3]; dst[5] = src[4]; dst[6] = src[5];
+                        dst[8] = src[6]; dst[9] = src[7]; dst[10] = src[8]; dst[11] = src[9];
+                        dst[12] = src[10]; dst[13] = src[11]; dst[14] = src[12]; dst[15] = src[13];
+                        dst[16] = src[14];
+                    }
+                    const UINT maxRegs = numLights * 5;
+                    const UINT count = std::min<UINT>(b.registerCount ? b.registerCount : maxRegs, maxRegs);
+                    if (m_stateManager)
+                    {
+                        if (isVertex) m_stateManager->SetVertexShaderConstantF(b.registerIndex, unpacked.data(), count);
+                        else          m_stateManager->SetPixelShaderConstantF(b.registerIndex, unpacked.data(), count);
+                    }
+                    else
+                    {
+                        if (isVertex) m_device->SetVertexShaderConstantF(b.registerIndex, unpacked.data(), count);
+                        else          m_device->SetPixelShaderConstantF(b.registerIndex, unpacked.data(), count);
+                    }
+                }
                 else
                 {
                     const UINT availRegs = static_cast<UINT>(slot.data.size() / 16);

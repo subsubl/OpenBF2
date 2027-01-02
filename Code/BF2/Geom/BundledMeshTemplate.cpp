@@ -669,7 +669,15 @@ dx9rend::Ra::RaShader* bundledMeshShaderForBits(unsigned int bits)
     i=g_techniques.find(0xF8000000u); if(i!=g_techniques.end()) return i->second;
     renddx9abi::logf("BundledMeshTemplate.cpp:1123: Couldn't find shader default"); return 0;
 }
-unsigned int bundledMeshQualityMask(unsigned int index) { return data<unsigned int>(g_qualityMasks)[index]; }
+unsigned int bundledMeshQualityMask(unsigned int index)
+{
+    const unsigned int count = g_qualityMasks.first
+        ? static_cast<unsigned int>((g_qualityMasks.last - g_qualityMasks.first) / sizeof(unsigned int))
+        : 0u;
+    if (!g_qualityMasks.first || index >= count)
+        return count ? data<unsigned int>(g_qualityMasks)[count - 1u] : 0u;
+    return data<unsigned int>(g_qualityMasks)[index];
+}
 unsigned int bundledMeshQualityMask() { return bundledMeshQualityMask(rendererInt(1740)); }
 
 } } }
