@@ -1646,6 +1646,8 @@ public:
     {
         ParamSlot* p = findParam(h);
         if (!p || !data || !bytes) return S_OK;
+        if (p->paramClass == D3DXPC_SCALAR && bytes <= 8)
+            m_paramStatesDirty = true;
         p->data.assign(static_cast<const unsigned char*>(data),
                        static_cast<const unsigned char*>(data) + bytes);
         return S_OK;
@@ -2008,6 +2010,7 @@ public:
             }
         }
         applyParamStates(p);
+        m_paramStatesDirty = false;
         applyConstants(p);
         return S_OK;
     }
@@ -2018,7 +2021,14 @@ public:
             const ParsedTechnique* t = resolveTech(m_currentTech);
             if (t && static_cast<size_t>(m_activePass) < t->passes.size())
             {
-                applyParamStates(t->passes[static_cast<size_t>(m_activePass)]);
+                // Match D3DX9: only re-issue pass param render states if a scalar param changed
+                // since BeginPass/CommitChanges, so queue-level overrides (e.g. RSMTTransparency)
+                // aren't clobbered before DrawIndexedPrimitive.
+                if (m_paramStatesDirty)
+                {
+                    applyParamStates(t->passes[static_cast<size_t>(m_activePass)]);
+                    m_paramStatesDirty = false;
+                }
                 applyConstants(t->passes[static_cast<size_t>(m_activePass)]);
                 static int s_raCcLog = 0;
                 if (std::getenv("BF2_DEV_DIAG") && s_raCcLog < 3 &&
@@ -2314,6 +2324,7 @@ private:
     ID3DXEffectStateManager* m_stateManager = 0;
     D3DXHANDLE m_currentTech = 0;
     int m_activePass = -1;
+    bool m_paramStatesDirty = false;
     std::vector<StateEntry> m_savedRenderStates;
     std::vector<SamplerStateEntry> m_savedSamplerStates;
     std::vector<ParsedTechnique> m_techs;
