@@ -1277,20 +1277,24 @@ StaticMesh::~StaticMesh()
         }
     }
 
-    // Destroy the two nested vectors in each 36-byte element before freeing m_vector338.
+    // Destroy the two nested vectors in each OccluderWorldRecord before freeing m_vector338.
+    struct OccluderWorldRecordDtor
+    {
+        vc71::vector_layout faces;
+        vc71::vector_layout points;
+        vc71::vector_layout* edges;
+    };
     if (m_vector338.first)
     {
-        for (unsigned char* p = reinterpret_cast<unsigned char*>(m_vector338.first);
-             p != reinterpret_cast<unsigned char*>(m_vector338.last); p += 36)
+        for (char* p = m_vector338.first; p != m_vector338.last; p += sizeof(OccluderWorldRecordDtor))
         {
-            for (unsigned int inner = 0; inner < 2; ++inner)
-            {
-                vc71::vector_layout* const v =
-                    reinterpret_cast<vc71::vector_layout*>(p + 16 * inner);
-                if (v->first)
-                    ::renddx9abi::engineFree(v->first);
-                v->first = 0; v->last = 0; v->end = 0;
-            }
+            OccluderWorldRecordDtor* const rec = reinterpret_cast<OccluderWorldRecordDtor*>(p);
+            if (rec->faces.first)
+                ::renddx9abi::engineFree(rec->faces.first);
+            rec->faces.first = 0; rec->faces.last = 0; rec->faces.end = 0;
+            if (rec->points.first)
+                ::renddx9abi::engineFree(rec->points.first);
+            rec->points.first = 0; rec->points.last = 0; rec->points.end = 0;
         }
     }
 
@@ -1388,72 +1392,82 @@ void StaticMesh::setGeometryTransformation(const Mat4* transform)
         {
             m_byte348 = 0;
 
-            unsigned char* const source = static_cast<unsigned char*>(
-                objectTemplate->getOccluderGroup(static_cast<unsigned int>(part)));
-
-            // The 36-byte element, built on the stack exactly as the shipped body builds it.
-            // The shipped code leaves both allocator words unwritten (that is how this
-            // class's vectors were identified in the first place); zeroing all 36 bytes here
-            // avoids copying indeterminate bytes into the vector and is otherwise identical.
-            unsigned char record[36];
-            for (unsigned int b = 0; b < sizeof(record); ++b)
-                record[b] = 0;
-
-            vc71::vector_layout& planes = *reinterpret_cast<vc71::vector_layout*>(record);
-            vc71::vector_layout& points = *reinterpret_cast<vc71::vector_layout*>(record + 16);
-            *reinterpret_cast<unsigned char**>(record + 32) = source + 0x20;
-
-            // the points, source +0x14/+0x18 on a twelve-byte stride
-            unsigned char* const pointFirst = *reinterpret_cast<unsigned char**>(source + 0x14);
-            if (pointFirst)
+            struct OccluderSourcePlane
             {
-                unsigned char* const pointLast =
-                    *reinterpret_cast<unsigned char**>(source + 0x18);
+                float plane[4];
+                vc71::vector_layout refs;
+            };
+            struct OccluderGroup
+            {
+                vc71::vector_layout planes;
+                vc71::vector_layout points;
+                vc71::vector_layout edges;
+            };
+            struct OccluderWorldFace
+            {
+                float plane[4];
+                vc71::vector_layout* edgeReferences;
+            };
+            struct OccluderWorldRecord
+            {
+                vc71::vector_layout faces;
+                vc71::vector_layout points;
+                vc71::vector_layout* edges;
+            };
+
+            OccluderGroup* const source = static_cast<OccluderGroup*>(
+                objectTemplate->getOccluderGroup(static_cast<unsigned int>(part)));
+            if (!source)
+                continue;
+
+            OccluderWorldRecord record;
+            std::memset(&record, 0, sizeof(record));
+            record.edges = &source->edges;
+
+            // the points, on a twelve-byte stride
+            if (source->points.first)
+            {
                 const unsigned int count =
-                    static_cast<unsigned int>(pointLast - pointFirst) / 12u;
+                    static_cast<unsigned int>(source->points.last - source->points.first) / 12u;
                 for (unsigned int i = 0; i < count; ++i)
                 {
                     const float* const v =
-                        reinterpret_cast<const float*>(pointFirst + 12u * i);
+                        reinterpret_cast<const float*>(source->points.first + 12u * i);
                     float world[3];
                     world[0] = v[0] * m[0] + v[1] * m[4] + v[2] * m[8]  + m[12];
                     world[1] = v[0] * m[1] + v[1] * m[5] + v[2] * m[9]  + m[13];
                     world[2] = v[0] * m[2] + v[1] * m[6] + v[2] * m[10] + m[14];
-                    vc71::vectorPushBackIn(points, 12u, world);
+                    vc71::vectorPushBackIn(record.points, 12u, world);
                 }
             }
 
-            // the planes, source +0x04/+0x08 on a thirty-TWO byte stride
-            unsigned char* const planeFirst = *reinterpret_cast<unsigned char**>(source + 0x04);
-            if (planeFirst)
+            // the planes
+            if (source->planes.first)
             {
-                unsigned char* const planeLast =
-                    *reinterpret_cast<unsigned char**>(source + 0x08);
                 const unsigned int count =
-                    static_cast<unsigned int>(planeLast - planeFirst) >> 5;
+                    static_cast<unsigned int>(source->planes.last - source->planes.first)
+                    / sizeof(OccluderSourcePlane);
                 for (unsigned int i = 0; i < count; ++i)
                 {
-                    unsigned char* const src = planeFirst + 32u * i;
-                    const float* const plane = reinterpret_cast<const float*>(src);
+                    OccluderSourcePlane* const src =
+                        reinterpret_cast<OccluderSourcePlane*>(source->planes.first) + i;
 
-                    unsigned char element[20];
-                    // The back-pointer first, as the shipped body writes it first.
-                    *reinterpret_cast<unsigned char**>(element + 16) = src + 0x10;
+                    OccluderWorldFace element;
+                    element.edgeReferences = &src->refs;
 
-                    // Normalize the input normal only.
                     float input[4];
-                    input[0] = plane[0]; input[1] = plane[1]; input[2] = plane[2];
+                    input[0] = src->plane[0]; input[1] = src->plane[1]; input[2] = src->plane[2];
                     staticMeshNormalizeInPlace(input);
-                    input[3] = plane[3];
+                    input[3] = src->plane[3];
 
-                    staticMeshTransformPlane(reinterpret_cast<float*>(element), input, m);
-                    vc71::vectorPushBackIn(planes, 20u, element);
+                    staticMeshTransformPlane(element.plane, input, m);
+                    vc71::vectorPushBackIn(record.faces, sizeof(OccluderWorldFace), &element);
                 }
             }
 
             // Transfers nested points/planes storage to the vector record.
             // Do not free either local buffer; the record destructor now owns them.
-            vc71::vectorPushBackIn(m_vector338, 36u, record);
+            vc71::vectorPushBackIn(m_vector338, sizeof(OccluderWorldRecord), &record);
         }
     }
 }
@@ -1985,12 +1999,20 @@ int StaticMesh::getMaterialCount() const
         static_cast<unsigned int>(mats->last - mats->first) / sizeof(StaticMeshMaterial));
 }
 
-// +0xE8, the +0x338 records, counted at their 36-byte stride.
+// +0xE8, the +0x338 OccluderWorldRecord entries.
+namespace {
+struct OccluderWorldRecordLayout
+{
+    vc71::vector_layout faces;
+    vc71::vector_layout points;
+    vc71::vector_layout* edges;
+};
+}
 int StaticMesh::getOccluderRecordCount() const
 {
     if (!m_vector338.first)
         return 0;
-    return static_cast<int>((m_vector338.last - m_vector338.first) / 36);
+    return static_cast<int>((m_vector338.last - m_vector338.first) / sizeof(OccluderWorldRecordLayout));
 }
 
 // +0xEC, the i-th +0x338 record, or null when there are none or i is past the end.
@@ -1998,10 +2020,11 @@ const void* StaticMesh::getOccluderRecord(unsigned int index) const
 {
     if (!m_vector338.first)
         return 0;
-    const unsigned int count = static_cast<unsigned int>(m_vector338.last - m_vector338.first) / 36u;
+    const unsigned int count =
+        static_cast<unsigned int>(m_vector338.last - m_vector338.first) / sizeof(OccluderWorldRecordLayout);
     if (!count || index >= count)
         return 0;
-    return m_vector338.first + 36u * index;
+    return m_vector338.first + sizeof(OccluderWorldRecordLayout) * index;
 }
 
 // ILightSampleable +0x10, 0x10197EF0 - `mov al, 1; retn`.

@@ -329,39 +329,55 @@ void floatVectorVectorResize(vc71::vector_layout& v, unsigned int count)
 // sub_1011E640). The .occ loader that fills any of this is the frontier below, so in this sitting
 // the vector is always empty.
 
-void occluderGroupDestroy(char* group)
+struct OccluderSourcePlane
 {
-    vc71::vector_layout* third = reinterpret_cast<vc71::vector_layout*>(group + 0x20);
-    if (third->first)
-        ::renddx9abi::engineFree(third->first);
-    third->first = 0; third->last = 0; third->end = 0;
+    float plane[4];
+    vc71::vector_layout refs;
+};
 
-    vc71::vector_layout* second = reinterpret_cast<vc71::vector_layout*>(group + 0x10);
-    if (second->first)
-        ::renddx9abi::engineFree(second->first);
-    second->first = 0; second->last = 0; second->end = 0;
+struct OccluderGroup
+{
+    vc71::vector_layout planes;
+    vc71::vector_layout points;
+    vc71::vector_layout edges;
+};
 
-    vc71::vector_layout* firstVec = reinterpret_cast<vc71::vector_layout*>(group);
-    if (firstVec->first)
+#if defined(_M_IX86) || defined(__i386__)
+static_assert(sizeof(OccluderSourcePlane) == 32, "occluder source plane stride");
+static_assert(sizeof(OccluderGroup) == 48, "occluder group stride");
+#endif
+
+void occluderGroupDestroy(char* groupRaw)
+{
+    OccluderGroup* const group = reinterpret_cast<OccluderGroup*>(groupRaw);
+    if (group->edges.first)
+        ::renddx9abi::engineFree(group->edges.first);
+    group->edges.first = 0; group->edges.last = 0; group->edges.end = 0;
+
+    if (group->points.first)
+        ::renddx9abi::engineFree(group->points.first);
+    group->points.first = 0; group->points.last = 0; group->points.end = 0;
+
+    if (group->planes.first)
     {
-        for (char* p = firstVec->first; p != firstVec->last; p += 32)
+        for (char* p = group->planes.first; p != group->planes.last; p += sizeof(OccluderSourcePlane))
         {
-            vc71::vector_layout* inner = reinterpret_cast<vc71::vector_layout*>(p + 0x10);
-            if (inner->first)
-                ::renddx9abi::engineFree(inner->first);
-            inner->first = 0; inner->last = 0; inner->end = 0;
+            OccluderSourcePlane* const plane = reinterpret_cast<OccluderSourcePlane*>(p);
+            if (plane->refs.first)
+                ::renddx9abi::engineFree(plane->refs.first);
+            plane->refs.first = 0; plane->refs.last = 0; plane->refs.end = 0;
         }
-        ::renddx9abi::engineFree(firstVec->first);
+        ::renddx9abi::engineFree(group->planes.first);
     }
-    firstVec->first = 0; firstVec->last = 0; firstVec->end = 0;
+    group->planes.first = 0; group->planes.last = 0; group->planes.end = 0;
 }
 
-// sub_10120D40 - destroy every 48-byte group, free the buffer, zero the three pointers.
+// sub_10120D40 - destroy every group, free the buffer, zero the three pointers.
 void occluderGroupsDestroy(vc71::vector_layout& v)
 {
     if (v.first)
     {
-        for (char* p = v.first; p != v.last; p += 48)
+        for (char* p = v.first; p != v.last; p += sizeof(OccluderGroup))
             occluderGroupDestroy(p);
         ::renddx9abi::engineFree(v.first);
     }
@@ -1605,21 +1621,20 @@ void StaticMeshTemplate::releaseDeviceResources()
     m_dword08 = static_cast<int>(::dice::hfe::dx9rend::rendererFrameOrdinal());   // +0x08
 }
 
-// the occluder-group accessors, 48 bytes per group.
+// the occluder-group accessors, sizeof(OccluderGroup) bytes per group.
 int StaticMeshTemplate::getOccluderGroupCount()
 {
     if (!m_occluderGroups.first)
         return 0;
-    return static_cast<int>((m_occluderGroups.last - m_occluderGroups.first) / 48);
+    return static_cast<int>((m_occluderGroups.last - m_occluderGroups.first) / sizeof(OccluderGroup));
 }
 
 void* StaticMeshTemplate::getOccluderGroup(unsigned int index)
 {
     if (m_occluderGroups.first &&
-        (m_occluderGroups.last - m_occluderGroups.first) / 48 != 0 &&
-        m_occluderGroups.first &&
-        index < static_cast<unsigned int>((m_occluderGroups.last - m_occluderGroups.first) / 48))
-        return m_occluderGroups.first + 48 * index;
+        (m_occluderGroups.last - m_occluderGroups.first) / sizeof(OccluderGroup) != 0 &&
+        index < static_cast<unsigned int>((m_occluderGroups.last - m_occluderGroups.first) / sizeof(OccluderGroup)))
+        return m_occluderGroups.first + sizeof(OccluderGroup) * index;
     return 0;
 }
 
@@ -1750,11 +1765,11 @@ void occNormalizeInPlace(float* v)
 // Reversed orientation matches; same orientation logs an error and keeps searching.
 // The stored index is narrowed to a byte, with a separate new-edge flag.
 
-void addOccluderEdge(unsigned char* group, unsigned char* plane,
+void addOccluderEdge(OccluderGroup& group, OccluderSourcePlane& plane,
                      unsigned char a, unsigned char b)
 {
-    vc71::vector_layout& edges = *reinterpret_cast<vc71::vector_layout*>(group + 0x20);
-    vc71::vector_layout& refs  = *reinterpret_cast<vc71::vector_layout*>(plane + 0x10);
+    vc71::vector_layout& edges = group.edges;
+    vc71::vector_layout& refs  = plane.refs;
 
     const unsigned int count = edges.first
         ? static_cast<unsigned int>(edges.last - edges.first) / 4u
@@ -1823,17 +1838,12 @@ void StaticMeshTemplate::loadOccluders(::renddx9abi::HostStream* stream)
 
     while (!scanner.eof() && isGroup)
     {
-        // The 48-byte group record, built on the stack exactly as the shipped body builds it.
-        // The nine stores at 0x1011A1EB..0x1011A203 leave all three allocator words untouched;
-        // zeroing the whole record avoids copying indeterminate bytes into the vector and is
-        // otherwise identical - the same choice StaticMesh.cpp makes for its 36-byte record.
-        unsigned char group[48];
-        for (unsigned int z = 0; z < sizeof(group); ++z)
-            group[z] = 0;
+        OccluderGroup group;
+        std::memset(&group, 0, sizeof(group));
 
-        vc71::vector_layout& planes = *reinterpret_cast<vc71::vector_layout*>(group + 0x00);
-        vc71::vector_layout& points = *reinterpret_cast<vc71::vector_layout*>(group + 0x10);
-        vc71::vector_layout& edges  = *reinterpret_cast<vc71::vector_layout*>(group + 0x20);
+        vc71::vector_layout& planes = group.planes;
+        vc71::vector_layout& points = group.points;
+        vc71::vector_layout& edges  = group.edges;
 
         // the quad corner indices, into a scratch byte vector (0x1011A230..0x1011A28E)
         // This fourth vector is not part of the record; it is freed at the end of the group.
@@ -1873,14 +1883,9 @@ void StaticMeshTemplate::loadOccluders(::renddx9abi::HostStream* stream)
         // one plane per quad, four edges per plane (0x1011A314..0x1011A3D1)
         for (int quad = 0; quad < quadCount; ++quad)
         {
-            // The 32-byte template: the shipped body zeroes the normal and the nested vector's
-            // three words and leaves `d` and the allocator word alone (0x1011A314..0x1011A332 is
-            // six stores, not eight). `d` is overwritten by the plane pass below for every
-            // element, so zeroing all 32 changes nothing observable.
-            unsigned char blank[32];
-            for (unsigned int z = 0; z < sizeof(blank); ++z)
-                blank[z] = 0;
-            vc71::vectorPushBackIn(planes, 32u, blank);
+            OccluderSourcePlane blank;
+            std::memset(&blank, 0, sizeof(blank));
+            vc71::vectorPushBackIn(planes, sizeof(OccluderSourcePlane), &blank);
 
             for (int c = 0; c < 4; ++c)
             {
@@ -1888,27 +1893,25 @@ void StaticMeshTemplate::loadOccluders(::renddx9abi::HostStream* stream)
                 const unsigned char* const quadCorners =
                     reinterpret_cast<const unsigned char*>(cornerBytes.first) + 4 * quad;
 
-                // Recomputed per corner, as shipped: planes.last - 32 is the element just added.
-                unsigned char* const plane =
-                    reinterpret_cast<unsigned char*>(planes.last) - 32;
+                OccluderSourcePlane* const plane =
+                    reinterpret_cast<OccluderSourcePlane*>(planes.last) - 1;
 
-                addOccluderEdge(group, plane, quadCorners[c], quadCorners[next]);
+                addOccluderEdge(group, *plane, quadCorners[c], quadCorners[next]);
             }
         }
 
         // Edge 0 and edge 1 intentionally use opposite direction-flag conventions.
         // The plane anchor always uses edge 0's v0, independently of that flag.
-        if (planes.first && (static_cast<unsigned int>(planes.last - planes.first) >> 5) != 0)
+        if (planes.first && (static_cast<unsigned int>(planes.last - planes.first) / sizeof(OccluderSourcePlane)) != 0)
         {
             const unsigned int planeCount =
-                static_cast<unsigned int>(planes.last - planes.first) >> 5;
+                static_cast<unsigned int>(planes.last - planes.first) / sizeof(OccluderSourcePlane);
 
             for (unsigned int p = 0; p < planeCount; ++p)
             {
-                unsigned char* const plane =
-                    reinterpret_cast<unsigned char*>(planes.first) + 32u * p;
-                const vc71::vector_layout& refs =
-                    *reinterpret_cast<const vc71::vector_layout*>(plane + 0x10);
+                OccluderSourcePlane* const plane =
+                    reinterpret_cast<OccluderSourcePlane*>(planes.first) + p;
+                const vc71::vector_layout& refs = plane->refs;
 
                 const unsigned char* const ref =
                     reinterpret_cast<const unsigned char*>(refs.first);
@@ -1962,7 +1965,7 @@ void StaticMeshTemplate::loadOccluders(::renddx9abi::HostStream* stream)
 
                 occNormalizeInPlace(normal);
 
-                float* const out = reinterpret_cast<float*>(plane);
+                float* const out = plane->plane;
                 out[0] = normal[0];
                 out[1] = normal[1];
                 out[2] = normal[2];
@@ -1974,7 +1977,7 @@ void StaticMeshTemplate::loadOccluders(::renddx9abi::HostStream* stream)
         // the record goes in, and only then do the buffers get released
         // Ownership of the three record vectors moves here - see the header note. The scratch
         // corner bytes are not part of the record, so they are freed.
-        vc71::vectorPushBackIn(m_occluderGroups, 48u, group);
+        vc71::vectorPushBackIn(m_occluderGroups, sizeof(OccluderGroup), &group);
 
         if (cornerBytes.first)
             ::renddx9abi::engineFree(cornerBytes.first);
