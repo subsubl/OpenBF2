@@ -167,34 +167,49 @@ void vectorIntResize(vc71::vector_layout& v, unsigned int n, int value)
 // Material-map nodes are 24 bytes: links, unsigned/float pair, color, then nil flag.
 // Construction leaves sentinel value bytes and the allocator word untouched.
 
-const unsigned int kMaterialNodeSize = 0x18u;
+struct MaterialMapNode
+{
+    MaterialMapNode* left;
+    MaterialMapNode* parent;
+    MaterialMapNode* right;
+    unsigned int     key;
+    float            value;
+    unsigned char    color;
+    unsigned char    isNil;
+    unsigned char    pad[2];
+};
+
+#if defined(_M_IX86) || defined(__i386__)
+static_assert(sizeof(MaterialMapNode) == 0x18u, "VC7.1 map<unsigned, float> node size");
+#endif
 
 bool materialNodeIsNil(const vc71::map_node* node)
 {
-    return reinterpret_cast<const unsigned char*>(node)[kMaterialNodeSize - 3] != 0;
+    return reinterpret_cast<const MaterialMapNode*>(node)->isNil != 0;
 }
 
-// sub_100EB100 (_Buynode) followed by the five stores the constructor makes on its result. The
-// `if (p)` / `if (p != -4)` / `if (p != -8)` tests in the PE are MSVC's placement-new null guards
-// around _Alptr.construct(&_Left/_Parent/_Right, 0); they are unreachable in practice and the null
-// link stores below are the whole of their effect.
 void materialMapInit(vc71::map_layout& m)
 {
-    unsigned char* const raw =
-        static_cast<unsigned char*>(::renddx9abi::engineAlloc(kMaterialNodeSize));
-    vc71::map_node* const node = reinterpret_cast<vc71::map_node*>(raw);
+    MaterialMapNode* const node =
+        static_cast<MaterialMapNode*>(::renddx9abi::engineAlloc(sizeof(MaterialMapNode)));
+    if (!node)
+    {
+        m.head = 0;
+        m.size = 0;
+        return;
+    }
 
-    node->left   = 0;
-    node->parent = 0;
-    node->right  = 0;
-    raw[kMaterialNodeSize - 4] = 1;   // _Color = _Black
-    raw[kMaterialNodeSize - 3] = 0;   // _Isnil = false ... which the constructor then overrides:
-
-    m.head = node;
-    raw[kMaterialNodeSize - 3] = 1;   // the header IS the nil node
-    node->parent = node;
     node->left   = node;
+    node->parent = node;
     node->right  = node;
+    node->key    = 0;
+    node->value  = 0.0f;
+    node->color  = 1;   // _Color = _Black
+    node->isNil  = 1;   // the header IS the nil node
+    node->pad[0] = 0;
+    node->pad[1] = 0;
+
+    m.head = reinterpret_cast<vc71::map_node*>(node);
     m.size = 0;
 }
 
