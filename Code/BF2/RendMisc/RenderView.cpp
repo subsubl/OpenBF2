@@ -304,7 +304,7 @@ void RenderView::setFov(float fovRadians)
         const float halfFov = fovRadians * halfScale;
         const float cotFov = std::cos(halfFov) / std::sin(halfFov);
         const float cotRef = std::cos(referenceHalf) / std::sin(referenceHalf);
-        const float z = cotRef / cotFov;
+        const float z = cotFov / cotRef;
         m_zoom = z;
         m_invZoom = (z != 0.0f) ? (1.0f / z) : 0.0f;
 #endif

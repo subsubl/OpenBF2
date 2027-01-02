@@ -2284,12 +2284,24 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
     opt.name = VKD3D_SHADER_COMPILE_OPTION_API_VERSION;
     opt.value = VKD3D_SHADER_API_VERSION_1_14;
 
+    // Patch raw HLSL BEFORE vkd3d_shader_preprocess expands CEXP(...) and #if _LIGHTMAP_.
+    // In RaShaderSTM.fx, getDiffusePixelLighting omits #if _LIGHTMAP_ around SinglePointColor
+    // (unlike getDiffuseVertexLighting), so non-lightmapped LOD0/1 meshes add (0.8,0.8,0.8) on top.
+    std::string patchedSrc(static_cast<const char*>(srcData), srcDataLen);
+    {
+        static const char kFrom[] = "diffuse += lightmap.r * CEXP(SinglePointColor);";
+        static const char kTo[]   = "#if _LIGHTMAP_\ndiffuse += lightmap.r * CEXP(SinglePointColor);\n#endif";
+        const size_t pos = patchedSrc.find(kFrom);
+        if (pos != std::string::npos)
+            patchedSrc.replace(pos, sizeof(kFrom) - 1, kTo);
+    }
+
     vkd3d_shader_compile_info info;
     std::memset(&info, 0, sizeof(info));
     info.type = VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO;
     info.next = &preproc;
-    info.source.code = srcData;
-    info.source.size = srcDataLen;
+    info.source.code = patchedSrc.data();
+    info.source.size = patchedSrc.size();
     info.source_type = VKD3D_SHADER_SOURCE_HLSL;
     info.target_type = VKD3D_SHADER_TARGET_FX;
     info.options = &opt;
@@ -2339,10 +2351,6 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
     replaceAll("ps_1_3", "ps_2_0");
     replaceAll("ps_1_4", "ps_2_0");
     replaceAll("sampler2D inHeightSampler", "sampler inHeightSampler");
-    // In RaShaderSTM.fx, getDiffusePixelLighting omits #if _LIGHTMAP_ around SinglePointColor
-    // (unlike getDiffuseVertexLighting), so non-lightmapped LOD0/1 meshes add (0.8,0.8,0.8) on top.
-    replaceAll("diffuse += lightmap.r * CEXP(SinglePointColor);",
-               "#if _LIGHTMAP_\ndiffuse += lightmap.r * CEXP(SinglePointColor);\n#endif");
     // Strip legacy profile prefix inside register(vs_2_0, c12) -> register(c12),
     // tolerating whitespace emitted by vkd3d_shader_preprocess (e.g. `register ( vs_2_0 , c12 )`).
     {

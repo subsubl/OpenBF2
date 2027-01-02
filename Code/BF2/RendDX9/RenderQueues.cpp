@@ -70,9 +70,6 @@ namespace {
 struct RaShaderConstants
 {
     std::uintptr_t words[0xAFC / 4];
-#if !defined(_M_IX86) && !defined(__i386__)
-    alignas(16) unsigned char x64TexBuf[0x1600];
-#endif
 };
 
 #if defined(_M_IX86) || defined(__i386__)
@@ -310,7 +307,7 @@ void setTextureRecord(RaShaderConstants* constants, unsigned int holderOffset,
         reinterpret_cast<unsigned char*>(constants) + holderOffset + 4);
 #else
     IDirect3DBaseTexture9** const field = reinterpret_cast<IDirect3DBaseTexture9**>(
-        constants->x64TexBuf + holderOffset * 2u + sizeof(void*));
+        &constants->words[holderOffset / 4u + 1u]);
 #endif
     if (*field == texture)
         return;
@@ -329,7 +326,7 @@ void setEngineTextureRecord(RaShaderConstants* constants, unsigned int holderOff
         reinterpret_cast<unsigned char*>(constants) + holderOffset + 4);
 #else
     EngineTexture** const field = reinterpret_cast<EngineTexture**>(
-        constants->x64TexBuf + holderOffset * 2u + sizeof(void*));
+        &constants->words[holderOffset / 4u + 1u]);
 #endif
     if (*field == texture)
         return;
@@ -1448,8 +1445,7 @@ EngineTexture* raShaderConstantsGetEngineTexture(unsigned int holderOffset)
         static_cast<unsigned char*>(g_raShaderConstants) + holderOffset + 4);
 #else
     RaShaderConstants* const constants = static_cast<RaShaderConstants*>(g_raShaderConstants);
-    return *reinterpret_cast<EngineTexture**>(
-        constants->x64TexBuf + holderOffset * 2u + sizeof(void*));
+    return *reinterpret_cast<EngineTexture**>(&constants->words[holderOffset / 4u + 1u]);
 #endif
 }
 
