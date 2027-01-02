@@ -425,8 +425,10 @@ bool Ref2System::drawTexture(int texture, meme::Quad* request)
     static bool s_resolvedTex2 = false;
     if (!s_resolvedTex2) {
         s_resolvedTex2 = true;
+        void* mod = ::dlopen("libRendDX9.so", RTLD_LAZY | RTLD_NOLOAD);
+        if (!mod) mod = RTLD_DEFAULT;
         s_setTex2 = reinterpret_cast<void (*)(void*)>(
-            ::dlsym(RTLD_DEFAULT, "bf2QuadDrawerSetPendingTexture2"));
+            ::dlsym(mod, "bf2QuadDrawerSetPendingTexture2"));
     }
     struct Tex2Guard {
         void (*fn)(void*);
