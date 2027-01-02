@@ -551,6 +551,8 @@ void __fastcall videoOptions_apply(BF2_VO_THIS)
             writeRendererFloat(renderer, 1736, 40.0f);
             writeRendererFloat(renderer, 2124, 0.5f);
             writeRendererFloat(renderer, 2224, 2.0f);
+            writeRendererFloat(renderer, 2228, 1.0f);
+            writeRendererFloat(renderer, 2232, 1.0f);
             writeRendererInt  (renderer, 2020, 1);
             writeRendererInt  (renderer, 2028, 0);
         }
@@ -566,6 +568,8 @@ void __fastcall videoOptions_apply(BF2_VO_THIS)
             writeRendererFloat(renderer, 1736, 60.0f);
             writeRendererFloat(renderer, 2124, 0.8f);
             writeRendererFloat(renderer, 2224, 1.0f);
+            writeRendererFloat(renderer, 2228, 1.0f);
+            writeRendererFloat(renderer, 2232, 1.0f);
             writeRendererInt  (renderer, 2020, 0);
             writeRendererInt  (renderer, 2028, 0);
         }
@@ -580,6 +584,8 @@ void __fastcall videoOptions_apply(BF2_VO_THIS)
             writeRendererFloat(renderer, 1736, 80.0f);
             writeRendererFloat(renderer, 2124, 1.0f);
             writeRendererFloat(renderer, 2224, 1.0f);
+            writeRendererFloat(renderer, 2228, 1.0f);
+            writeRendererFloat(renderer, 2232, 1.0f);
             writeRendererInt  (renderer, 2020, 0);
             writeRendererInt  (renderer, 2028, -1);
         }
@@ -1373,7 +1379,7 @@ void videoOptionsInitialize(void* base)
     for (int i = 0; i < 8; ++i)
     {
         vo->rowA[i]       = 4;
-        vo->quality[i]    = 2;
+        vo->quality[i]    = 3;
         vo->rowC[i]       = 1;
         vo->rowD[i]       = 3;
         vo->maxQuality[i] = 3;
