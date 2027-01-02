@@ -532,6 +532,7 @@ void shiftShadowFrustumTowardLight(Frustum& frustum, float distance)
 
 void lightManagerAttachShadowReceiver(void* manager, void* geometry)
 {
+#if defined(_M_IX86) || defined(__i386__)
     Frustum shadowFrustum(field<Frustum>(manager, 0x278));                  // [ebp-0x274]
     shiftShadowFrustumTowardLight(shadowFrustum, field<float>(manager, 0x16C));
     {
@@ -555,6 +556,10 @@ void lightManagerAttachShadowReceiver(void* manager, void* geometry)
             return;
         }
     }
+#else
+    (void)manager;
+    (void)geometry;
+#endif
 }
 
 
