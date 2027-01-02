@@ -797,6 +797,23 @@ void parseAnnotationInts(const std::string& body, std::vector<ParsedAnnotation>&
     }
 }
 
+bool parseCmpFunc(const std::string& raw, DWORD& out)
+{
+    const std::string v = toLowerAscii(raw);
+    if (v == "never")        { out = D3DCMP_NEVER; return true; }
+    if (v == "less")         { out = D3DCMP_LESS; return true; }
+    if (v == "equal")        { out = D3DCMP_EQUAL; return true; }
+    if (v == "lessequal")    { out = D3DCMP_LESSEQUAL; return true; }
+    if (v == "greater")      { out = D3DCMP_GREATER; return true; }
+    if (v == "notequal")     { out = D3DCMP_NOTEQUAL; return true; }
+    if (v == "greaterequal") { out = D3DCMP_GREATEREQUAL; return true; }
+    if (v == "always")       { out = D3DCMP_ALWAYS; return true; }
+    bool ok = false;
+    DWORD n = parseBoolOrInt(raw, ok);
+    if (ok && n >= 1 && n <= 8) { out = n; return true; }
+    return false;
+}
+
 void parsePassBody(const std::string& body, ParsedPass& pass)
 {
     size_t pos = 0;
@@ -815,7 +832,9 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
         std::string llhs = toLowerAscii(lhs);
 
         auto tryParamState = [&](D3DRENDERSTATETYPE st) -> bool {
-            if (rhs.size() >= 3 && rhs.front() == '(' && rhs.back() == ')')
+            if (rhs.size() >= 3 &&
+                ((rhs.front() == '(' && rhs.back() == ')') ||
+                 (rhs.front() == '<' && rhs.back() == '>')))
             {
                 std::string p = toLowerAscii(trim(rhs.substr(1, rhs.size() - 2)));
                 if (!p.empty())
@@ -876,8 +895,8 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
         {
             if (!tryParamState(D3DRS_ALPHAFUNC))
             {
-                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
-                if (ok) pass.renderStates.push_back({ D3DRS_ALPHAFUNC, v });
+                DWORD v = 0;
+                if (parseCmpFunc(rhs, v)) pass.renderStates.push_back({ D3DRS_ALPHAFUNC, v });
             }
         }
         else if (llhs == "alpharef")
@@ -900,8 +919,8 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
         {
             if (!tryParamState(D3DRS_ZFUNC))
             {
-                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
-                if (ok) pass.renderStates.push_back({ D3DRS_ZFUNC, v });
+                DWORD v = 0;
+                if (parseCmpFunc(rhs, v)) pass.renderStates.push_back({ D3DRS_ZFUNC, v });
             }
         }
         else if (llhs == "zwriteenable")
@@ -1819,7 +1838,8 @@ public:
     {
         return st == D3DRS_COLORWRITEENABLE || st == D3DRS_FOGENABLE ||
                st == D3DRS_STENCILENABLE || st == D3DRS_DEPTHBIAS ||
-               st == D3DRS_SLOPESCALEDEPTHBIAS || st == D3DRS_FILLMODE;
+               st == D3DRS_SLOPESCALEDEPTHBIAS || st == D3DRS_FILLMODE ||
+               st == D3DRS_ZFUNC || st == D3DRS_ALPHAFUNC;
     }
 
     void saveRenderState(D3DRENDERSTATETYPE st)
@@ -2418,6 +2438,11 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
     replaceAll("ps_1_3", "ps_2_0");
     replaceAll("ps_1_4", "ps_2_0");
     replaceAll("sampler2D inHeightSampler", "sampler inHeightSampler");
+    // Guard pow(fogVals.x, 3) against negative base (Vulkan/SPIR-V NaN -> FogColor blowout on near-camera meshes).
+    replaceAll("pow(fogVals.x, 3)", "pow(saturate(fogVals.x), 3)");
+    replaceAll("pow(fogVals.x,3)", "pow(saturate(fogVals.x), 3)");
+    replaceAll("pow(fogVals.x, 3.0)", "pow(saturate(fogVals.x), 3.0)");
+    replaceAll("pow(fogVals.x,3.0)", "pow(saturate(fogVals.x), 3.0)");
     // Strip legacy profile prefix inside register(vs_2_0, c12) -> register(c12),
     // tolerating whitespace emitted by vkd3d_shader_preprocess (e.g. `register ( vs_2_0 , c12 )`).
     {
