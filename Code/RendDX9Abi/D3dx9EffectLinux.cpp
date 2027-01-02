@@ -427,6 +427,7 @@ struct ParamSlot
     IDirect3DBaseTexture9* texture = 0;
     bool isTexture = false;
     std::string samplerTextureLower;
+    std::vector<std::pair<D3DSAMPLERSTATETYPE, DWORD>> samplerStates;
 };
 
 bool classifyHlslType(const std::string& rawType, D3DXPARAMETER_CLASS& outClass,
@@ -686,16 +687,35 @@ void parseGlobalParameters(const std::string& hlsl, std::vector<ParamSlot>& outP
                                 spos = ssemi + 1;
                                 size_t seq = sline.find('=');
                                 if (seq == std::string::npos) continue;
-                                if (toLowerAscii(trim(sline.substr(0, seq))) == "texture")
+                                std::string skey = toLowerAscii(trim(sline.substr(0, seq)));
+                                std::string rhs = trim(sline.substr(seq + 1));
+                                DWORD sv = 0;
+                                if (skey == "texture")
                                 {
-                                    std::string rhs = trim(sline.substr(seq + 1));
                                     if (rhs.size() >= 2 &&
                                         ((rhs.front() == '<' && rhs.back() == '>') ||
                                          (rhs.front() == '(' && rhs.back() == ')')))
                                         rhs = trim(rhs.substr(1, rhs.size() - 2));
                                     if (!rhs.empty())
                                         slot.samplerTextureLower = toLowerAscii(rhs);
-                                    break;
+                                }
+                                else if (skey == "addressu" && parseAddress(rhs, sv))
+                                    slot.samplerStates.push_back({ D3DSAMP_ADDRESSU, sv });
+                                else if (skey == "addressv" && parseAddress(rhs, sv))
+                                    slot.samplerStates.push_back({ D3DSAMP_ADDRESSV, sv });
+                                else if (skey == "addressw" && parseAddress(rhs, sv))
+                                    slot.samplerStates.push_back({ D3DSAMP_ADDRESSW, sv });
+                                else if (skey == "minfilter" && parseFilter(rhs, sv))
+                                    slot.samplerStates.push_back({ D3DSAMP_MINFILTER, sv });
+                                else if (skey == "magfilter" && parseFilter(rhs, sv))
+                                    slot.samplerStates.push_back({ D3DSAMP_MAGFILTER, sv });
+                                else if (skey == "mipfilter" && parseFilter(rhs, sv))
+                                    slot.samplerStates.push_back({ D3DSAMP_MIPFILTER, sv });
+                                else if (skey == "maxanisotropy")
+                                {
+                                    const DWORD aniso = static_cast<DWORD>(std::strtoul(rhs.c_str(), 0, 10));
+                                    if (aniso > 0)
+                                        slot.samplerStates.push_back({ D3DSAMP_MAXANISOTROPY, aniso });
                                 }
                             }
                         }
@@ -1987,6 +2007,15 @@ private:
         {
             if (b.registerSet == 3) // D3DXRS_SAMPLER
             {
+                auto sit = m_params.find(b.nameLower);
+                if (sit != m_params.end())
+                {
+                    for (const auto& ss : sit->second.samplerStates)
+                    {
+                        if (m_stateManager) m_stateManager->SetSamplerState(b.registerIndex, ss.first, ss.second);
+                        else m_device->SetSamplerState(b.registerIndex, ss.first, ss.second);
+                    }
+                }
                 if (IDirect3DBaseTexture9* tex = resolveTexture(b.nameLower))
                 {
                     if (m_stateManager) m_stateManager->SetTexture(b.registerIndex, tex);
