@@ -472,13 +472,23 @@ void cacheHalfTexels(QuadDrawer* self, MemeTexture* tex, MemeTexture* tex2,
 
 } // anonymous namespace
 
+#if !defined(_M_IX86) && !defined(__i386__)
+namespace {
+void* g_pendingTexture2 = 0;
+}
+extern "C" void bf2QuadDrawerSetPendingTexture2(void* tex)
+{
+    g_pendingTexture2 = tex;
+}
+#endif
+
 void QuadDrawer::cacheState(MemeTexture* tex, QuadDrawRequest* req)
 {
     m_cachedTexture  = tex;
 #if defined(_M_IX86) || defined(__i386__)
     m_cachedTexture2 = static_cast<MemeTexture*>(req->texture2);
 #else
-    m_cachedTexture2 = 0;
+    m_cachedTexture2 = req->texture2 ? static_cast<MemeTexture*>(g_pendingTexture2) : 0;
 #endif
     m_cachedBlend    = req->blendByte;
     m_cachedDw08     = req->stateDw08;
@@ -521,7 +531,7 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
 #if defined(_M_IX86) || defined(__i386__)
         MemeTexture* rt2 = static_cast<MemeTexture*>(req->texture2);
 #else
-        MemeTexture* rt2 = 0;
+        MemeTexture* rt2 = req->texture2 ? static_cast<MemeTexture*>(g_pendingTexture2) : 0;
 #endif
         if (rt2 && m_cachedTexture2)
             tex2Changed = memeTextureGetEngineTexture(rt2) != memeTextureGetEngineTexture(m_cachedTexture2);
@@ -676,7 +686,7 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
 #if defined(_M_IX86) || defined(__i386__)
     MemeTexture* t2 = static_cast<MemeTexture*>(req->texture2);
 #else
-    MemeTexture* t2 = 0;
+    MemeTexture* t2 = req->texture2 ? static_cast<MemeTexture*>(g_pendingTexture2) : 0;
 #endif
     if (t2)
     {

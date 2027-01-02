@@ -11,6 +11,7 @@
 #include "../RendMisc/IRenderView.h"
 #include "../External/BFMeme/FileIStream.h"
 #include "../External/BFMeme/FileOStream.h"
+#include "../External/BFMeme/Quad.h"
 #include "../External/BFMeme/DynamicIndexPointer.h"
 #include "../External/BFMeme/TypeDescriptor.h"
 #include "../IO/File/FileManager.h"
@@ -18,6 +19,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#if !defined(_WIN32)
+#include <dlfcn.h>
+#endif
 
 namespace dice { namespace hfe {
 extern ClassManager* classManager;
@@ -416,6 +420,20 @@ int Ref2System::loadFont(const char* name)
 
 bool Ref2System::drawTexture(int texture, meme::Quad* request)
 {
+#if !defined(_M_IX86) && !defined(__i386__) && !defined(_WIN32)
+    static void (*s_setTex2)(void*) = nullptr;
+    static bool s_resolvedTex2 = false;
+    if (!s_resolvedTex2) {
+        s_resolvedTex2 = true;
+        s_setTex2 = reinterpret_cast<void (*)(void*)>(
+            ::dlsym(RTLD_DEFAULT, "bf2QuadDrawerSetPendingTexture2"));
+    }
+    struct Tex2Guard {
+        void (*fn)(void*);
+        explicit Tex2Guard(void (*f)(void*), void* p) : fn(f) { if (fn) fn(p); }
+        ~Tex2Guard() { if (fn) fn(nullptr); }
+    } tex2Guard(s_setTex2, (request && request->texture2) ? textureFromHandle(request->texture2) : nullptr);
+#endif
     if (texture) {
 #if defined(_M_IX86) || defined(__i386__)
         geom::IMemeTexture* object = reinterpret_cast<geom::IMemeTexture*>(texture);
