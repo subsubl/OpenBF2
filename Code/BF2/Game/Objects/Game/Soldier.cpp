@@ -1082,6 +1082,10 @@ void Soldier::increaseSoldierCameraTransformation(float dx, float dy)
     const float mod = getMouseSpeedMod();
     m_cameraYaw   += dx * mod * g_lookFactorX;
     m_cameraPitch += mod * dy * g_lookFactorY;
+    static int s_sLog = 0;
+    if (std::getenv("BF2_DEV_DIAG") && (dx != 0.0f || dy != 0.0f) && ++s_sLog <= 15)
+        std::fprintf(stderr, "[DIAG-MOUSE] soldier inc d=(%.4f,%.4f) mod=%.3f lf=(%.2f,%.2f) cam=(%.2f,%.2f) look=(%.2f,%.2f)\n",
+                     dx, dy, mod, g_lookFactorX, g_lookFactorY, m_cameraYaw, m_cameraPitch, m_lookLeftRightAngle, m_lookUpDownAngle);
     updateCameraTransformation();
 }
 

@@ -228,10 +228,14 @@ void MouseDevice::peakXYAxis(float& x, float& y)
             const float f = static_cast<float>(std::atof(v));
             if (f > 0.0f) return f;
         }
-        return 0.008f; // ControlMap default axisScale (0.03) * g_lookFactor (5.0) is ~125x too fast for raw SDL2 px
+        return 1.0f; // Soldier camera angles are in degrees: 0.03 * 5.0 = 0.15 deg/px (retail BF2)
     }();
     x *= sx * s_sdlScale;
     y *= sy * s_sdlScale;
+    static int s_pLog = 0;
+    if (std::getenv("BF2_DEV_DIAG") && (x != 0.0f || y != 0.0f) && ++s_pLog <= 15)
+        std::fprintf(stderr, "[DIAG-MOUSE] peakXY raw=(%.1f,%.1f) scale=(%.4f,%.4f)*%.4f -> (%.4f,%.4f)\n",
+                     (x / (sx * s_sdlScale)), (y / (sy * s_sdlScale)), sx, sy, s_sdlScale, x, y);
 }
 bool MouseDevice::init() { m_active = true; return true; }
 bool MouseDevice::setCooperativeModeForWindow(HWND, InputDeviceMode mode) { m_mode = mode; return true; }
@@ -264,7 +268,7 @@ void MouseDevice::updateSamples(float)
                     const float f = static_cast<float>(std::atof(v));
                     if (f > 0.0f) return f;
                 }
-                return 0.008f;
+                return 1.0f;
             }();
             for (int i = 0; i < 4; ++i)
             {
