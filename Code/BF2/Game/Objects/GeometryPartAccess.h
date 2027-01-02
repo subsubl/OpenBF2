@@ -69,6 +69,22 @@ inline void* getTemplate(void* geometry)
     return slot<Function>(geometry, 0x38, 0x3C)(geometry);
 }
 
+inline void* getShadowRecord(void* geometry)
+{
+    typedef void* (BF2_GEOMETRY_PART_CALL* Function)(void*);
+    return slot<Function>(geometry, 0x28, 0x28)(geometry);
+}
+inline float getBoundingRadius(void* geometry)
+{
+    typedef float (BF2_GEOMETRY_PART_CALL* Function)(void*);
+    return slot<Function>(geometry, 0x44, 0x48)(geometry);
+}
+inline const Mat4* getGeometryTransform(void* geometry)
+{
+    typedef const Mat4* (BF2_GEOMETRY_PART_CALL* Function)(void*);
+    return slot<Function>(geometry, 0x48, 0x48)(geometry);
+}
+
 inline bool templateNameEquals(void* objectTemplate, const char* name)
 {
 #if (defined(_MSC_VER) && defined(_M_IX86)) || !defined(BF2_DEDICATED_SERVER)

@@ -203,6 +203,7 @@ set SOURCES=^
  "%BF2%\Geom\RoadEditable.cpp" ^
  "%BF2%\Geom\DecalSystem\DecalManager.cpp" ^
  "%BF2%\Geom\DecalSystem\DecalObject.cpp" ^
+ "%BF2%\Geom\DecalSystem\DecalShadowManager.cpp" ^
  "%BF2%\Geom\DecalSystem\DecalTemplate.cpp" ^
  "%BF2%\Geom\DecalSystem\DecalRenderer.cpp" ^
  "%BF2%\Geom\ParticleSystem\ParticleSystemManager.cpp" ^

@@ -89,6 +89,7 @@ IBase* __fastcall createRoadEditable(unsigned int iid, IBase* outer);
 // (0x004F6FD2). The singleton entry is already in getSingletonList; this supplies its factory.
 extern const unsigned int CID_DecalManager;
 IBase* __fastcall createDecalManager(unsigned int iid, IBase* outer);
+IBase* __fastcall createDecalShadowManager(unsigned int iid, IBase* outer);
 
 // The gameplay-rendering singleton batch. Each is a faithful minimal class - the
 // reference spine + registration are real, the render path is a named frontier. See the per-class
@@ -364,6 +365,14 @@ void ModuleGeom::getClassList(RD9_HOST_VECTOR_PARAMETER(ClassRegInfo, hostVector
         info.classId = 852419u;
         info.name    = "dice.hfe.geom.NametagManager";
         info.create  = RD9_CLASS_FACTORY(&createNametagManager);
+        out.push_back(info);
+    }
+
+    {
+        ClassRegInfo info;
+        info.classId = 821020u;
+        info.name    = "dice.hfe.geom.DecalShadowManager";
+        info.create  = RD9_CLASS_FACTORY(&createDecalShadowManager);
         out.push_back(info);
     }
 
