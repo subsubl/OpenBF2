@@ -243,6 +243,8 @@ void BF2::handleInGameWinMessages()
             s_relMouse = wantRelMouse;
             SDL_SetRelativeMouseMode(wantRelMouse ? SDL_TRUE : SDL_FALSE);
             SDL_ShowCursor(wantRelMouse ? SDL_DISABLE : SDL_ENABLE);
+            // Flush any stale mouse motion accumulated during menu/spawn screen.
+            SDL_GetRelativeMouseState(nullptr, nullptr);
         }
     }
     SDL_Event ev;

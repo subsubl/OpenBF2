@@ -166,10 +166,20 @@ void MouseDevice::update(float deltaTime)
 {
     int dx = 0, dy = 0;
     const Uint32 btn = SDL_GetRelativeMouseState(&dx, &dy);
-    m_field0f0 += dx;
-    m_field0f4 += dy;
-    s_peakDx += dx;
-    s_peakDy += dy;
+    if (!SDL_GetRelativeMouseMode())
+    {
+        m_field0f0 = 0;
+        m_field0f4 = 0;
+        s_peakDx = 0;
+        s_peakDy = 0;
+    }
+    else
+    {
+        m_field0f0 += dx;
+        m_field0f4 += dy;
+        s_peakDx += dx;
+        s_peakDy += dy;
+    }
     m_field0f8 = static_cast<int>(btn);
     if (deltaTime > 0.0f)
         updateSamples(deltaTime);
@@ -232,10 +242,6 @@ void MouseDevice::peakXYAxis(float& x, float& y)
     }();
     x *= sx * s_sdlScale;
     y *= sy * s_sdlScale;
-    static int s_pLog = 0;
-    if (std::getenv("BF2_DEV_DIAG") && (x != 0.0f || y != 0.0f) && ++s_pLog <= 15)
-        std::fprintf(stderr, "[DIAG-MOUSE] peakXY raw=(%.1f,%.1f) scale=(%.4f,%.4f)*%.4f -> (%.4f,%.4f)\n",
-                     (x / (sx * s_sdlScale)), (y / (sy * s_sdlScale)), sx, sy, s_sdlScale, x, y);
 }
 bool MouseDevice::init() { m_active = true; return true; }
 bool MouseDevice::setCooperativeModeForWindow(HWND, InputDeviceMode mode) { m_mode = mode; return true; }
