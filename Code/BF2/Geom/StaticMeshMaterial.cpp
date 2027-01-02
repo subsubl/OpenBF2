@@ -2342,11 +2342,12 @@ void staticMeshMaterialSetupTechnique(StaticMeshMaterial* material)
                                                        : &Ra::g_desc_1023EF2C); // Vtx_TLightMap
                 elementListPush(material->m_vector04, lightmap);
 
-                // `&template->dword[extraUvCount + 85]`, which is &m_uvStreams[extraUvCount - 1]
-                // because m_uvStreams starts one dword after m_vertexStream.  The off-by-one is the
-                // shipped arithmetic, not a correction of it.
+                // When extraUvCount == 0, retail indexed m_uvStreams[-1] to hit m_vertexStream.
+                // On x64 pointer arrays must not be negatively indexed out of bounds.
                 pointerVectorPush(material->m_vector14,
-                                  tmpl->m_uvStreams[tmpl->m_extraUvCount - 1]);
+                                  tmpl->m_extraUvCount > 0
+                                      ? tmpl->m_uvStreams[tmpl->m_extraUvCount - 1]
+                                      : tmpl->m_vertexStream);
                 if (lightmap.first)
                     ::renddx9abi::engineFree(lightmap.first);
             }
