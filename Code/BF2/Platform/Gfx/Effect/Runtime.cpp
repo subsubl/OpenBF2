@@ -234,8 +234,9 @@ bool Runtime::getMatrixArray(Handle h,float* m,size_t n,bool transpose) const {
         m[e*16+(transpose?c*4+r:r*4+c)]=packed[i++];return true;
 }
 bool Runtime::setValue(Handle h,const void* data,size_t bytes) {
-    auto indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
-    for(size_t i=0;i<indices.size();++i) {
+    auto indices=components(h);if(indices.empty() || !data || bytes<4)return false;
+    const size_t count=std::min(indices.size(),bytes/4);
+    for(size_t i=0;i<count;++i) {
         uint32_t w;std::memcpy(&w,static_cast<const uint8_t*>(data)+i*4,4);
         values_[h.parameter][indices[i].word]=indices[i].type==Bool?uint32_t(w!=0):w;
     }return true;

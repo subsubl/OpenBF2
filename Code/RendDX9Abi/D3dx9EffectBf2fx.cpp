@@ -75,13 +75,13 @@ D3DRENDERSTATETYPE fx2ToD3dRenderState(uint32_t id)
         7,   8,   9,   14,  15,  16,  19,  20,  22,  23,  // 0..9
         24,  25,  26,  27,  28,  29,  34,  35,  36,  37,  // 10..19
         38,  48,  52,  53,  54,  55,  56,  57,  58,  59,  // 20..29
-        60,  128, 129, 130, 131, 132, 133, 134, 135, 136, // 30..39
-        137, 138, 139, 140, 141, 142, 143, 136, 137, 139, // 40..49
+        60,  128, 129, 130, 131, 132, 133, 134, 135, 198, // 30..39 (Wrap8=198)
+        199, 200, 201, 202, 203, 204, 205, 136, 137, 139, // 40..49 (Wrap9..15=199..205)
         140, 141, 142, 143, 145, 146, 147, 148, 151, 152, // 50..59
         154, 155, 157, 158, 159, 160, 161, 161, 162, 163, // 60..69
         164, 166, 167, 168, 170, 171, 172, 173, 174, 175, // 70..79
-        178, 179, 180, 181, 182, 183, 184, 185, 186, 187, // 80..89
-        188, 189, 190, 168, 169, 170, 193, 194, 195, 206, // 90..99
+        176, 178, 179, 180, 181, 182, 183, 184, 185, 186, // 80..89 (AntialiasedLineEnable=176..CCW_StencilFail=186)
+        187, 188, 189, 168, 169, 170, 193, 194, 195, 206, // 90..99 (CCW_StencilZFail=187..CCW_StencilFunc=189)
         207, 208, 209                                     // 100..102
     };
     if (id < 103)
@@ -524,14 +524,26 @@ public:
             if (sh.stage == bf2fx::VertexShader)
             {
                 IDirect3DVertexShader9* vs = 0;
-                if (SUCCEEDED(m_device->CreateVertexShader(reinterpret_cast<const DWORD*>(sh.bytecode.data()), &vs)) && vs)
+                const HRESULT hr = m_device->CreateVertexShader(reinterpret_cast<const DWORD*>(sh.bytecode.data()), &vs);
+                if (SUCCEEDED(hr) && vs)
                     m_vsByObject[sh.object] = vs;
+                else
+                {
+                    static int s_vsFail = 0;
+                    if (s_vsFail < 10) { ++s_vsFail; std::fprintf(stderr, "[bf2fx CreateVS FAIL] obj=%u hr=0x%lx sz=%zu\n", sh.object, (unsigned long)hr, sh.bytecode.size()); std::fflush(stderr); }
+                }
             }
             else if (sh.stage == bf2fx::PixelShader)
             {
                 IDirect3DPixelShader9* ps = 0;
-                if (SUCCEEDED(m_device->CreatePixelShader(reinterpret_cast<const DWORD*>(sh.bytecode.data()), &ps)) && ps)
+                const HRESULT hr = m_device->CreatePixelShader(reinterpret_cast<const DWORD*>(sh.bytecode.data()), &ps);
+                if (SUCCEEDED(hr) && ps)
                     m_psByObject[sh.object] = ps;
+                else
+                {
+                    static int s_psFail = 0;
+                    if (s_psFail < 10) { ++s_psFail; std::fprintf(stderr, "[bf2fx CreatePS FAIL] obj=%u hr=0x%lx sz=%zu\n", sh.object, (unsigned long)hr, sh.bytecode.size()); std::fflush(stderr); }
+                }
             }
         }
         // Select first technique by default.
@@ -575,6 +587,18 @@ public:
     {
         if (!desc) return E_INVALIDARG;
         std::memset(desc, 0, sizeof(*desc));
+        if (const bf2fx::Value* ann = decodeAnnotation(h))
+        {
+            desc->Name = cachedName(ann->type.name);
+            desc->Semantic = ann->semantic.empty() ? 0 : cachedName(ann->semantic);
+            desc->Class = static_cast<D3DXPARAMETER_CLASS>(ann->type.cls);
+            desc->Type = static_cast<D3DXPARAMETER_TYPE>(ann->type.type);
+            desc->Rows = ann->type.rows;
+            desc->Columns = ann->type.columns;
+            desc->Elements = ann->type.elements;
+            desc->Bytes = static_cast<UINT>(ann->type.rows * ann->type.columns * std::max<uint32_t>(1u, ann->type.elements) * 4u);
+            return S_OK;
+        }
         bf2fx::ParameterDesc pd;
         if (!m_runtime.getParameterDesc(decodeParam(h), pd)) return E_INVALIDARG;
         desc->Name = cachedName(pd.type.name);
@@ -629,7 +653,23 @@ public:
     {
         if (!name) return 0;
         if (!parent)
-            return encodeParam(m_runtime.getParameterByName(name));
+        {
+            bf2fx::Handle h = m_runtime.getParameterByName(name);
+            if (!h)
+            {
+                const std::string lname = toLowerAscii(name);
+                const auto& params = m_runtime.description().parameters;
+                for (uint32_t i = 0; i < params.size(); ++i)
+                {
+                    if (toLowerAscii(params[i].value.type.name) == lname)
+                    {
+                        h.parameter = i;
+                        break;
+                    }
+                }
+            }
+            return encodeParam(h);
+        }
         return encodeParam(m_runtime.getParameterMember(decodeParam(parent), name));
     }
     D3DXHANDLE STDMETHODCALLTYPE GetParameterBySemantic(D3DXHANDLE, const char* sem) override
@@ -660,7 +700,20 @@ public:
     D3DXHANDLE STDMETHODCALLTYPE GetTechniqueByName(const char* name) override
     {
         if (!name) return 0;
-        const int ti = m_runtime.getTechniqueByName(name);
+        int ti = m_runtime.getTechniqueByName(name);
+        if (ti < 0)
+        {
+            const std::string lname = toLowerAscii(name);
+            const auto& techs = m_runtime.description().techniques;
+            for (size_t i = 0; i < techs.size(); ++i)
+            {
+                if (toLowerAscii(techs[i].name) == lname)
+                {
+                    ti = static_cast<int>(i);
+                    break;
+                }
+            }
+        }
         return (ti >= 0) ? encodeTech(ti) : 0;
     }
     D3DXHANDLE STDMETHODCALLTYPE GetPass(D3DXHANDLE, UINT index) override
@@ -670,13 +723,45 @@ public:
     D3DXHANDLE STDMETHODCALLTYPE GetPassByName(D3DXHANDLE, const char*) override { return 0; }
     D3DXHANDLE STDMETHODCALLTYPE GetFunction(UINT) override { return 0; }
     D3DXHANDLE STDMETHODCALLTYPE GetFunctionByName(const char*) override { return 0; }
-    D3DXHANDLE STDMETHODCALLTYPE GetAnnotation(D3DXHANDLE, UINT) override { return 0; }
-    D3DXHANDLE STDMETHODCALLTYPE GetAnnotationByName(D3DXHANDLE, const char*) override { return 0; }
+    D3DXHANDLE STDMETHODCALLTYPE GetAnnotation(D3DXHANDLE parent, UINT index) override
+    {
+        const auto* list = annotationsOf(parent);
+        if (!list || index >= list->size()) return 0;
+        return encodeAnnotation(&(*list)[index]);
+    }
+    D3DXHANDLE STDMETHODCALLTYPE GetAnnotationByName(D3DXHANDLE parent, const char* name) override
+    {
+        if (!name) return 0;
+        const auto* list = annotationsOf(parent);
+        if (!list) return 0;
+        const std::string lname = toLowerAscii(name);
+        for (const auto& a : *list)
+        {
+            if (toLowerAscii(a.type.name) == lname)
+                return encodeAnnotation(&a);
+        }
+        return 0;
+    }
 
     HRESULT STDMETHODCALLTYPE SetValue(D3DXHANDLE h, const void* d, UINT bytes) override
     {
         if (!d) return E_INVALIDARG;
-        return m_runtime.setValue(decodeParam(h), d, bytes) ? S_OK : S_OK;
+        if (bytes <= 16) m_paramStatesDirty = true;
+        const bf2fx::Handle bh = decodeParam(h);
+        if (!m_runtime.setValue(bh, d, bytes))
+        {
+            static int s_svMiss = 0;
+            if (s_svMiss < 25 && bh.parameter < m_runtime.description().parameters.size())
+            {
+                const auto& p = m_runtime.description().parameters[bh.parameter].value;
+                ++s_svMiss;
+                std::fprintf(stderr, "[bf2fx setValue MISS] name=%s bytes=%u elem=%u cls=%u type=%u rows=%u cols=%u elems=%u members=%zu\n",
+                             p.type.name.c_str(), bytes, bh.element, p.type.cls, p.type.type,
+                             p.type.rows, p.type.columns, p.type.elements, p.type.members.size());
+                std::fflush(stderr);
+            }
+        }
+        return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetValue(D3DXHANDLE h, void* d, UINT bytes) override
     {
@@ -685,12 +770,19 @@ public:
     }
     HRESULT STDMETHODCALLTYPE SetBool(D3DXHANDLE h, WINBOOL b) override
     {
+        m_paramStatesDirty = true;
         return m_runtime.setBool(decodeParam(h), b != 0) ? S_OK : S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetBool(D3DXHANDLE h, WINBOOL* b) override
     {
+        if (!b) return E_INVALIDARG;
+        if (const bf2fx::Value* ann = decodeAnnotation(h))
+        {
+            *b = (!ann->words.empty() && ann->words[0] != 0) ? TRUE : FALSE;
+            return S_OK;
+        }
         bool v = false;
-        if (!b || !m_runtime.getBool(decodeParam(h), v)) return E_FAIL;
+        if (!m_runtime.getBool(decodeParam(h), v)) return E_FAIL;
         *b = v ? TRUE : FALSE;
         return S_OK;
     }
@@ -706,11 +798,19 @@ public:
     }
     HRESULT STDMETHODCALLTYPE SetInt(D3DXHANDLE h, INT n) override
     {
+        m_paramStatesDirty = true;
         return m_runtime.setInt(decodeParam(h), n) ? S_OK : S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetInt(D3DXHANDLE h, INT* n) override
     {
         if (!n) return E_INVALIDARG;
+        if (const bf2fx::Value* ann = decodeAnnotation(h))
+        {
+            int32_t v = 0;
+            if (!ann->words.empty()) std::memcpy(&v, &ann->words[0], 4);
+            *n = v;
+            return S_OK;
+        }
         return m_runtime.getInt(decodeParam(h), *n) ? S_OK : E_FAIL;
     }
     HRESULT STDMETHODCALLTYPE SetIntArray(D3DXHANDLE h, const INT* n, UINT c) override
@@ -721,10 +821,26 @@ public:
     HRESULT STDMETHODCALLTYPE GetIntArray(D3DXHANDLE h, INT* n, UINT c) override
     {
         if (!n) return E_INVALIDARG;
+        if (const bf2fx::Value* ann = decodeAnnotation(h))
+        {
+            const uint32_t cols = std::max<uint32_t>(1u, ann->type.columns);
+            for (UINT i = 0; i < c; ++i)
+            {
+                const size_t wi = static_cast<size_t>(i) * 4;
+                int32_t v = 0;
+                if (cols == 1 && wi < ann->words.size())
+                    std::memcpy(&v, &ann->words[wi], 4);
+                else if (i < ann->words.size())
+                    std::memcpy(&v, &ann->words[i], 4);
+                n[i] = v;
+            }
+            return S_OK;
+        }
         return m_runtime.getIntArray(decodeParam(h), n, c) ? S_OK : E_FAIL;
     }
     HRESULT STDMETHODCALLTYPE SetFloat(D3DXHANDLE h, FLOAT f) override
     {
+        m_paramStatesDirty = true;
         return m_runtime.setFloat(decodeParam(h), f) ? S_OK : S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetFloat(D3DXHANDLE h, FLOAT* f) override
@@ -829,6 +945,15 @@ public:
     {
         if (!s) return E_INVALIDARG;
         *s = "";
+        if (const bf2fx::Value* ann = decodeAnnotation(h))
+        {
+            const auto& d = m_runtime.description();
+            if (!ann->words.empty() && ann->words[0] < d.objects.size())
+                *s = d.objects[ann->words[0]].c_str();
+            else if (!ann->text.empty())
+                *s = ann->text.c_str();
+            return S_OK;
+        }
         const bf2fx::Handle bh = decodeParam(h);
         const auto& d = m_runtime.description();
         if (bh.parameter >= d.parameters.size()) return E_INVALIDARG;
@@ -923,15 +1048,20 @@ public:
     {
         if (m_currentTech < 0 || (!m_stateManager && !m_device)) return E_FAIL;
         m_activePass = static_cast<int>(passIdx);
+        m_paramStatesDirty = false;
         m_savedRS.clear();
         m_savedSS.clear();
-        D3DCallbacks cb(*this, /*save=*/true);
+        D3DCallbacks cb(*this, /*save=*/true, /*skipStates=*/false);
         return m_runtime.applyPass(static_cast<uint32_t>(m_currentTech), passIdx, cb) ? S_OK : E_FAIL;
     }
     HRESULT STDMETHODCALLTYPE CommitChanges() override
     {
         if (m_currentTech < 0 || m_activePass < 0 || (!m_stateManager && !m_device)) return S_OK;
-        D3DCallbacks cb(*this, /*save=*/false);
+        // Do not re-issue static pass render states on CommitChanges unless a scalar
+        // parameter changed; otherwise SwiffRender's HUD stencil/alpha/colorwrite
+        // overrides (and RenderQueues overrides) are clobbered between BeginPass and Draw.
+        D3DCallbacks cb(*this, /*save=*/false, /*skipStates=*/!m_paramStatesDirty);
+        m_paramStatesDirty = false;
         m_runtime.applyPass(static_cast<uint32_t>(m_currentTech), static_cast<uint32_t>(m_activePass), cb);
         return S_OK;
     }
@@ -1000,10 +1130,12 @@ private:
     class D3DCallbacks final : public bf2fx::Callbacks
     {
     public:
-        explicit D3DCallbacks(Bf2fxD3DXEffect& fx, bool save = false) : m_fx(fx), m_save(save) {}
+        explicit D3DCallbacks(Bf2fxD3DXEffect& fx, bool save = false, bool skipStates = false)
+            : m_fx(fx), m_save(save), m_skipStates(skipStates) {}
 
         void state(uint32_t id, uint32_t index, const bf2fx::Value& v) override
         {
+            if (m_skipStates) return;
             const uint32_t w = v.words.empty() ? 0u : v.words[0];
             if (id <= 102)
             {
@@ -1152,6 +1284,7 @@ private:
     private:
         Bf2fxD3DXEffect& m_fx;
         bool m_save;
+        bool m_skipStates;
     };
 
     void saveRS(D3DRENDERSTATETYPE st)
@@ -1200,7 +1333,28 @@ private:
         const uintptr_t v = reinterpret_cast<uintptr_t>(raw);
         if (v >= 0x300000u && v < 0x300000u + m_handles.size())
             return m_handles[v - 0x300000u];
-        return m_runtime.getParameterByName(raw);
+        bf2fx::Handle h = m_runtime.getParameterByName(raw);
+        if (!h)
+        {
+            const std::string lname = toLowerAscii(raw);
+            const auto& params = m_runtime.description().parameters;
+            for (uint32_t i = 0; i < params.size(); ++i)
+            {
+                if (toLowerAscii(params[i].value.type.name) == lname)
+                {
+                    h.parameter = i;
+                    return h;
+                }
+            }
+            static int s_dpMiss = 0;
+            if (s_dpMiss < 20)
+            {
+                ++s_dpMiss;
+                std::fprintf(stderr, "[bf2fx decodeParam MISS] '%s'\n", raw);
+                std::fflush(stderr);
+            }
+        }
+        return h;
     }
 
     static D3DXHANDLE encodeTech(int ti)
@@ -1224,8 +1378,43 @@ private:
     std::unordered_map<uint32_t, IDirect3DPixelShader9*> m_psByObject;
     int m_currentTech = -1;
     int m_activePass = -1;
+    bool m_paramStatesDirty = false;
     std::vector<std::pair<D3DRENDERSTATETYPE, DWORD>> m_savedRS;
     std::vector<SavedSS> m_savedSS;
+    const std::vector<bf2fx::Value>* annotationsOf(D3DXHANDLE parent) const
+    {
+        if (!parent) return 0;
+        const auto& d = m_runtime.description();
+        const int ti = decodeTech(parent);
+        if (ti >= 0 && static_cast<size_t>(ti) < d.techniques.size())
+            return &d.techniques[ti].annotations;
+        const bf2fx::Handle ph = decodeParam(parent);
+        if (ph.parameter < d.parameters.size())
+            return &d.parameters[ph.parameter].annotations;
+        return 0;
+    }
+
+    D3DXHANDLE encodeAnnotation(const bf2fx::Value* ann) const
+    {
+        if (!ann) return 0;
+        for (size_t i = 0; i < m_annotations.size(); ++i)
+            if (m_annotations[i] == ann)
+                return reinterpret_cast<D3DXHANDLE>(static_cast<uintptr_t>(0x400000u + i));
+        const size_t idx = m_annotations.size();
+        m_annotations.push_back(ann);
+        return reinterpret_cast<D3DXHANDLE>(static_cast<uintptr_t>(0x400000u + idx));
+    }
+
+    const bf2fx::Value* decodeAnnotation(D3DXHANDLE h) const
+    {
+        if (!h) return 0;
+        const uintptr_t v = reinterpret_cast<uintptr_t>(h);
+        if (v >= 0x400000u && v < 0x400000u + m_annotations.size())
+            return m_annotations[v - 0x400000u];
+        return 0;
+    }
+
+    mutable std::vector<const bf2fx::Value*> m_annotations;
     mutable std::vector<bf2fx::Handle> m_handles;
     mutable std::map<std::array<uint32_t, 4>, uint32_t> m_handleLookup;
     mutable std::unordered_map<std::string, std::string> m_names;
