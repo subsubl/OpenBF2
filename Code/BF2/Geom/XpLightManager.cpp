@@ -1723,19 +1723,6 @@ void buildShadowCandidateSet(void* self, Mat4& lightBasis, ShadowSweepClassifier
             typedPredicate, 2, false);
 #endif
 
-    {
-        // [TEMP] One-shot diagnostic in the style of LightManager::update's recovery line: the
-        // size of the first candidate set the shadow-caster predicate produced, so a live run can
-        // prove the shadow pass reached the predicate and show what it kept.
-        static bool s_candidatesReported = false;
-        if (!s_candidatesReported)
-        {
-            s_candidatesReported = true;
-            ::renddx9abi::logf("LightManager: shadow-caster predicate live - the first candidate "
-                               "set holds %u object(s)", vectorSize<world::IObject*>(candidates));
-        }
-    }
-
     // only the sphere arm filters, with the classifier built above. The
     // [TEMP] report sits between the query and the filter, where the old body had it.
     if (lmField<unsigned char>(self, 0x170))

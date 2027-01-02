@@ -1106,14 +1106,14 @@ void SkinnedMesh::gatherVisibleParts(HostIntVector* out)
     vc71::vectorRef<int> ids(out);   // the retail host's VC7.1 vector, driven through the shim
 #endif
 
+    const SkinnedMeshLodRecord* const lodRec = reinterpret_cast<const SkinnedMeshLodRecord*>(m_lodRecord);
     for (unsigned int i = 0; i < geomCount; ++i)
     {
-        const unsigned int byteOffset = 16 * i;
-        const int* part = *reinterpret_cast<int* const*>(
-            m_lodRecord + byteOffset + kLodPartVectorOffset);
+        const vc71::vector_layout& pal = lodRec->palettes[i];
+        const int* part = reinterpret_cast<const int*>(pal.first);
+        const int* const partEnd = reinterpret_cast<const int*>(pal.last);
 
-        while (part != *reinterpret_cast<int* const*>(
-                   m_lodRecord + byteOffset + kLodPartVectorOffset + 4))
+        while (part != partEnd)
         {
             if (m_excludedPart != *part)
                 ids.push_back(*part);
@@ -1391,15 +1391,16 @@ void SkinnedMesh::updateBonePalettes()
     if (!count)
         return;
 
+    const SkinnedMeshLodRecord* const lodRec = reinterpret_cast<const SkinnedMeshLodRecord*>(m_lodRecord);
     for (unsigned int geom = 0; geom < count; ++geom)
     {
         m_boneCounts[geom] = 0;
 
-        const unsigned int vectorOffset = 16 * geom + kLodPartVectorOffset;
-        unsigned char* part = *reinterpret_cast<unsigned char* const*>(m_lodRecord + vectorOffset);
+        const vc71::vector_layout& pal = lodRec->palettes[geom];
+        unsigned char* part = reinterpret_cast<unsigned char*>(pal.first);
         Mat4** palette = &m_bonePalettes[geom][0];
 
-        if (part != *reinterpret_cast<unsigned char* const*>(m_lodRecord + vectorOffset + 4))
+        if (part != reinterpret_cast<unsigned char*>(pal.last))
         {
             do
             {
@@ -1426,7 +1427,7 @@ void SkinnedMesh::updateBonePalettes()
                 part += kPartRecordStride;
             }
             // The end pointer is RE-read from the object each iteration, not cached. Preserved.
-            while (part != *reinterpret_cast<unsigned char* const*>(m_lodRecord + vectorOffset + 4));
+            while (part != reinterpret_cast<unsigned char*>(pal.last));
 
             if (m_boneCounts[geom])
                 continue;
@@ -1515,7 +1516,16 @@ void SkinnedMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsign
     }
     else
     {
-        const unsigned char* const own = static_cast<const unsigned char*>(m_dword33C);
+        const unsigned char* const own = static_cast<const unsigned char*>(m_dword33C ? m_dword33C : caster);
+        if (!own)
+        {
+            if (selected != currentLod)
+            {
+                setLodIndex(currentLod);
+                --m_paletteFrameStamp;
+            }
+            return;
+        }
         Mat4 light = Mat4::getIdentity();
         light.fullMult(*m_transform, *reinterpret_cast<const Mat4*>(own + 0x238));
         Mat4 trapez = Mat4::getIdentity();

@@ -405,8 +405,15 @@ void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
     }
     else
     {
-        dx9rend::effectGetShaderParameterBorrowedTyped(g_bundledShadowEffect,vc71::string("vpLightMat"))->setValue(&field<Mat4>(m_shadowProjection,0x238),0);
-        dx9rend::effectGetShaderParameterBorrowedTyped(g_bundledShadowEffect,vc71::string("vpLightTrapezMat"))->setValue(&field<Mat4>(m_shadowProjection,0x278),0);
+        void* const projRecord = m_shadowProjection ? m_shadowProjection : light;
+        if (!projRecord)
+        {
+            if(originalLod!=shadowLod)dispatch<void>(this,0x78,originalLod);
+            if(originalGeom!=shadowGeom)dispatch<void>(this,0x6C,originalGeom);
+            return;
+        }
+        dx9rend::effectGetShaderParameterBorrowedTyped(g_bundledShadowEffect,vc71::string("vpLightMat"))->setValue(&field<Mat4>(projRecord,0x238),0);
+        dx9rend::effectGetShaderParameterBorrowedTyped(g_bundledShadowEffect,vc71::string("vpLightTrapezMat"))->setValue(&field<Mat4>(projRecord,0x278),0);
     }
     for(unsigned int i=0;i<materialCount;++i)
     {
