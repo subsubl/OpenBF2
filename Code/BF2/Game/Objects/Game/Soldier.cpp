@@ -340,17 +340,30 @@ anim::IAnimationSystem* animationSystemCreateInstance(void* animationSystemTempl
 // Uses the PE calling convention and slot because the full geometry interface is not declared here.
 void geometrySlot10(void* geometry, float fov)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     typedef void(__fastcall* SetFovFn)(void*, void*, float);
     reinterpret_cast<SetFovFn>(
-        (*reinterpret_cast<void***>(geometry))[0x10 / sizeof(void*)])(geometry, 0, fov);
+        (*reinterpret_cast<void***>(geometry))[0x10 / 4])(geometry, 0, fov);
+#else
+    typedef void(*SetFovFn)(void*, float);
+    reinterpret_cast<SetFovFn>(
+        (*reinterpret_cast<void***>(geometry))[0x10 / 4])(geometry, fov);
+#endif
 }
 
 void geometrySlotD8(void* geometry, bool flag)
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     typedef void(__fastcall* Fn)(void*, void*, unsigned int);
     reinterpret_cast<Fn>(
-        (*reinterpret_cast<void***>(geometry))[0xD4 / sizeof(void*)])(
+        (*reinterpret_cast<void***>(geometry))[0xD4 / 4])(
             geometry, 0, flag ? 1u : 0u);
+#else
+    typedef void(*Fn)(void*, unsigned int);
+    reinterpret_cast<Fn>(
+        (*reinterpret_cast<void***>(geometry))[0xD4 / 4])(
+            geometry, flag ? 1u : 0u);
+#endif
 }
 
 // Registers animation templates by name; file loading is deferred to the core event.
@@ -367,17 +380,30 @@ void  animationSystemManagerRelease(void* systemTemplate)
 // Supplies a borrowed bone-transform palette to the kit geometry through its renderer interface.
 void geometrySetBoneTransforms(void* geometry, const Mat4* transforms, int boneCount)  // PE +0x54
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     typedef void(__fastcall* SetBonesFn)(void*, void*, const Mat4*, unsigned int);
     reinterpret_cast<SetBonesFn>(
-        (*reinterpret_cast<void***>(geometry))[0x54 / sizeof(void*)])(
+        (*reinterpret_cast<void***>(geometry))[0x54 / 4])(
             geometry, 0, transforms, static_cast<unsigned int>(boneCount));
+#else
+    typedef void(*SetBonesFn)(void*, const Mat4*, unsigned int);
+    reinterpret_cast<SetBonesFn>(
+        (*reinterpret_cast<void***>(geometry))[0x54 / 4])(
+            geometry, transforms, static_cast<unsigned int>(boneCount));
+#endif
 }
 
 void geometrySlot7C(void* geometry, int a)                                             // PE +0x78
 {
+#if defined(_MSC_VER) && defined(_M_IX86)
     typedef void*(__fastcall* SetLodFn)(void*, void*, int);
     reinterpret_cast<SetLodFn>(
-        (*reinterpret_cast<void***>(geometry))[0x78 / sizeof(void*)])(geometry, 0, a);
+        (*reinterpret_cast<void***>(geometry))[0x78 / 4])(geometry, 0, a);
+#else
+    typedef void*(*SetLodFn)(void*, int);
+    reinterpret_cast<SetLodFn>(
+        (*reinterpret_cast<void***>(geometry))[0x78 / 4])(geometry, a);
+#endif
 }
 
 // AI events are available only when a published AI instance reports a bots game.
