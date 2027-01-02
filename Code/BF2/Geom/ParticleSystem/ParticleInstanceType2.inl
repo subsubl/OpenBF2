@@ -18,7 +18,7 @@ void psmType2RefreshTransform(IParticleSystemInstance* self)
     else output=local;
     ParticleSystemManager* const manager=reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
     void* const descriptor=psmRuntimeField<void*>(self,0x2C);
-    if (psmRuntimeField<unsigned char>(descriptor,0x8C) && manager->m_heightmapCluster)
+    if (descriptor && psmRuntimeField<unsigned char>(descriptor,0x8C) && manager && manager->m_heightmapCluster)
     {
         output=psmType4WaterMatrix(psmRuntimeField<Vec3>(self,0xA4),Vec3{0,1,0},psmRuntimeField<Vec3>(self,0x94));
         psmRuntimeField<float>(self,0xA8)=static_cast<world::IHeightmapCluster*>(manager->m_heightmapCluster)

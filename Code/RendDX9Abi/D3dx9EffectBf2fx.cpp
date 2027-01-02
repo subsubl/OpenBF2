@@ -245,6 +245,11 @@ void patchRawBf2Source(std::string& s)
     const size_t pos = s.find(kFrom);
     if (pos != std::string::npos)
         s.replace(pos, sizeof(kFrom) - 1, kTo);
+    // D3dx9EffectBf2fx compiles ps_1_x HLSL to ps_2_0 bytecode, and the CPU supplies
+    // un-halved Linear/1X lighting constants (Lights[0].color=0.84, StaticSkyColor=0.55,
+    // SinglePointColor=0.80). Disabling RaCommon.fx's legacy ps_1_x 2x CEXP expansion
+    // prevents 2x overexposure on sunlit facades, cranes, and buildings.
+    replaceAllStr(s, "#define CEXP(constant) (2.f * constant)", "#define CEXP(constant) constant");
 }
 
 void parseCtabTypeInfo(const unsigned char* ctab, size_t ctabSize, uint32_t typeOff,
@@ -1152,6 +1157,65 @@ private:
                 if (m_fx.m_stateManager) m_fx.m_stateManager->SetTextureStageState(index, tss, w);
                 else if (m_fx.m_device) m_fx.m_device->SetTextureStageState(index, tss, w);
             }
+            else if (id >= 148 && id <= 163)
+            {
+                const bool isVS = (id <= 155);
+                if (id == 149 || id == 157)
+                {
+                    // Bool constant
+                    const BOOL b = (w != 0) ? TRUE : FALSE;
+                    if (m_fx.m_stateManager)
+                    {
+                        if (isVS) m_fx.m_stateManager->SetVertexShaderConstantB(index, &b, 1);
+                        else      m_fx.m_stateManager->SetPixelShaderConstantB(index, &b, 1);
+                    }
+                    else if (m_fx.m_device)
+                    {
+                        if (isVS) m_fx.m_device->SetVertexShaderConstantB(index, &b, 1);
+                        else      m_fx.m_device->SetPixelShaderConstantB(index, &b, 1);
+                    }
+                }
+                else if (id == 150 || id == 158)
+                {
+                    // Int4 constant
+                    int32_t iv[4] = { 0, 0, 0, 0 };
+                    for (size_t c = 0; c < 4 && c < v.words.size(); ++c)
+                        std::memcpy(&iv[c], &v.words[c], 4);
+                    if (m_fx.m_stateManager)
+                    {
+                        if (isVS) m_fx.m_stateManager->SetVertexShaderConstantI(index, iv, 1);
+                        else      m_fx.m_stateManager->SetPixelShaderConstantI(index, iv, 1);
+                    }
+                    else if (m_fx.m_device)
+                    {
+                        if (isVS) m_fx.m_device->SetVertexShaderConstantI(index, iv, 1);
+                        else      m_fx.m_device->SetPixelShaderConstantI(index, iv, 1);
+                    }
+                }
+                else
+                {
+                    // Float4 constant (VertexShaderConstantF/1..4, PixelShaderConstantF/1..4)
+                    const UINT maxReg = isVS ? 256u : 224u;
+                    if (index < maxReg && !v.words.empty())
+                    {
+                        const UINT regs = static_cast<UINT>((v.words.size() + 3) / 4);
+                        const UINT count = std::min<UINT>(regs, maxReg - index);
+                        std::vector<float> fv(static_cast<size_t>(count) * 4, 0.0f);
+                        for (size_t i = 0; i < v.words.size() && i < fv.size(); ++i)
+                            std::memcpy(&fv[i], &v.words[i], 4);
+                        if (m_fx.m_stateManager)
+                        {
+                            if (isVS) m_fx.m_stateManager->SetVertexShaderConstantF(index, fv.data(), count);
+                            else      m_fx.m_stateManager->SetPixelShaderConstantF(index, fv.data(), count);
+                        }
+                        else if (m_fx.m_device)
+                        {
+                            if (isVS) m_fx.m_device->SetVertexShaderConstantF(index, fv.data(), count);
+                            else      m_fx.m_device->SetPixelShaderConstantF(index, fv.data(), count);
+                        }
+                    }
+                }
+            }
             else if (id >= 165 && id <= 177)
             {
                 const D3DSAMPLERSTATETYPE ss = fx2ToD3dSamplerState(id);
@@ -1429,14 +1493,17 @@ int vkd3dOpenInclude(const char* filename, bool local, const char* parentData,
     UINT bytes = 0;
     if (FAILED(inc->Open(local ? D3DXINC_LOCAL : D3DXINC_SYSTEM, filename, parentData, &data, &bytes)) || !data)
         return VKD3D_ERROR;
-    char* copy = static_cast<char*>(std::malloc(static_cast<size_t>(bytes) + 2));
-    if (!copy) { inc->Close(data); return VKD3D_ERROR; }
-    std::memcpy(copy, data, bytes);
-    copy[bytes] = '\n';
-    copy[bytes + 1] = '\0';
+    std::string text(static_cast<const char*>(data), bytes);
     inc->Close(data);
+    // Disable RaCommon.fx's legacy ps_1_x 2x CEXP expansion (CPU sends un-halved 1X colors).
+    replaceAllStr(text, "#define CEXP(constant) (2.f * constant)", "#define CEXP(constant) constant");
+    char* copy = static_cast<char*>(std::malloc(text.size() + 2));
+    if (!copy) return VKD3D_ERROR;
+    std::memcpy(copy, text.data(), text.size());
+    copy[text.size()] = '\n';
+    copy[text.size() + 1] = '\0';
     out->code = copy;
-    out->size = static_cast<size_t>(bytes) + 1;
+    out->size = text.size() + 1;
     return VKD3D_OK;
 }
 
@@ -1531,8 +1598,11 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(
     }
 
     static int s_idx = 0;
-    std::fprintf(stderr, "[bf2fx #%02d] techs=%zu params=%zu shaders=%u/%u fail=%zu\n",
-                 ++s_idx, desc.techniques.size(), desc.parameters.size(),
+    const char* psVer = "?";
+    for (const auto& vm : macros)
+        if (vm.name && std::strcmp(vm.name, "PSVERSION") == 0 && vm.value) psVer = vm.value;
+    std::fprintf(stderr, "[bf2fx #%02d] psVer=%s techs=%zu params=%zu shaders=%u/%u fail=%zu\n",
+                 ++s_idx, psVer, desc.techniques.size(), desc.parameters.size(),
                  report.compiled, report.shaders, report.shaderFailures.size());
     for (const auto& sf : report.shaderFailures)
         std::fprintf(stderr, "  [bf2fx sh-fail] %s\n", sf.c_str());
