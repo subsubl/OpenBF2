@@ -1069,8 +1069,8 @@ void objectDrawerCullObjects(ObjectDrawer* self, ObjectDrawerSet& set)
         bool hidden = false;
 
         for (unsigned int occluder = 0;
-             self->m_vector50.first && occluder < occlusionVectorCount(
-                 self->m_vector50.first, self->m_vector50.last); ++occluder)
+             self->m_vector50.first && occluder < vc71::vectorSizeIn(
+                 self->m_vector50, sizeof(vc71::vector_layout)); ++occluder)
         {
             const vc71::vector_layout& planes = *reinterpret_cast<const vc71::vector_layout*>(
                 self->m_vector50.first + occluder * sizeof(vc71::vector_layout));
@@ -1212,15 +1212,15 @@ bool ObjectDrawer::isGeometryOccluded(void* geometry)
         bool boxBuilt = false;                                               // [ebp-1]
         for (unsigned int occluder = 0; ; ++occluder)
         {
-            if (!m_vector50.first || occluder >= occlusionVectorCount(m_vector50.first, m_vector50.last))
+            if (!m_vector50.first || occluder >= vc71::vectorSizeIn(m_vector50, sizeof(vc71::vector_layout)))
                 break;
-            const char* const record = m_vector50.first + occluder * 16;
+            const vc71::vector_layout& record =
+                reinterpret_cast<const vc71::vector_layout*>(m_vector50.first)[occluder];
             bool hidden = true;                                              // [ebp-2]
             for (unsigned int index = 0; ; ++index)
             {
-                const char* const planes = *reinterpret_cast<const char* const*>(record + 4);
-                if (!planes ||
-                    index >= occlusionVectorCount(planes, *reinterpret_cast<const char* const*>(record + 8)))
+                const char* const planes = record.first;
+                if (!planes || index >= vc71::vectorSizeIn(record, sizeof(Plane3)))
                     break;
                 const Plane3& plane = *reinterpret_cast<const Plane3*>(planes + index * 16);
                 const float distance = plane.normal.z * centre.z + plane.normal.y * centre.y
@@ -1260,13 +1260,14 @@ bool ObjectDrawer::isGeometryOccluded(void* geometry)
 
     for (unsigned int occluder = 0; ; ++occluder)
     {
-        if (!m_vector50.first || occluder >= occlusionVectorCount(m_vector50.first, m_vector50.last))
+        if (!m_vector50.first || occluder >= vc71::vectorSizeIn(m_vector50, sizeof(vc71::vector_layout)))
             break;
-        const char* const record = m_vector50.first + occluder * 16;
-        const char* const planes = *reinterpret_cast<const char* const*>(record + 4);
+        const vc71::vector_layout& record =
+            reinterpret_cast<const vc71::vector_layout*>(m_vector50.first)[occluder];
+        const char* const planes = record.first;
         bool hidden = true;
         for (unsigned int index = 0;
-             planes && index < occlusionVectorCount(planes, *reinterpret_cast<const char* const*>(record + 8));
+             planes && index < vc71::vectorSizeIn(record, sizeof(Plane3));
              ++index)
         {
             const Plane3& plane = *reinterpret_cast<const Plane3*>(planes + index * 16);
@@ -1305,15 +1306,15 @@ bool ObjectDrawer::isBoundsOccluded(LocalBoundingBox* bounds)
     {
         for (unsigned int occluder = 0; ; ++occluder)
         {
-            if (!m_vector50.first || occluder >= occlusionVectorCount(m_vector50.first, m_vector50.last))
+            if (!m_vector50.first || occluder >= vc71::vectorSizeIn(m_vector50, sizeof(vc71::vector_layout)))
                 break;
-            const char* const record = m_vector50.first + occluder * 16;
+            const vc71::vector_layout& record =
+                reinterpret_cast<const vc71::vector_layout*>(m_vector50.first)[occluder];
             bool hidden = true;                                              // [ebp-1]
             for (unsigned int index = 0; ; ++index)
             {
-                const char* const planes = *reinterpret_cast<const char* const*>(record + 4);
-                if (!planes ||
-                    index >= occlusionVectorCount(planes, *reinterpret_cast<const char* const*>(record + 8)))
+                const char* const planes = record.first;
+                if (!planes || index >= vc71::vectorSizeIn(record, sizeof(Plane3)))
                     break;
                 const Plane3& plane = *reinterpret_cast<const Plane3*>(planes + index * 16);
                 const float distance = centre.y * plane.normal.y + plane.normal.x * centre.x
@@ -1349,13 +1350,14 @@ bool ObjectDrawer::isBoundsOccluded(LocalBoundingBox* bounds)
 
     for (unsigned int occluder = 0; ; ++occluder)
     {
-        if (!m_vector50.first || occluder >= occlusionVectorCount(m_vector50.first, m_vector50.last))
+        if (!m_vector50.first || occluder >= vc71::vectorSizeIn(m_vector50, sizeof(vc71::vector_layout)))
             break;
-        const char* const record = m_vector50.first + occluder * 16;
-        const char* const planes = *reinterpret_cast<const char* const*>(record + 4);
+        const vc71::vector_layout& record =
+            reinterpret_cast<const vc71::vector_layout*>(m_vector50.first)[occluder];
+        const char* const planes = record.first;
         bool hidden = true;
         for (unsigned int index = 0;
-             planes && index < occlusionVectorCount(planes, *reinterpret_cast<const char* const*>(record + 8));
+             planes && index < vc71::vectorSizeIn(record, sizeof(Plane3));
              ++index)
         {
             const Plane3& plane = *reinterpret_cast<const Plane3*>(planes + index * 16);
