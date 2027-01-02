@@ -1,10 +1,9 @@
 # Native 64-bit Linux Vulkan Client Porting Notes
 
-> **Status:** In progress. The native x86-64 Linux client (`bf2_client`, CMake target
-> `bf2_linux_client`) builds and runs: the FH2 main menu renders live through Vulkan
-> (Milestone 19), and the `alam_halfa` load sequence reaches water/light setup and
-> `MetaFx::generate` (Milestone 20). 3D world rendering is the current frontier.
-> Build instructions live in [building.md](building.md#native-linux-x64-client-experimental);
+> **Status:** Playable on vanilla BF2 (`Dalian_plant`, 1280×720, Max) with the native
+> x86-64 Linux client (`bf2_client`, CMake target `bf2_linux_client`) and the ported
+> `bf2fx` effect runtime (`e060139`). FH2 `alam_halfa` re-test and a terrain-decal crash
+> fix are next. Build instructions live in [building.md](building.md#native-linux-x64-client-experimental);
 > the working policy in [AGENTS.md](../AGENTS.md) governs every change here.
 
 The retail client is 32-bit Windows: `BF2.exe` plus four DLL plugins on `d3d9.dll`,
@@ -19,7 +18,7 @@ its plugins remain intact and continue to build; both flavors share one source t
 | Retail dependency | Native replacement | State |
 | --- | --- | --- |
 | `d3d9.dll` | DXVK-Native prebuilt x64 prefix (`libdxvk_d3d9.so`) | Working. `libRendDX9.so` links it; menu and shader tests render through Vulkan. |
-| `d3dx9_24/25.dll` (`ID3DXEffect`, `.fx`/`.mfx` compilation) | `Code/RendDX9Abi/D3dx9LinuxShim.cpp` + `D3dx9EffectLinux.cpp` on vkd3d-shader 2.2 (`d3dbc`) | Partial. `.fx` effects compile and run (`TerrainShader.fx`, `StaticMesh.fx`); reflected parameters are populated (Milestone 18). `.mfx` permutation generation is reached but world-render permutations are not yet proven end to end. `BF2_VKD3D_FX` defaults to enabled; an exact value of `0` makes `D3DXCreateEffect` return `E_NOTIMPL`. |
+| `d3dx9_24/25.dll` (`ID3DXEffect`, `.fx`/`.mfx` compilation) | `Code/BF2/Platform/Gfx/Effect/` (`bf2fx` from `kr4uzi/OpenBF2`) + `Code/RendDX9Abi/D3dx9EffectBf2fx.cpp` on `vkd3d-shader 2.2` (`d3dbc`) | Working. Compiles 1,372 effects on `Dalian_plant` with 0 shader failures, 0 missing `.fx` parameters, and 0 runtime refusals (including inline `asm { }` via `bf2fx::assemble()`, recursive CTAB struct parsing for `Lights[]`, and `~/.cache/openbf2_d3dbc/` disk cache). Legacy `D3dx9EffectLinux.cpp` remains available as fallback. |
 | `BF2OpenAL.dll` | System OpenAL implementation (`libopenal.so.1`, OpenAL-Soft) with vendored Ogg/Vorbis compiled into `libBF2Audio.so` | Built (Milestone 15). `BfSoundModule::init` resolves it through `LD_LIBRARY_PATH` before the local-directory fallback. Runtime audio output is not yet validated in a session. |
 | Win32 windowing/input (`HWND`, DirectInput8) | SDL2 with a Vulkan surface backend in `BF2Window` | Working for menu and level-load windows (Milestones: `port(linux-x64-client)` series). Remaining Win32 seams are guarded, not reimplemented. |
 | `msvcr71.dll` / `msvcp71.dll` | g++/libstdc++ with the `RendDX9Abi` heap/string shims (`Msvcr71Heap`, `Vc71String`) | Working. Plugins compile with `-DBF2_PLUGIN_ABI_NATIVE=1`; no MSVC runtime crosses the plugin boundary. |
@@ -83,26 +82,31 @@ Oldest first; hashes are commits on this fork's `main`.
   compiles `TerrainShader.fx`, runs `Terrain::load()` (all QuadPatches, surrounding
   patches, culler), `Terrain::setupWater()` and `Lightmanager.init`, and reaches
   `RaShaderSTM` (`MetaFx::generate`).
-
-A working-tree pass beyond Milestone 20 replaces hardcoded 32-bit pointer widths and
-record sizes with `sizeof`-derived values across Geom/RendDX9 (terrain LOD records,
-overgrowth far lists, culler storage, material-parameter accessors) so the same
-recovered bodies run correctly at pointer width 8. It was uncommitted while these
-notes were revised.
+- `ca7706a`..`965eb6a` — Full SDL2 scancode-to-`IDKey_*` input mapping, `VideoOptions`
+  Max-quality LOD seeding, `float4x3` bone matrix packing, `RaStreamDataEditable`
+  `sizeof(void*)` stride, and `OverGrowthCell*` pointer-scaling fix (eliminated
+  stretched sky triangles and black foliage).
+- `0604e46`..`3a9e7f0` — Fixed inverted `RenderView::m_zoom` (`cotFov / cotRef`),
+  removed dead `x64TexBuf` in `RenderQueues.cpp` (restored `HemiMap`, `SpecLUT64`,
+  `NormalizationCube`, shadow/water maps), fixed tank-entry `SIGSEGV` in
+  `psmDrainDestroy()` and widened `reserved13` to `std::intptr_t`, added
+  `m_paramStatesDirty` tracking, `<param>` state refs, and bulk `FxStates`.
+- `e060139` (M21) — Integrated `kr4uzi/OpenBF2`'s `bf2fx` effect runtime
+  (`Code/BF2/Platform/Gfx/Effect/`) via `Code/RendDX9Abi/D3dx9EffectBf2fx.cpp`:
+  `bf2fx::assemble()` for inline `asm { }` shaders, `GetString()` parameter-block
+  matching, `sh.object` shader lookup maps, recursive CTAB struct parsing (`Lights[]`),
+  clamped `knownF`/`knownI` constant uploads (256 VS / 224 PS float4 regs), and
+  `~/.cache/openbf2_d3dbc/` disk cache. Visually confirmed on vanilla BF2
+  `Dalian_plant` (1280×720, Max) with `effects=1372 sh-fail=0 refused=0`.
 
 ## Current frontier and next steps
 
-1. **`.mfx` permutation compilation for 3D world rendering.** `MetaFx::generate()`
-   is recovered and runs; what remains is proving every generated permutation
-   compiles through the native ID3DXEffect path and that world effects
-   (terrain/water/static-mesh techniques) bind and draw. Log-driven: the `[DIAG]`
-   line in `MetaFx::generate` reports struct/literal/permutation/modifier counts per
-   effect; compare against the Windows client's counts for the same mod.
-2. **First real 3D world frame** once permutations compile: `Terrain::drawMain`,
-   `drawWaterRa`/`drawWaterGrid`, OverGrowth instancing and static-mesh batching on
-   Vulkan. The pointer-width sweep above is a prerequisite; treat any visual defect
-   as suspect layout until checked against the x86 reference.
-3. **Menu font/PNG polish** — independent of rendering, low risk.
+1. **Terrain decal crash (`DecalObject::getTerrainPatch`).** A `SIGSEGV` was observed
+   after ~49s in `Dalian_plant` inside `DecalObject::getTerrainPatch()` (from
+   `DecalObject::buildProjected()` / `DecalObject::add()`). Fix and verify shooting/explosions.
+2. **Re-test FH2 (`alam_halfa`) on `bf2fx`.** Verify shader compilation, world rendering,
+   and HUD parity with the new effect runtime.
+3. **Make `--bf2fx` the default** in `build_linux_plugins.py` once FH2 is verified.
 4. **Movie playback decision** — wire a native Bink decoder (FFmpeg `bink`/`binkaudio`)
    or deliberately skip intro/menu movies with a visible diagnostic. Per AGENTS.md an
    intentional skip is a linked-issue discussion, not a silent stub.
