@@ -34,12 +34,15 @@ namespace {
 #ifdef _MSC_VER
 typedef int  (__thiscall *GeometryGetIntFn)(void*);
 typedef void (__thiscall *GeometrySetLodFn)(void*, int);
+#else
+typedef int  (*GeometryGetIntFn)(void*);
+typedef void (*GeometrySetLodFn)(void*, int);
+#endif
+#if defined(_MSC_VER) || !defined(BF2_DEDICATED_SERVER)
 const std::size_t kGeometryGetSubgeomSlot = 0x70 / 4;
 const std::size_t kGeometrySetLodSlot     = 0x78 / 4;
 const std::size_t kGeometryGetLodCountSlot = 0x80 / 4;
 #else
-typedef int  (*GeometryGetIntFn)(void*);
-typedef void (*GeometrySetLodFn)(void*, int);
 const std::size_t kGeometryGetSubgeomSlot = 0x74 / 4;
 const std::size_t kGeometrySetLodSlot     = 0x7C / 4;
 const std::size_t kGeometryGetLodCountSlot = 0x84 / 4;

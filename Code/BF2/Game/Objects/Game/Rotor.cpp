@@ -20,9 +20,12 @@ namespace {
 // The PE and ELF slot offsets differ; getGeomCount counts geometries, not LODs.
 #if defined(_MSC_VER)
 #define BF2_ROTOR_GEOM_CALL __thiscall
-const unsigned int setGeomSlot = 0x6C, getGeomCountSlot = 0x74;
 #else
 #define BF2_ROTOR_GEOM_CALL
+#endif
+#if defined(_MSC_VER) || !defined(BF2_DEDICATED_SERVER)
+const unsigned int setGeomSlot = 0x6C, getGeomCountSlot = 0x74;
+#else
 const unsigned int setGeomSlot = 0x70, getGeomCountSlot = 0x78;
 #endif
 template<class F> F geometrySlot(void* geometry, unsigned int offset)

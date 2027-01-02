@@ -20,9 +20,12 @@ namespace {
 // [PLATFORM] Verified slots are ELF 0x58 and PE 0x54; retain the two-argument calling convention.
 #if defined(_MSC_VER)
 #define BF2_ANTENNA_GEOM_CALL __thiscall
-const unsigned int setBoneTransformsSlot = 0x54;
 #else
 #define BF2_ANTENNA_GEOM_CALL
+#endif
+#if defined(_MSC_VER) || !defined(BF2_DEDICATED_SERVER)
+const unsigned int setBoneTransformsSlot = 0x54;
+#else
 const unsigned int setBoneTransformsSlot = 0x58;
 #endif
 void geometrySetBoneTransforms(void* geometry, const Mat4* transforms, int boneCount)

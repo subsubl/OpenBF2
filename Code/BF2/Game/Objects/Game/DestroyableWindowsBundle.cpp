@@ -23,9 +23,12 @@ namespace {
 // PE +0xCC / ELF +0xD0, setter PE +0xC8 / ELF +0xCC. All are instance calls.
 #if defined(_MSC_VER)
 #define BF2_WINDOWS_CALL __thiscall
-const unsigned int partSlot = 0x4C, getSecondarySlot = 0xCC, setSecondarySlot = 0xC8;
 #else
 #define BF2_WINDOWS_CALL
+#endif
+#if defined(_MSC_VER) || !defined(BF2_DEDICATED_SERVER)
+const unsigned int partSlot = 0x4C, getSecondarySlot = 0xCC, setSecondarySlot = 0xC8;
+#else
 const unsigned int partSlot = 0x54, getSecondarySlot = 0xD0, setSecondarySlot = 0xCC;
 #endif
 template<class F> F geometrySlot(void* geometry, unsigned int offset)

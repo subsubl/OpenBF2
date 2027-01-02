@@ -74,9 +74,12 @@ void MaskObject::updateGeometryPosition(Soldier* soldier)
         // genuine ABI difference: PE dispatches +0x54, ELF +0x58 (one versus two destructor slots).
 #if defined(_MSC_VER)
         typedef void (__thiscall* GeometryPoseFn)(void*, void*, int);
-        const unsigned int slot = 0x54 / 4;
 #else
         typedef void (*GeometryPoseFn)(void*, void*, int);
+#endif
+#if defined(_MSC_VER) || !defined(BF2_DEDICATED_SERVER)
+        const unsigned int slot = 0x54 / 4;
+#else
         const unsigned int slot = 0x58 / 4;
 #endif
         reinterpret_cast<GeometryPoseFn>((*reinterpret_cast<void***>(m_geometry))[slot])(

@@ -20,9 +20,12 @@ namespace {
 // as soon as the formerly-null template pointers become live.
 #if defined(_MSC_VER)
 #  define BF2_AB_VCALL __thiscall
-const unsigned int kGeometryPoseSlot = 0x54;
 #else
 #  define BF2_AB_VCALL
+#endif
+#if defined(_MSC_VER) || !defined(BF2_DEDICATED_SERVER)
+const unsigned int kGeometryPoseSlot = 0x54;
+#else
 const unsigned int kGeometryPoseSlot = 0x58;
 #endif
 // Geometry pose upload takes one matrix per bone and a count; the slot differs by platform.

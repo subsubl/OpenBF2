@@ -285,6 +285,9 @@ struct ConstantBinding
     uint16_t registerSet = 0;   // 0=BOOL, 1=INT4, 2=FLOAT4, 3=SAMPLER
     uint16_t registerIndex = 0;
     uint16_t registerCount = 0;
+    uint16_t typeClass = 0;     // D3DXPARAMETER_CLASS (2=MATRIX_ROWS, 3=MATRIX_COLUMNS)
+    uint16_t elements = 0;
+    uint16_t regsPerMatrix = 0; // rows for MATRIX_ROWS, cols for MATRIX_COLUMNS
 };
 
 inline uint32_t readU32LE(const unsigned char* p)
@@ -348,6 +351,18 @@ void parseD3dbcCtab(const std::vector<unsigned char>& bc, std::vector<ConstantBi
                         b.registerSet = readU16LE(ctab + entryOff + 4);
                         b.registerIndex = readU16LE(ctab + entryOff + 6);
                         b.registerCount = readU16LE(ctab + entryOff + 8);
+                        const uint32_t typeOff = readU32LE(ctab + entryOff + 12);
+                        if (typeOff + 10 <= ctabSize)
+                        {
+                            const uint16_t typeClass = readU16LE(ctab + typeOff + 0);
+                            const uint16_t rows      = readU16LE(ctab + typeOff + 4);
+                            const uint16_t cols      = readU16LE(ctab + typeOff + 6);
+                            const uint16_t elements  = readU16LE(ctab + typeOff + 8);
+                            b.typeClass = typeClass;
+                            b.elements  = elements;
+                            if (typeClass == 2)      b.regsPerMatrix = rows; // D3DXPC_MATRIX_ROWS
+                            else if (typeClass == 3) b.regsPerMatrix = cols; // D3DXPC_MATRIX_COLUMNS
+                        }
                         out.push_back(std::move(b));
                     }
                 }
@@ -2020,6 +2035,38 @@ private:
                     {
                         if (isVertex) m_device->SetVertexShaderConstantF(b.registerIndex, unpacked.data(), count);
                         else          m_device->SetPixelShaderConstantF(b.registerIndex, unpacked.data(), count);
+                    }
+                }
+                else if ((b.typeClass == 2 || b.typeClass == 3) &&
+                         b.regsPerMatrix > 0 && b.regsPerMatrix < 4 &&
+                         b.elements > 1 && slot.data.size() >= 64 && (slot.data.size() % 64) == 0)
+                {
+                    // Pack 4x4 (64 B) matrix arrays into compact float4x3 / float3x4 register
+                    // stride (e.g. 3 float4 registers per matrix for GeomBones, mOneBoneSkinning,
+                    // MatBones, mBoneArray, instanceTransformations).
+                    const UINT numMats = static_cast<UINT>(slot.data.size() / 64);
+                    const UINT stride = b.regsPerMatrix;
+                    std::vector<float> packed(numMats * stride * 4, 0.0f);
+                    for (UINT mi = 0; mi < numMats; ++mi)
+                    {
+                        const float* src = reinterpret_cast<const float*>(slot.data.data() + mi * 64);
+                        float* dst = packed.data() + mi * stride * 4;
+                        std::memcpy(dst, src, stride * 16);
+                    }
+                    const UINT maxRegs = numMats * stride;
+                    const UINT count = std::min<UINT>(b.registerCount ? b.registerCount : maxRegs, maxRegs);
+                    if (count > 0)
+                    {
+                        if (m_stateManager)
+                        {
+                            if (isVertex) m_stateManager->SetVertexShaderConstantF(b.registerIndex, packed.data(), count);
+                            else          m_stateManager->SetPixelShaderConstantF(b.registerIndex, packed.data(), count);
+                        }
+                        else
+                        {
+                            if (isVertex) m_device->SetVertexShaderConstantF(b.registerIndex, packed.data(), count);
+                            else          m_device->SetPixelShaderConstantF(b.registerIndex, packed.data(), count);
+                        }
                     }
                 }
                 else
