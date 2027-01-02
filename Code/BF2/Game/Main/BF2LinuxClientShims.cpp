@@ -190,7 +190,8 @@ int MouseDevice::getNumAxes() const { return m_numAxes; }
 float MouseDevice::readAxis(InputDeviceAxes axis, bool) const
 {
     const int a = static_cast<int>(axis);
-    return (a >= 0 && a < 4) ? m_axes[a] : 0.0f;
+    if (a < 0 || a >= 4) return 0.0f;
+    return m_invertAxis[a] ? -m_axes[a] : m_axes[a];
 }
 void MouseDevice::setInvertAxis(InputDeviceAxes axis, bool inv)
 { const int a = static_cast<int>(axis); if (a >= 0 && a < 4) m_invertAxis[a] = inv; }
