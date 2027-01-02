@@ -42,10 +42,12 @@
 #if defined(_M_IX86) || defined(__i386__)
 #define SKM_CALLCONV __fastcall
 #define SKM_THUNK_ARGS(self) self, 0
+#define SKM_DUMMY_EDX void*,
 #define SKM_STDCALL __stdcall
 #else
 #define SKM_CALLCONV
 #define SKM_THUNK_ARGS(self) self
+#define SKM_DUMMY_EDX
 #define SKM_STDCALL
 #endif
 #include <cstring>
@@ -2119,30 +2121,30 @@ SkinnedMesh::~SkinnedMesh()
 
 namespace {
 
-int   __fastcall skm_addRef(void* self, void*)  { return static_cast<SkinnedMesh*>(self)->addRef(); }
-int   __fastcall skm_getRef(void* self, void*)  { return static_cast<SkinnedMesh*>(self)->getRef(); }
-int   __fastcall skm_release(void* self, void*) { return static_cast<SkinnedMesh*>(self)->release(); }
-void* __fastcall skm_queryInterface(void* self, void*, unsigned int iid)
+int   SKM_CALLCONV skm_addRef(void* self)  { return static_cast<SkinnedMesh*>(self)->addRef(); }
+int   SKM_CALLCONV skm_getRef(void* self)  { return static_cast<SkinnedMesh*>(self)->getRef(); }
+int   SKM_CALLCONV skm_release(void* self) { return static_cast<SkinnedMesh*>(self)->release(); }
+void* SKM_CALLCONV skm_queryInterface(void* self, SKM_DUMMY_EDX unsigned int iid)
 { return static_cast<SkinnedMesh*>(self)->queryInterface(iid); }
 
-void __fastcall skm_setFov(void* self, void*, float fov)
+void SKM_CALLCONV skm_setFov(void* self, SKM_DUMMY_EDX float fov)
 { return static_cast<SkinnedMesh*>(self)->setFov(fov); }
-float __fastcall skm_getFov(void* self, void*)
+float SKM_CALLCONV skm_getFov(void* self)
 { return static_cast<const SkinnedMesh*>(self)->getFov(); }
 
-void __fastcall skm_draw(void* self, void*, void* a, void* b, void* c)
+void SKM_CALLCONV skm_draw(void* self, SKM_DUMMY_EDX void* a, void* b, void* c)
 { static_cast<SkinnedMesh*>(self)->draw(a, b, c); }
-void __fastcall skm_drawShadowMap(void* self, void*, void* caster, unsigned int a,
+void SKM_CALLCONV skm_drawShadowMap(void* self, SKM_DUMMY_EDX void* caster, unsigned int a,
                                   unsigned int b, unsigned int c, bool alphaPass, unsigned int d)
 { static_cast<SkinnedMesh*>(self)->drawShadowMap(caster, a, b, c, alphaPass, d); }
 
-void* __fastcall skm_setDword33C(void* self, void*, void* v)
+void* SKM_CALLCONV skm_setDword33C(void* self, SKM_DUMMY_EDX void* v)
 { return static_cast<SkinnedMesh*>(self)->setDword33C(v); }
-void* __fastcall skm_getDword33C(void* self, void*)
+void* SKM_CALLCONV skm_getDword33C(void* self)
 { return static_cast<const SkinnedMesh*>(self)->getDword33C(); }
 
 // +0x34 - the MSVC scalar deleting destructor: run the real one, then free when bit 0 is set.
-void* __fastcall skm_scalarDeletingDtor(void* self, void*, unsigned int flags)
+void* SKM_CALLCONV skm_scalarDeletingDtor(void* self, SKM_DUMMY_EDX unsigned int flags)
 {
     SkinnedMesh* const mesh = static_cast<SkinnedMesh*>(self);
     mesh->~SkinnedMesh();
@@ -2151,71 +2153,71 @@ void* __fastcall skm_scalarDeletingDtor(void* self, void*, unsigned int flags)
     return self;
 }
 
-void* __fastcall skm_getTemplate(void* self, void*)
+void* SKM_CALLCONV skm_getTemplate(void* self)
 { return static_cast<const SkinnedMesh*>(self)->getTemplate(); }
-const void* __fastcall skm_getLocalBounds(void* self, void*)
+const void* SKM_CALLCONV skm_getLocalBounds(void* self)
 { return static_cast<const SkinnedMesh*>(self)->getLocalBounds(); }
-float __fastcall skm_getBoundingRadius(void* self, void*)
+float SKM_CALLCONV skm_getBoundingRadius(void* self)
 { return static_cast<const SkinnedMesh*>(self)->getBoundingRadius(); }
-const Mat4* __fastcall skm_getGeometryTransformation(void* self, void*)
+const Mat4* SKM_CALLCONV skm_getGeometryTransformation(void* self)
 { return static_cast<const SkinnedMesh*>(self)->getGeometryTransformation(); }
-void __fastcall skm_setGeometryTransformation(void* self, void*, const Mat4* m)
+void SKM_CALLCONV skm_setGeometryTransformation(void* self, SKM_DUMMY_EDX const Mat4* m)
 { static_cast<SkinnedMesh*>(self)->setGeometryTransformation(m); }
 
-void __fastcall skm_setBoneTransforms(void* self, void*, const Mat4* bones, unsigned int count)
+void SKM_CALLCONV skm_setBoneTransforms(void* self, SKM_DUMMY_EDX const Mat4* bones, unsigned int count)
 { static_cast<SkinnedMesh*>(self)->setBoneTransforms(bones, count); }
-void __fastcall skm_gatherVisibleParts(void* self, void*, HostIntVector* out)
+void SKM_CALLCONV skm_gatherVisibleParts(void* self, SKM_DUMMY_EDX HostIntVector* out)
 { static_cast<SkinnedMesh*>(self)->gatherVisibleParts(out); }
-void __fastcall skm_setExcludedPart(void* self, void*, int part, bool enable)
+void SKM_CALLCONV skm_setExcludedPart(void* self, SKM_DUMMY_EDX int part, bool enable)
 { static_cast<SkinnedMesh*>(self)->setExcludedPart(part, enable); }
 
-void  __fastcall skm_setGeomIndex(void* self, void*, int g)
+void  SKM_CALLCONV skm_setGeomIndex(void* self, SKM_DUMMY_EDX int g)
 { static_cast<SkinnedMesh*>(self)->setGeomIndex(g); }
-int   __fastcall skm_getGeomIndex(void* self, void*)
+int   SKM_CALLCONV skm_getGeomIndex(void* self)
 { return static_cast<const SkinnedMesh*>(self)->getGeomIndex(); }
-int   __fastcall skm_getGeomCount(void* self, void*)
+int   SKM_CALLCONV skm_getGeomCount(void* self)
 { return static_cast<const SkinnedMesh*>(self)->getGeomCount(); }
-void* __fastcall skm_setLodIndex(void* self, void*, int lod)
+void* SKM_CALLCONV skm_setLodIndex(void* self, SKM_DUMMY_EDX int lod)
 { return static_cast<SkinnedMesh*>(self)->setLodIndex(lod); }
-int   __fastcall skm_getLodIndex(void* self, void*)
+int   SKM_CALLCONV skm_getLodIndex(void* self)
 { return static_cast<const SkinnedMesh*>(self)->getLodIndex(); }
-int   __fastcall skm_getLodCount(void* self, void*)
+int   SKM_CALLCONV skm_getLodCount(void* self)
 { return static_cast<const SkinnedMesh*>(self)->getLodCount(); }
 
-void  __fastcall skm_setOwnerObject(void* self, void*, void* o)
+void  SKM_CALLCONV skm_setOwnerObject(void* self, SKM_DUMMY_EDX void* o)
 { static_cast<SkinnedMesh*>(self)->setOwnerObject(o); }
-void* __fastcall skm_getOwnerObject(void* self, void*)
+void* SKM_CALLCONV skm_getOwnerObject(void* self)
 { return static_cast<const SkinnedMesh*>(self)->getOwnerObject(); }
-void* __fastcall skm_refreshRootObject(void* self, void*)
+void* SKM_CALLCONV skm_refreshRootObject(void* self)
 { return static_cast<SkinnedMesh*>(self)->refreshRootObject(); }
-unsigned char __fastcall skm_refreshAndGetByte334(void* self, void*)
+unsigned char SKM_CALLCONV skm_refreshAndGetByte334(void* self)
 { return static_cast<SkinnedMesh*>(self)->refreshAndGetByte334(); }
-void  __fastcall skm_setShadowCasterFrame(void* self, void*, void* f)
+void  SKM_CALLCONV skm_setShadowCasterFrame(void* self, SKM_DUMMY_EDX void* f)
 { static_cast<SkinnedMesh*>(self)->setShadowCasterFrame(f); }
-void* __fastcall skm_getShadowCasterFrame(void* self, void*)
+void* SKM_CALLCONV skm_getShadowCasterFrame(void* self)
 { return static_cast<SkinnedMesh*>(self)->getShadowCasterFrame(); }
-void  __fastcall skm_setTransparency(void* self, void*, float a)
+void  SKM_CALLCONV skm_setTransparency(void* self, SKM_DUMMY_EDX float a)
 { static_cast<SkinnedMesh*>(self)->setTransparency(a); }
 
 // the shared bodies, each read
-void __fastcall skm_empty1(void*, void*, unsigned int) {}
-void __fastcall skm_empty2(void*, void*, unsigned int, unsigned int) {}
-void __fastcall skm_empty3(void*, void*, unsigned int, unsigned int,
+void SKM_CALLCONV skm_empty1(void*, SKM_DUMMY_EDX unsigned int) {}
+void SKM_CALLCONV skm_empty2(void*, SKM_DUMMY_EDX unsigned int, unsigned int) {}
+void SKM_CALLCONV skm_empty3(void*, SKM_DUMMY_EDX unsigned int, unsigned int,
                            unsigned int) {}
-unsigned int __fastcall skm_zero0(void*, void*) { return 0; }
-unsigned int __fastcall skm_zero1(void*, void*, unsigned int) { return 0; }
-bool __fastcall skm_false0(void*, void*) { return false; }
-bool __fastcall skm_false1(void*, void*, unsigned int) { return false; }
-int  __fastcall skm_minusOne(void*, void*) { return -1; }
-int  __fastcall skm_seven(void*, void*) { return 7; }
-int  __fastcall skm_three(void*, void*) { return 3; }
+unsigned int SKM_CALLCONV skm_zero0(void*) { return 0; }
+unsigned int SKM_CALLCONV skm_zero1(void*, SKM_DUMMY_EDX unsigned int) { return 0; }
+bool SKM_CALLCONV skm_false0(void*) { return false; }
+bool SKM_CALLCONV skm_false1(void*, SKM_DUMMY_EDX unsigned int) { return false; }
+int  SKM_CALLCONV skm_minusOne(void*) { return -1; }
+int  SKM_CALLCONV skm_seven(void*) { return 7; }
+int  SKM_CALLCONV skm_three(void*) { return 3; }
 
 // 0x10082D30 - `m_name = value` through MSVCP71's string operator=. Writes +0x04.
-void __fastcall skm_setName(void* self, void*, const vc71::string& name)
+void SKM_CALLCONV skm_setName(void* self, SKM_DUMMY_EDX const vc71::string& name)
 { static_cast<SkinnedMesh*>(self)->m_name = name.c_str(); }
 
 // 0x10103AD0 - `[ecx+24h] = rendererFrameOrdinal()`. Writes +0x24, valid in both classes.
-void __fastcall skm_stampFrameOrdinal(void* self, void*)
+void SKM_CALLCONV skm_stampFrameOrdinal(void* self)
 { static_cast<SkinnedMesh*>(self)->m_dword24 = dx9rend::rendererFrameOrdinal(); }
 
 } // anonymous namespace
