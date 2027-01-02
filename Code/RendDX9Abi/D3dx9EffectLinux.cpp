@@ -723,6 +723,12 @@ void parseGlobalParameters(const std::string& hlsl, std::vector<ParamSlot>& outP
                                     std::memcpy(&sv, &bias, sizeof(DWORD));
                                     slot.samplerStates.push_back({ D3DSAMP_MIPMAPLODBIAS, sv });
                                 }
+                                else if (skey == "bordercolor")
+                                {
+                                    bool ok = false;
+                                    DWORD bc = parseBoolOrInt(rhs, ok);
+                                    if (ok) slot.samplerStates.push_back({ D3DSAMP_BORDERCOLOR, bc });
+                                }
                             }
                         }
                     }
@@ -811,6 +817,73 @@ bool parseCmpFunc(const std::string& raw, DWORD& out)
     bool ok = false;
     DWORD n = parseBoolOrInt(raw, ok);
     if (ok && n >= 1 && n <= 8) { out = n; return true; }
+    return false;
+}
+
+bool parseColorWriteEnable(const std::string& raw, DWORD& out)
+{
+    bool ok = false;
+    DWORD n = parseBoolOrInt(raw, ok);
+    if (ok) { out = n; return true; }
+    DWORD mask = 0;
+    bool matched = false;
+    size_t pos = 0;
+    while (pos <= raw.size())
+    {
+        size_t bar = raw.find('|', pos);
+        std::string tok = toLowerAscii(trim(raw.substr(pos, bar == std::string::npos ? raw.size() - pos : bar - pos)));
+        if (tok == "red")        { mask |= D3DCOLORWRITEENABLE_RED; matched = true; }
+        else if (tok == "green") { mask |= D3DCOLORWRITEENABLE_GREEN; matched = true; }
+        else if (tok == "blue")  { mask |= D3DCOLORWRITEENABLE_BLUE; matched = true; }
+        else if (tok == "alpha") { mask |= D3DCOLORWRITEENABLE_ALPHA; matched = true; }
+        else if (tok == "0")     { matched = true; }
+        else if (!tok.empty())   return false;
+        if (bar == std::string::npos) break;
+        pos = bar + 1;
+    }
+    if (!matched) return false;
+    out = mask;
+    return true;
+}
+
+bool parseStencilOp(const std::string& raw, DWORD& out)
+{
+    const std::string v = toLowerAscii(raw);
+    if (v == "keep")    { out = D3DSTENCILOP_KEEP; return true; }
+    if (v == "zero")    { out = D3DSTENCILOP_ZERO; return true; }
+    if (v == "replace") { out = D3DSTENCILOP_REPLACE; return true; }
+    if (v == "incrsat") { out = D3DSTENCILOP_INCRSAT; return true; }
+    if (v == "decrsat") { out = D3DSTENCILOP_DECRSAT; return true; }
+    if (v == "invert")  { out = D3DSTENCILOP_INVERT; return true; }
+    if (v == "incr")    { out = D3DSTENCILOP_INCR; return true; }
+    if (v == "decr")    { out = D3DSTENCILOP_DECR; return true; }
+    bool ok = false; DWORD n = parseBoolOrInt(raw, ok);
+    if (ok && n >= 1 && n <= 8) { out = n; return true; }
+    return false;
+}
+
+bool parseBlendOp(const std::string& raw, DWORD& out)
+{
+    const std::string v = toLowerAscii(raw);
+    if (v == "add")         { out = D3DBLENDOP_ADD; return true; }
+    if (v == "subtract")    { out = D3DBLENDOP_SUBTRACT; return true; }
+    if (v == "revsubtract") { out = D3DBLENDOP_REVSUBTRACT; return true; }
+    if (v == "min")         { out = D3DBLENDOP_MIN; return true; }
+    if (v == "max")         { out = D3DBLENDOP_MAX; return true; }
+    bool ok = false; DWORD n = parseBoolOrInt(raw, ok);
+    if (ok && n >= 1 && n <= 5) { out = n; return true; }
+    return false;
+}
+
+bool parseFogMode(const std::string& raw, DWORD& out)
+{
+    const std::string v = toLowerAscii(raw);
+    if (v == "none")   { out = D3DFOG_NONE; return true; }
+    if (v == "exp")    { out = D3DFOG_EXP; return true; }
+    if (v == "exp2")   { out = D3DFOG_EXP2; return true; }
+    if (v == "linear") { out = D3DFOG_LINEAR; return true; }
+    bool ok = false; DWORD n = parseBoolOrInt(raw, ok);
+    if (ok && n <= 3) { out = n; return true; }
     return false;
 }
 
@@ -959,8 +1032,36 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
         {
             if (!tryParamState(D3DRS_COLORWRITEENABLE))
             {
+                DWORD v = 0;
+                if (parseColorWriteEnable(rhs, v)) pass.renderStates.push_back({ D3DRS_COLORWRITEENABLE, v });
+            }
+        }
+        else if (llhs == "colorwriteenable1")
+        {
+            DWORD v = 0;
+            if (parseColorWriteEnable(rhs, v)) pass.renderStates.push_back({ D3DRS_COLORWRITEENABLE1, v });
+        }
+        else if (llhs == "colorwriteenable2")
+        {
+            DWORD v = 0;
+            if (parseColorWriteEnable(rhs, v)) pass.renderStates.push_back({ D3DRS_COLORWRITEENABLE2, v });
+        }
+        else if (llhs == "colorwriteenable3")
+        {
+            DWORD v = 0;
+            if (parseColorWriteEnable(rhs, v)) pass.renderStates.push_back({ D3DRS_COLORWRITEENABLE3, v });
+        }
+        else if (llhs == "blendop")
+        {
+            DWORD v = 0;
+            if (parseBlendOp(rhs, v)) pass.renderStates.push_back({ D3DRS_BLENDOP, v });
+        }
+        else if (llhs == "scissortestenable")
+        {
+            if (!tryParamState(D3DRS_SCISSORTESTENABLE))
+            {
                 bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
-                if (ok) pass.renderStates.push_back({ D3DRS_COLORWRITEENABLE, v });
+                if (ok) pass.renderStates.push_back({ D3DRS_SCISSORTESTENABLE, v });
             }
         }
         else if (llhs == "fogenable")
@@ -971,6 +1072,21 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
                 if (ok) pass.renderStates.push_back({ D3DRS_FOGENABLE, v });
             }
         }
+        else if (llhs == "fogtablemode")
+        {
+            DWORD v = 0;
+            if (parseFogMode(rhs, v)) pass.renderStates.push_back({ D3DRS_FOGTABLEMODE, v });
+        }
+        else if (llhs == "fogvertexmode")
+        {
+            DWORD v = 0;
+            if (parseFogMode(rhs, v)) pass.renderStates.push_back({ D3DRS_FOGVERTEXMODE, v });
+        }
+        else if (llhs == "fogcolor")
+        {
+            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+            if (ok) pass.renderStates.push_back({ D3DRS_FOGCOLOR, v });
+        }
         else if (llhs == "stencilenable")
         {
             if (!tryParamState(D3DRS_STENCILENABLE))
@@ -978,6 +1094,41 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
                 bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
                 if (ok) pass.renderStates.push_back({ D3DRS_STENCILENABLE, v });
             }
+        }
+        else if (llhs == "stencilfail")
+        {
+            DWORD v = 0;
+            if (parseStencilOp(rhs, v)) pass.renderStates.push_back({ D3DRS_STENCILFAIL, v });
+        }
+        else if (llhs == "stencilzfail")
+        {
+            DWORD v = 0;
+            if (parseStencilOp(rhs, v)) pass.renderStates.push_back({ D3DRS_STENCILZFAIL, v });
+        }
+        else if (llhs == "stencilpass")
+        {
+            DWORD v = 0;
+            if (parseStencilOp(rhs, v)) pass.renderStates.push_back({ D3DRS_STENCILPASS, v });
+        }
+        else if (llhs == "stencilfunc")
+        {
+            DWORD v = 0;
+            if (parseCmpFunc(rhs, v)) pass.renderStates.push_back({ D3DRS_STENCILFUNC, v });
+        }
+        else if (llhs == "stencilref")
+        {
+            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+            if (ok) pass.renderStates.push_back({ D3DRS_STENCILREF, v });
+        }
+        else if (llhs == "stencilmask")
+        {
+            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+            if (ok) pass.renderStates.push_back({ D3DRS_STENCILMASK, v });
+        }
+        else if (llhs == "stencilwritemask")
+        {
+            bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+            if (ok) pass.renderStates.push_back({ D3DRS_STENCILWRITEMASK, v });
         }
         else if (llhs == "depthbias")
         {
@@ -1838,10 +1989,12 @@ public:
     }
     static bool isLeakyRenderState(D3DRENDERSTATETYPE st)
     {
-        return st == D3DRS_COLORWRITEENABLE || st == D3DRS_FOGENABLE ||
-               st == D3DRS_STENCILENABLE || st == D3DRS_DEPTHBIAS ||
-               st == D3DRS_SLOPESCALEDEPTHBIAS || st == D3DRS_FILLMODE ||
-               st == D3DRS_ZFUNC || st == D3DRS_ALPHAFUNC;
+        return st == D3DRS_COLORWRITEENABLE || st == D3DRS_COLORWRITEENABLE1 ||
+               st == D3DRS_COLORWRITEENABLE2 || st == D3DRS_COLORWRITEENABLE3 ||
+               st == D3DRS_FOGENABLE || st == D3DRS_STENCILENABLE ||
+               st == D3DRS_SCISSORTESTENABLE || st == D3DRS_BLENDOP ||
+               st == D3DRS_DEPTHBIAS || st == D3DRS_SLOPESCALEDEPTHBIAS ||
+               st == D3DRS_FILLMODE || st == D3DRS_ZFUNC || st == D3DRS_ALPHAFUNC;
     }
 
     void saveRenderState(D3DRENDERSTATETYPE st)
@@ -2193,6 +2346,49 @@ private:
             if (it == m_params.end())
                 continue;
             const ParamSlot& slot = it->second;
+            if (b.registerSet == 0 && !slot.data.empty()) // D3DXRS_BOOL
+            {
+                const UINT cnt = std::min<UINT>(b.registerCount ? b.registerCount : 1u,
+                                                static_cast<UINT>(std::max<size_t>(1, slot.data.size() / 4)));
+                std::vector<BOOL> bvals(cnt, FALSE);
+                for (UINT i = 0; i < cnt; ++i)
+                {
+                    DWORD w = 0;
+                    const size_t off = static_cast<size_t>(i) * 4;
+                    if (off < slot.data.size())
+                        std::memcpy(&w, slot.data.data() + off, std::min<size_t>(4, slot.data.size() - off));
+                    bvals[i] = w ? TRUE : FALSE;
+                }
+                if (m_stateManager)
+                {
+                    if (isVertex) m_stateManager->SetVertexShaderConstantB(b.registerIndex, bvals.data(), cnt);
+                    else          m_stateManager->SetPixelShaderConstantB(b.registerIndex, bvals.data(), cnt);
+                }
+                else
+                {
+                    if (isVertex) m_device->SetVertexShaderConstantB(b.registerIndex, bvals.data(), cnt);
+                    else          m_device->SetPixelShaderConstantB(b.registerIndex, bvals.data(), cnt);
+                }
+                continue;
+            }
+            if (b.registerSet == 1 && !slot.data.empty()) // D3DXRS_INT4
+            {
+                const UINT cnt = std::min<UINT>(b.registerCount ? b.registerCount : 1u,
+                                                static_cast<UINT>(std::max<size_t>(1, (slot.data.size() + 15) / 16)));
+                std::vector<INT> ivals(cnt * 4, 0);
+                std::memcpy(ivals.data(), slot.data.data(), std::min<size_t>(slot.data.size(), ivals.size() * sizeof(INT)));
+                if (m_stateManager)
+                {
+                    if (isVertex) m_stateManager->SetVertexShaderConstantI(b.registerIndex, ivals.data(), cnt);
+                    else          m_stateManager->SetPixelShaderConstantI(b.registerIndex, ivals.data(), cnt);
+                }
+                else
+                {
+                    if (isVertex) m_device->SetVertexShaderConstantI(b.registerIndex, ivals.data(), cnt);
+                    else          m_device->SetPixelShaderConstantI(b.registerIndex, ivals.data(), cnt);
+                }
+                continue;
+            }
             if (b.registerSet == 2 && !slot.data.empty()) // D3DXRS_FLOAT4
             {
                 if (slot.data.size() < 16)
