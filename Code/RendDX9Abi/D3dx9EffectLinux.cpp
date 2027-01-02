@@ -28,6 +28,8 @@ struct _GLYPHMETRICSFLOAT; typedef struct _GLYPHMETRICSFLOAT GLYPHMETRICSFLOAT;
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1158,9 +1160,86 @@ std::string specializeHlslEntry(const std::string& hlsl, const std::string& entr
     return hlsl;
 }
 
+static uint64_t fnv1a64Update(uint64_t h, const void* data, size_t n)
+{
+    const unsigned char* p = static_cast<const unsigned char*>(data);
+    for (size_t i = 0; i < n; ++i)
+    {
+        h ^= static_cast<uint64_t>(p[i]);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+static std::string d3dbcCacheDir()
+{
+    static std::string s_dir;
+    static bool s_inited = false;
+    if (s_inited)
+        return s_dir;
+    s_inited = true;
+    if (std::getenv("BF2_NO_SHADER_CACHE"))
+        return s_dir;
+    std::string base;
+    if (const char* xdg = std::getenv("XDG_CACHE_HOME"))
+        base = xdg;
+    else if (const char* home = std::getenv("HOME"))
+        base = std::string(home) + "/.cache";
+    else
+        base = "/tmp";
+    ::mkdir(base.c_str(), 0755);
+    std::string dir = base + "/openbf2_d3dbc";
+    ::mkdir(dir.c_str(), 0755);
+    s_dir = dir;
+    return s_dir;
+}
+
+static std::string d3dbcCachePath(const std::string& hlsl, const std::string& profile,
+                                  const std::string& entry)
+{
+    const std::string dir = d3dbcCacheDir();
+    if (dir.empty())
+        return std::string();
+    uint64_t h = 14695981039346656037ULL;
+    const char zero = '\0';
+    h = fnv1a64Update(h, profile.data(), profile.size());
+    h = fnv1a64Update(h, &zero, 1);
+    h = fnv1a64Update(h, entry.data(), entry.size());
+    h = fnv1a64Update(h, &zero, 1);
+    h = fnv1a64Update(h, hlsl.data(), hlsl.size());
+    char name[128];
+    std::snprintf(name, sizeof(name), "%s/%016llx_%zu.d3dbc",
+                  dir.c_str(), static_cast<unsigned long long>(h), hlsl.size());
+    return std::string(name);
+}
+
 bool compileStageToD3dbc(const std::string& hlsl, const std::string& profile,
                          const std::string& entry, std::vector<unsigned char>& outBytes)
 {
+    const std::string cachePath = d3dbcCachePath(hlsl, profile, entry);
+    if (!cachePath.empty())
+    {
+        if (FILE* cf = std::fopen(cachePath.c_str(), "rb"))
+        {
+            std::fseek(cf, 0, SEEK_END);
+            const long sz = std::ftell(cf);
+            std::fseek(cf, 0, SEEK_SET);
+            if (sz > 0)
+            {
+                outBytes.resize(static_cast<size_t>(sz));
+                const size_t got = std::fread(outBytes.data(), 1, static_cast<size_t>(sz), cf);
+                std::fclose(cf);
+                if (got == static_cast<size_t>(sz))
+                    return true;
+                outBytes.clear();
+            }
+            else
+            {
+                std::fclose(cf);
+            }
+        }
+    }
+
     vkd3d_shader_hlsl_source_info hlslInfo;
     std::memset(&hlslInfo, 0, sizeof(hlslInfo));
     hlslInfo.type = VKD3D_SHADER_STRUCTURE_TYPE_HLSL_SOURCE_INFO;
@@ -1229,6 +1308,19 @@ bool compileStageToD3dbc(const std::string& hlsl, const std::string& profile,
         const unsigned char* b = static_cast<const unsigned char*>(outCode.code);
         outBytes.assign(b, b + outCode.size);
         vkd3d_shader_free_shader_code(&outCode);
+        if (!cachePath.empty())
+        {
+            const std::string tmpPath = cachePath + "." + std::to_string(static_cast<long>(::getpid())) + ".tmp";
+            if (FILE* cf = std::fopen(tmpPath.c_str(), "wb"))
+            {
+                const size_t wrote = std::fwrite(outBytes.data(), 1, outBytes.size(), cf);
+                std::fclose(cf);
+                if (wrote == outBytes.size())
+                    std::rename(tmpPath.c_str(), cachePath.c_str());
+                else
+                    std::remove(tmpPath.c_str());
+            }
+        }
         return true;
     }
     return false;
