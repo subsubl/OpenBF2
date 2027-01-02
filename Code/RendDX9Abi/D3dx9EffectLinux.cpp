@@ -717,6 +717,12 @@ void parseGlobalParameters(const std::string& hlsl, std::vector<ParamSlot>& outP
                                     if (aniso > 0)
                                         slot.samplerStates.push_back({ D3DSAMP_MAXANISOTROPY, aniso });
                                 }
+                                else if (skey == "mipmaplodbias")
+                                {
+                                    const float bias = static_cast<float>(std::strtod(rhs.c_str(), 0));
+                                    std::memcpy(&sv, &bias, sizeof(DWORD));
+                                    slot.samplerStates.push_back({ D3DSAMP_MIPMAPLODBIAS, sv });
+                                }
                             }
                         }
                     }
@@ -930,6 +936,51 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
                 if (parseCull(rhs, v)) pass.renderStates.push_back({ D3DRS_CULLMODE, v });
             }
         }
+        else if (llhs == "colorwriteenable")
+        {
+            if (!tryParamState(D3DRS_COLORWRITEENABLE))
+            {
+                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+                if (ok) pass.renderStates.push_back({ D3DRS_COLORWRITEENABLE, v });
+            }
+        }
+        else if (llhs == "fogenable")
+        {
+            if (!tryParamState(D3DRS_FOGENABLE))
+            {
+                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+                if (ok) pass.renderStates.push_back({ D3DRS_FOGENABLE, v });
+            }
+        }
+        else if (llhs == "stencilenable")
+        {
+            if (!tryParamState(D3DRS_STENCILENABLE))
+            {
+                bool ok = false; DWORD v = parseBoolOrInt(rhs, ok);
+                if (ok) pass.renderStates.push_back({ D3DRS_STENCILENABLE, v });
+            }
+        }
+        else if (llhs == "depthbias")
+        {
+            const float f = static_cast<float>(std::strtod(rhs.c_str(), 0));
+            DWORD v = 0; std::memcpy(&v, &f, sizeof(DWORD));
+            pass.renderStates.push_back({ D3DRS_DEPTHBIAS, v });
+        }
+        else if (llhs == "slopescaledepthbias")
+        {
+            const float f = static_cast<float>(std::strtod(rhs.c_str(), 0));
+            DWORD v = 0; std::memcpy(&v, &f, sizeof(DWORD));
+            pass.renderStates.push_back({ D3DRS_SLOPESCALEDEPTHBIAS, v });
+        }
+        else if (llhs == "fillmode")
+        {
+            std::string lv = toLowerAscii(rhs);
+            DWORD v = 0;
+            if (lv == "point") v = 1;
+            else if (lv == "wireframe") v = 2;
+            else if (lv == "solid") v = 3;
+            if (v) pass.renderStates.push_back({ D3DRS_FILLMODE, v });
+        }
         else if (llhs.compare(0, 8, "texture[") == 0)
         {
             DWORD stage = static_cast<DWORD>(std::strtoul(llhs.c_str() + 8, 0, 10));
@@ -962,6 +1013,19 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
             DWORD stage = static_cast<DWORD>(std::strtoul(llhs.c_str() + 10, 0, 10));
             DWORD v = 0;
             if (parseFilter(rhs, v)) pass.samplerStates.push_back({ stage, D3DSAMP_MAGFILTER, v });
+        }
+        else if (llhs.compare(0, 14, "maxanisotropy[") == 0)
+        {
+            DWORD stage = static_cast<DWORD>(std::strtoul(llhs.c_str() + 14, 0, 10));
+            DWORD v = static_cast<DWORD>(std::strtoul(rhs.c_str(), 0, 10));
+            if (v > 0) pass.samplerStates.push_back({ stage, D3DSAMP_MAXANISOTROPY, v });
+        }
+        else if (llhs.compare(0, 14, "mipmaplodbias[") == 0)
+        {
+            DWORD stage = static_cast<DWORD>(std::strtoul(llhs.c_str() + 14, 0, 10));
+            const float f = static_cast<float>(std::strtod(rhs.c_str(), 0));
+            DWORD v = 0; std::memcpy(&v, &f, sizeof(DWORD));
+            pass.samplerStates.push_back({ stage, D3DSAMP_MIPMAPLODBIAS, v });
         }
         else if (llhs.compare(0, 10, "mipfilter[") == 0)
         {
