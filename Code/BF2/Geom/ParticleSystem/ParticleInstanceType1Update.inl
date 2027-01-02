@@ -125,7 +125,7 @@ int psmType1AdvanceParticle(IParticleSystemInstance* self,float* particle,int in
         }
         const float* const plane=selected==current
             ? &psmRuntimeField<float>(self,0x200)
-            : reinterpret_cast<const float*>(static_cast<const unsigned char*>(self)+((selected+0x16u)<<4));
+            : reinterpret_cast<const float*>(reinterpret_cast<unsigned int>(self)+((selected+0x16u)<<4));
         const double velocityDot=static_cast<double>(psmRuntimeField<float>(particle,0x8C))*plane[2]
             +static_cast<double>(psmRuntimeField<float>(particle,0x88))*plane[1]
             +static_cast<double>(plane[0])*psmRuntimeField<float>(particle,0x84);

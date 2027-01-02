@@ -29,15 +29,8 @@ void pushDescriptor(vc71::vector_layout& v, const Ra::RaVertexElementDesc* value
 
 // off_101E2428 is the real abstract material base: one deleting destructor and
 // eight _purecall slots, read fresh alongside100ED400. These are retail pure slots.
-#if defined(_M_IX86) || defined(__i386__)
-#define BMM_CALLCONV __fastcall
-#define BMM_DUMMY_EDX void*,
-#else
-#define BMM_CALLCONV
-#define BMM_DUMMY_EDX
-#endif
 extern "C" int __cdecl _purecall(void);
-void* BMM_CALLCONV destroyedMaterialDestroy(void* self, BMM_DUMMY_EDX unsigned char flags);
+void* __fastcall destroyedMaterialDestroy(void* self, void*, unsigned char flags);
 void* const kDestroyedMaterialTable[] = {
     reinterpret_cast<void*>(&destroyedMaterialDestroy),
     reinterpret_cast<void*>(&_purecall), reinterpret_cast<void*>(&_purecall),
@@ -45,7 +38,7 @@ void* const kDestroyedMaterialTable[] = {
     reinterpret_cast<void*>(&_purecall), reinterpret_cast<void*>(&_purecall),
     reinterpret_cast<void*>(&_purecall), reinterpret_cast<void*>(&_purecall)
 };
-void* BMM_CALLCONV destroyedMaterialDestroy(void* self, BMM_DUMMY_EDX unsigned char flags)
+void* __fastcall destroyedMaterialDestroy(void* self, void*, unsigned char flags)
 {
     *static_cast<void* const**>(self) = kDestroyedMaterialTable;
     if (flags & 1) ::renddx9abi::engineFree(self);
@@ -58,12 +51,9 @@ void* BMM_CALLCONV destroyedMaterialDestroy(void* self, BMM_DUMMY_EDX unsigned c
 void bundledMeshMapConstruct(vc71::map_layout& map)
 {
     BundledMeshMapNode* n = static_cast<BundledMeshMapNode*>(::renddx9abi::engineAlloc(sizeof(BundledMeshMapNode)));
-    if (n)
-    {
-        n->left = 0;
-        n->parent = 0;
-        n->right = 0;
-    }
+    if (n) n->left = 0;
+    if (reinterpret_cast<unsigned int>(n) != 0xFFFFFFFCu) n->parent = 0;
+    if (reinterpret_cast<unsigned int>(n) != 0xFFFFFFF8u) n->right = 0;
     n->color = 1;
     n->isNil = 0;
     map.head = reinterpret_cast<vc71::map_node*>(n);

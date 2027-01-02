@@ -219,7 +219,7 @@ void psmType3InitRecord(IParticleSystemInstance* self, unsigned char* record, bo
                             self, 0x94);
             std::abort();
         }
-        child->reserved13(reinterpret_cast<std::intptr_t>(record+4));       // parent matrix = this particle's
+        child->reserved13(reinterpret_cast<int>(record+4));       // parent matrix = this particle's
         // Every following use re-reads record+0xAC, as the instructions do.
         psmRuntimeField<unsigned char>(psmRuntimeField<IParticleSystemInstance*>(record,0xAC),5)=1;   // not bucket-updated
         psmRuntimeField<unsigned char>(psmRuntimeField<IParticleSystemInstance*>(record,0xAC),8)=
