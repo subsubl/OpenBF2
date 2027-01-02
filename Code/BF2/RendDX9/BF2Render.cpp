@@ -3845,8 +3845,7 @@ RD9_RENDERER_FRONTIER(slot_0x40,   0x40)
 // dword at +0x104, and the directional LightManager forwards it to IGeometry +0xAC.
 unsigned int Renderer::getFrameOrdinal()
 {
-    return *reinterpret_cast<unsigned int*>(
-        reinterpret_cast<unsigned char*>(this) + 0x104);
+    return *reinterpret_cast<const unsigned int*>(rawBase() + 0x104);
 }
 
 
