@@ -244,6 +244,10 @@ void MouseDevice::updateSamples(float)
     m_axes[2] = 0.0f;
     m_field0f0 = 0;
     m_field0f4 = 0;
+    // Match retail MouseDevice::peakXYAxis (dwSequence > m_lastSequence): once updateSamples
+    // consumes a sample for the sim tick, peakXYAxis must not replay the same delta.
+    s_peakDx = 0;
+    s_peakDy = 0;
     const Uint32 btn = static_cast<Uint32>(m_field0f8);
     m_buttons = 0;
     if (btn & SDL_BUTTON(SDL_BUTTON_LEFT))   m_buttons |= 1u;
