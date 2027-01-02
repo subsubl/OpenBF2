@@ -818,6 +818,13 @@ void parsePassBody(const std::string& body, ParsedPass& pass)
                 pass.psEntry = "Hi_PS_FullDetailMounten";
                 pass.psArgs.clear();
             }
+            else if (rhs.find("asm") != std::string::npos && rhs.find("mul_x4") != std::string::npos &&
+                     pass.vsEntry == "basicVertexShader")
+            {
+                pass.psProfile = "ps_2_0";
+                pass.psEntry = "basicPixelShader";
+                pass.psArgs.clear();
+            }
             else
             {
                 parseCompileExpr(rhs, pass.psProfile, pass.psEntry, pass.psArgs);
