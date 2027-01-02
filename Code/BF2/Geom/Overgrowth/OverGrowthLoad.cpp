@@ -714,7 +714,7 @@ void saveCollision(OverGrowth* self)
         for (int x = 0; x < field<int>(self, 0xD8); ++x)
         {
             unsigned char* const patch = field<unsigned char*>(self, 0xE0) +
-                                         (field<int>(self, 0xD8) * z + x) * 0x98;
+                                         (field<int>(self, 0xD8) * z + x) * kOgPatchStride;
             out << "rem Patch: " << x << ", " << z << std::endl << std::endl;
             const vc71::vector_layout& instances = field<vc71::vector_layout>(patch, 0x0C);
             for (unsigned int k = 0; k < vc71::vectorSizeIn(instances, 0x60); ++k)

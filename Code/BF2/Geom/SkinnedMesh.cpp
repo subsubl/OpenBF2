@@ -62,6 +62,8 @@ namespace dx9rend {
 // dword_1023B970. Declared per-TU exactly as StaticMesh.cpp, SkyDome.cpp and SwiffRender.cpp
 // declare it, because RendDX9Base.h publishes the typed seams but not the base pointer.
 extern void* g_rendererBase;
+void* rendererFrameTimer();
+unsigned char* rendererRawBase();
 extern void* g_renderQueues;    // RenderQueues.cpp - dword_1023E408, the Ra shader table
 extern void* g_shaderManager;   // ShaderManager.cpp  - dword_1023B97C
 
@@ -329,9 +331,8 @@ void skinnedMeshReserveLightRecords(SkinnedMesh* mesh, unsigned int count)
 // reading +0x5DC itself as a double would give a pointer bit pattern.
 double rendererTimeSeconds()
 {
-    void* const timer = *reinterpret_cast<void* const*>(
-        reinterpret_cast<const unsigned char*>(dx9rend::g_Renderer) + 0x5DC);
-    return *reinterpret_cast<const double*>(static_cast<const unsigned char*>(timer) + 0x20);
+    void* const timer = dx9rend::rendererFrameTimer();
+    return timer ? *reinterpret_cast<const double*>(static_cast<const unsigned char*>(timer) + 0x20) : 0.0;
 }
 
 } // anonymous namespace
@@ -1951,8 +1952,8 @@ void SkinnedMesh::draw(void*, void*, void*)
         const unsigned int mask = buildShaderDefineMask(material, false, quality);
 
         // Only the alternate path clamps this index, and it clamps to the LOD index.
-        unsigned int index = *reinterpret_cast<const unsigned int*>(
-            reinterpret_cast<const unsigned char*>(dx9rend::g_Renderer) + 0x6CC);
+        unsigned char* const rraw = dx9rend::rendererRawBase();
+        unsigned int index = rraw ? *reinterpret_cast<const unsigned int*>(rraw + 0x6CC) : 0u;
         if (rendererFlagAt(0x6D0))
         {
             const unsigned int available = shaderMaskTableSize();

@@ -487,12 +487,34 @@ public:
         return m_x64FrameTimer;
 #endif
     }
+    float fadeSpeed() const { return m_f59C; }
 };
 
 void* rendererFrameTimer()
 {
     extern IBase* g_Renderer;
     return g_Renderer ? static_cast<Renderer*>(g_Renderer)->frameTimerPtr() : 0;
+}
+
+unsigned char* rendererRawBase()
+{
+    extern IBase* g_Renderer;
+    return g_Renderer ? static_cast<Renderer*>(g_Renderer)->rawBase() : 0;
+}
+
+float rendererFadeSpeed()
+{
+    extern IBase* g_Renderer;
+    return g_Renderer ? static_cast<Renderer*>(g_Renderer)->fadeSpeed() : 6.0f;
+}
+
+double rendererFrameDelta()
+{
+    extern IBase* g_Renderer;
+    if (!g_Renderer)
+        return 0.0;
+    return *reinterpret_cast<const double*>(
+        static_cast<Renderer*>(g_Renderer)->rawBase() + 1512);
 }
 
 #if defined(_M_IX86) || defined(__i386__)

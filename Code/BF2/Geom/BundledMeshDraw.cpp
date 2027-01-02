@@ -40,6 +40,9 @@ extern void* g_rendererBase;
 extern IBase* g_Renderer;
 extern void* g_renderQueues;
 void* rendererFrameTimer();
+unsigned char* rendererRawBase();
+float rendererFadeSpeed();
+double rendererFrameDelta();
 }
 namespace geom {
 extern LightManager* g_LightManager;
@@ -473,8 +476,9 @@ void BundledMesh::draw(void*,void*,void*)
         if(!state)continue;
         unsigned int mask=materialFeatures(material,false,caps);
         if(inside && !(mask&0x1000))mask=(mask&~0x100u)|0x200u;
-        unsigned int quality=field<unsigned int>(dx9rend::g_Renderer,0x6CC);
-        if(field<unsigned char>(dx9rend::g_Renderer,0x708) && m_shaderLod>quality)quality=m_shaderLod;
+        unsigned char* const rraw=dx9rend::rendererRawBase();
+        unsigned int quality=rraw?field<unsigned int>(rraw,0x6CC):0u;
+        if(rraw && field<unsigned char>(rraw,0x708) && m_shaderLod>quality)quality=m_shaderLod;
         const unsigned int qualityMask=bundledMeshQualityMask(quality);
         mask&=qualityMask;if(!(mask&0x5F))mask|=1;
         RenderQueueEntry* const entry=dx9rend::renderEntryPoolAcquire();
@@ -572,7 +576,7 @@ void BundledMesh::draw(void*,void*,void*)
             else
             {
                 Vec3 direction=lightDirection(skyLight);
-                if(field<unsigned char>(dx9rend::g_Renderer,0x69C))
+                if(dx9rend::rendererRawBase() && field<unsigned char>(dx9rend::rendererRawBase(),0x69C))
                 {
                     const Mat4& eye=slot<const Mat4&>(slot<void*>(dx9rend::g_Renderer,0x48),0x64);
                     direction=subtract(position(*getGeometryTransformation()),position(eye));
@@ -596,8 +600,8 @@ void BundledMesh::draw(void*,void*,void*)
             if(!hit || hitObject==refreshRootObject())fade=1.0f;
             else if(fade>epsilon)
             {
-                fade=static_cast<float>(fade-field<float>(dx9rend::g_Renderer,0x59C)
-                                              *field<double>(dx9rend::g_Renderer,0x5E8));
+                fade=static_cast<float>(fade-dx9rend::rendererFadeSpeed()
+                                              *dx9rend::rendererFrameDelta());
                 if(fade<0.0f || m_dword2A4+1<frameOrdinal())fade=0.0f;
             }
             m_parameters.transparency.value=fade;

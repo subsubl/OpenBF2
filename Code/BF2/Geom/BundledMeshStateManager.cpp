@@ -12,6 +12,7 @@
 
 namespace dice { namespace hfe {
 namespace dx9rend {
+unsigned char* rendererRawBase();
 extern IBase* g_Renderer;
 void pathToLower(vc71::string& value);
 void* textureManagerGetTexture(const vc71::string& name);
@@ -250,7 +251,8 @@ BundledMeshState* BundledMeshStateManager::read(void* effect, const vc71::string
                 mapName = "@@ABSOLUTE@@Common/Textures/SpecularLUT_pow36.dds";
 
             if (!skipTextures &&
-                (*reinterpret_cast<const int*>(reinterpret_cast<const char*>(dx9rend::g_Renderer) + 0x6CC) == 0 ||
+                (!dx9rend::rendererRawBase() ||
+                 *reinterpret_cast<const int*>(dx9rend::rendererRawBase() + 0x6CC) == 0 ||
                  !contains(mapName, "_b.dds")))
             {
                 vc71::string full(prefix);
