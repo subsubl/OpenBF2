@@ -3406,11 +3406,19 @@ void assignPointShadowAtlas(void* manager, XpRenderRecordLayout& record)
 inline void geometryDrawShadow(void* geometry, XpRenderRecordLayout* record,
                                int secondPass, int effectChanged)
 {
+#if defined(_M_IX86) || defined(__i386__)
     typedef void (__fastcall* DrawShadowMapFn)(void*, void*, void*, const void*, const void*,
                                                const void*, unsigned int, unsigned int);
     reinterpret_cast<DrawShadowMapFn>(geometrySlot(geometry, 0x20))(
         geometry, 0, record, &record->matrices[1], &record->matrices[2], &record->frustum,
         static_cast<unsigned int>(secondPass), static_cast<unsigned int>(effectChanged));
+#else
+    typedef void (*DrawShadowMapFn)(void*, void*, const void*, const void*,
+                                    const void*, unsigned int, unsigned int);
+    reinterpret_cast<DrawShadowMapFn>(geometrySlot(geometry, 0x20))(
+        geometry, record, &record->matrices[1], &record->matrices[2], &record->frustum,
+        static_cast<unsigned int>(secondPass), static_cast<unsigned int>(effectChanged));
+#endif
 }
 
 void submitShadowCaster(void* manager, XpRenderRecordLayout& record,
@@ -3687,16 +3695,26 @@ bool geometryUsesShadowSphere(void* geometry)
 // site discards them, so the dispatch is declared void.
 inline void geometryPrepareShadow(void* geometry, unsigned int rendererToken)
 {
+#if defined(_M_IX86) || defined(__i386__)
     typedef void (__fastcall* StampFn)(void*, void*, unsigned int);
     reinterpret_cast<StampFn>(geometrySlot(geometry, 0xAC))(geometry, 0, rendererToken);
+#else
+    typedef void (*StampFn)(void*, unsigned int);
+    reinterpret_cast<StampFn>(geometrySlot(geometry, 0xAC))(geometry, rendererToken);
+#endif
 }
 
 // +0x24, one argument: the shadow record this geometry draws into (StaticMesh +0x34C, SkinnedMesh
 // +0x33C, BundledMesh +0x2B4 - the "caster" the shadow draws read when no light is passed).
 inline void geometryAttachShadowRecord(void* geometry, XpRenderRecordLayout* record)
 {
+#if defined(_M_IX86) || defined(__i386__)
     typedef void (__fastcall* AttachFn)(void*, void*, void*);
     reinterpret_cast<AttachFn>(geometrySlot(geometry, 0x24))(geometry, 0, record);
+#else
+    typedef void (*AttachFn)(void*, void*);
+    reinterpret_cast<AttachFn>(geometrySlot(geometry, 0x24))(geometry, record);
+#endif
 }
 
 // +0xA4, no arguments: the geometry's root object (memoised by +0xF8 / refreshed in the call).
@@ -4029,13 +4047,22 @@ void collectDirectionalChildren(void* manager, world::IObject* root, LocalBoundi
 inline void geometryDrawDirectionalBatch(void* geometry, int secondPass,
                                          int reflectionChanged)
 {
+    void** const vtbl = *reinterpret_cast<void***>(geometry);
+#if defined(_M_IX86) || defined(__i386__)
     typedef void (__fastcall* DrawShadowMapFn)(void*, void*, void*, unsigned int, unsigned int,
                                                unsigned int, unsigned int, unsigned int);
-    void** const vtbl = *reinterpret_cast<void***>(geometry);
     reinterpret_cast<DrawShadowMapFn>(vtbl[0x20 / 4])(
         geometry, 0, 0, 0u, 0u, 0u,
         static_cast<unsigned int>(secondPass != 0),
         static_cast<unsigned int>(reflectionChanged != 0));
+#else
+    typedef void (*DrawShadowMapFn)(void*, void*, unsigned int, unsigned int,
+                                    unsigned int, unsigned int, unsigned int);
+    reinterpret_cast<DrawShadowMapFn>(vtbl[0x20 / 4])(
+        geometry, 0, 0u, 0u, 0u,
+        static_cast<unsigned int>(secondPass != 0),
+        static_cast<unsigned int>(reflectionChanged != 0));
+#endif
 }
 
 // Submits directional geometry, switching effects on class changes.
@@ -4541,19 +4568,33 @@ inline dx9rend::Effect* staticMeshShadowEffect()
 inline void geometryDrawOccluderShadow(void* geometry, XpRenderRecordLayout* record,
                                        const Mat4* view, const Mat4* projection)
 {
+#if defined(_M_IX86) || defined(__i386__)
     typedef void (__fastcall* DrawShadowMapFn)(void*, void*, void*, const void*, const void*,
                                                unsigned int, unsigned int, unsigned int);
     reinterpret_cast<DrawShadowMapFn>(geometrySlot(geometry, 0x20))(
         geometry, 0, record, view, projection, 0u, 0u, 0u);
+#else
+    typedef void (*DrawShadowMapFn)(void*, void*, const void*, const void*,
+                                    unsigned int, unsigned int, unsigned int);
+    reinterpret_cast<DrawShadowMapFn>(geometrySlot(geometry, 0x20))(
+        geometry, record, view, projection, 0u, 0u, 0u);
+#endif
 }
 
 // +0x20 for the OverGrowth instances (0x10166D23..0x10166D32): the first record, then five zeros.
 inline void geometryDrawRecordShadow(void* geometry, XpRenderRecordLayout* record)
 {
+#if defined(_M_IX86) || defined(__i386__)
     typedef void (__fastcall* DrawShadowMapFn)(void*, void*, void*, unsigned int, unsigned int,
                                                unsigned int, unsigned int, unsigned int);
     reinterpret_cast<DrawShadowMapFn>(geometrySlot(geometry, 0x20))(
         geometry, 0, record, 0u, 0u, 0u, 0u, 0u);
+#else
+    typedef void (*DrawShadowMapFn)(void*, void*, unsigned int, unsigned int,
+                                    unsigned int, unsigned int, unsigned int);
+    reinterpret_cast<DrawShadowMapFn>(geometrySlot(geometry, 0x20))(
+        geometry, record, 0u, 0u, 0u, 0u, 0u);
+#endif
 }
 
 // the first half.
@@ -4707,6 +4748,19 @@ void renderDirectionalShadowMaps(void* manager)
     applyDirectionalCasterFrustumMode(manager, casterFrustum);             // dead, see above
     directionalCasterViewProjection(casterFrustum, casterViewProjection);
 
+    // Pre-reserve records so buildDirectionalRecord never reallocates and invalidates
+    // raw XpRenderRecordLayout* pointers already attached to geometry (+0x24).
+    vc71::vector_layout& records = lmField<vc71::vector_layout>(manager, 0x79C);
+    const unsigned int candCount = vectorSize<world::IObject*>(candidates);
+    if (!records.first
+        || static_cast<unsigned int>((records.end - records.first) / sizeof(XpRenderRecordLayout)) < candCount)
+    {
+        vc71::vectorRef<XpRenderRecordLayout> output(&records);
+        for (unsigned int i = vectorSize<XpRenderRecordLayout>(records); i < candCount; ++i)
+            output.push_back(XpRenderRecordLayout());
+        clearShadowRecordVector(records);
+    }
+
     // a record per candidate with a geometry; the end is re-read.
     for (world::IObject** it = vectorBegin<world::IObject*>(candidates);
          it != reinterpret_cast<world::IObject**>(candidates.last); ++it)
@@ -4717,7 +4771,6 @@ void renderDirectionalShadowMaps(void* manager)
     // only with records - a null or empty vector resumes at 0x10166621.
     // So without records (every candidate lacked a geometry) the followers and the OverGrowth
     // query are skipped but the static map below still binds, clears and begins its Effect.
-    vc71::vector_layout& records = lmField<vc71::vector_layout>(manager, 0x79C);
     if (records.first && vectorSize<XpRenderRecordLayout>(records) != 0)
     {
         Frustum shifted(lmField<Frustum>(manager, 0x278));                 // [ebp-0x688], 0x100F58A0

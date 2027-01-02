@@ -399,12 +399,12 @@ void SM_CALLCONV sm_setFloat308(void* self SM_THUNK_ARGS, float value)
     static_cast<StaticMesh*>(self)->setFloat308(value);
 }
 
-void SM_CALLCONV sm_setDword34C(void* self SM_THUNK_ARGS, unsigned int value)
+void SM_CALLCONV sm_setDword34C(void* self SM_THUNK_ARGS, void* value)
 {
     static_cast<StaticMesh*>(self)->setDword34C(value);
 }
 
-unsigned int SM_CALLCONV sm_getDword34C(void* self SM_THUNK_ARGS)
+void* SM_CALLCONV sm_getDword34C(void* self SM_THUNK_ARGS)
 {
     return static_cast<StaticMesh*>(self)->getDword34C();
 }
@@ -1569,12 +1569,12 @@ void StaticMesh::setFloat308(float value)
     m_float308 = value;
 }
 
-void StaticMesh::setDword34C(unsigned int value)
+void StaticMesh::setDword34C(void* value)
 {
     m_dword34C = value;
 }
 
-unsigned int StaticMesh::getDword34C() const
+void* StaticMesh::getDword34C() const
 {
     return m_dword34C;
 }

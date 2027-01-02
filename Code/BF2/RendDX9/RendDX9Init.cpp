@@ -188,19 +188,20 @@ bool deviceCapsIsAti()
 
 bool deviceCapsIsNvidia()
 {
+    if (std::getenv("BF2_NON_NV_SHADOWS"))
+        return false;
     if (!g_deviceCaps)
         return false;
     return *reinterpret_cast<const unsigned int*>(
                static_cast<const unsigned char*>(g_deviceCaps) + 0x558) == 0x10DEu;
 }
 
+IDirect3D9* deviceCapsD3d9();
+
 // CheckDeviceFormat(0, HAL, X8R8G8B8, rendertarget, texture, format).
 bool deviceCapsSupportsTextureFormat(unsigned int format)
 {
-    if (!g_deviceCaps)
-        return false;
-    IDirect3D9* const d3d = *reinterpret_cast<IDirect3D9**>(
-        static_cast<unsigned char*>(g_deviceCaps) + 0x580);
+    IDirect3D9* const d3d = deviceCapsD3d9();
     return d3d && SUCCEEDED(d3d->CheckDeviceFormat(
         0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, D3DUSAGE_RENDERTARGET,
         D3DRTYPE_TEXTURE, static_cast<D3DFORMAT>(format)));
@@ -1115,6 +1116,11 @@ static_assert(sizeof(DeviceCaps) == 1416,
 
 // dword_1023B980 in the shipped image. ShaderManager and Ra::EffectManager read it directly.
 void* g_deviceCaps = 0;
+
+IDirect3D9* deviceCapsD3d9()
+{
+    return g_deviceCaps ? static_cast<DeviceCaps*>(g_deviceCaps)->d3d9 : 0;
+}
 
 // dword_1023B970 - the base object itself. RendDX9_base_ctor publishes it (`dword_1023B970 = this`)
 // and several subsystems reach the display mode, the multisample list and the VideoOptions through

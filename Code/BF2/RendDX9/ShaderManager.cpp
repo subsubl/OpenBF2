@@ -62,7 +62,7 @@ struct CapsView { D3DCAPS9 caps; D3DADAPTER_IDENTIFIER9 adapter; int gpuFamily; 
 
 const CapsView* capsOf() { return static_cast<const CapsView*>(g_deviceCaps); }
 
-bool isNvidia()          { const CapsView* c = capsOf(); return c && c->adapter.VendorId == 4318u; }
+bool isNvidia()          { if (std::getenv("BF2_NON_NV_SHADOWS")) return false; const CapsView* c = capsOf(); return c && c->adapter.VendorId == 4318u; }
 bool isAti()             { const CapsView* c = capsOf(); return c && c->adapter.VendorId == 4098u; }
 unsigned int vsMajor()   { const CapsView* c = capsOf(); return c ? ((c->caps.VertexShaderVersion >> 8) & 0xFFu) : 0u; }
 unsigned int psMajor()   { const CapsView* c = capsOf(); return c ? ((c->caps.PixelShaderVersion  >> 8) & 0xFFu) : 0u; }

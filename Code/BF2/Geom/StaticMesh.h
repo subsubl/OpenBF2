@@ -101,8 +101,8 @@ public:
 
     // +0x24 / +0x28, the setter and getter for +0x34C. [INFERRED]
     // names; nothing recovered so far reads the field.
-    void  setDword34C(unsigned int value);
-    unsigned int getDword34C() const;
+    void  setDword34C(void* value);
+    void* getDword34C() const;
 
     // +0x2C, 0x10103BC0 - `mov eax, 3; retn`. A per-class constant.
     // [INFERRED] as a kind discriminator: XpLightManager's three reflection-type constants are
@@ -289,7 +289,7 @@ public:
     // at +0x2F8 and +0x3B8 feed ShadowProjMat / ShadowTrapMat) and the frame ordinal of that
     // registration; the parameter refresh treats the pair as live only when the ordinal is the
     // current frame's.  Slots +0x24/+0x28 and +0xAC/+0xB0.  [INFERRED] roles.
-    unsigned int        m_dword34C;             // +0x34C  ctor 0
+    void*               m_dword34C;             // +0x34C  ctor 0
     void*               m_dword350;             // +0x350  ctor 0; slots +0xAC / +0xB0
     unsigned char       m_byte354;              // +0x354  ctor 0; the draw: "point lights gathered"
     // sub_100FBCB0 (the parameter refresh) writes +0x355 on every draw,
