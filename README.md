@@ -9,9 +9,9 @@ This fork of [OpenBF2](https://github.com/OpenBF2) focuses on running **Battlefi
 | Area | Status |
 | --- | --- |
 | **Native Linux x64 client (`bf2_client`)** | Builds and runs against 4 native plugins: `libRendDX9.so` (DXVK-Native + `vkd3d-shader 2.2`), `libSwiffPlayer.so`, `libBF2Audio.so`, `libTextureAtlasBuilder.so`. |
-| **Effect runtime (`bf2fx` + `vkd3d-shader 2.2`)** | Integrated from `kr4uzi/OpenBF2` via [`D3dx9EffectBf2fx.cpp`](Code/RendDX9Abi/D3dx9EffectBf2fx.cpp). Compiles **1,372 effects** on `Dalian_plant` with **0 shader failures**, **0 missing `.fx` parameters**, and **0 runtime refusals** (with `~/.cache/openbf2_d3dbc/` disk cache and inline `asm { }` support via `bf2fx::assemble()`). |
-| **Vanilla BF2 (`Dalian_plant`, 1280×720, Max)** | Confirmed visually working on Vulkan: terrain, sky, buildings, cranes, tank & wheels, 1P gun, underside/shadows/highlights, tree leaves, zoom LOD, tank goggles HUD border, and keyboard/mouse input. |
-| **Forgotten Hope 2 (`mods/fh2`)** | Main menu renders live on Vulkan; Python 2.7.12 support, `gameswf` widget binding fixes, and custom mod HUD console tolerances are in place. Full re-test of `alam_halfa` on the new `bf2fx` runtime is next. |
+| **Effect runtime (`bf2fx` + `vkd3d-shader 2.2`)** | Default backend in `build_linux_plugins.py` (`--no-bf2fx` / `BF2_USE_BF2FX=0` falls back to `D3dx9EffectLinux.cpp`). Integrated from `kr4uzi/OpenBF2` via [`D3dx9EffectBf2fx.cpp`](Code/RendDX9Abi/D3dx9EffectBf2fx.cpp). Compiles **1,372 effects** on both `Dalian_plant` and FH2 `alam_halfa` with **0 shader failures**, **0 missing `.fx` parameters**, and **0 runtime refusals**. |
+| **Vanilla BF2 (`Dalian_plant`, 1280×720, Max)** | Confirmed visually working on Vulkan with **`NVIDIA=1` hardware PCF shadows**: terrain, fog, sky, sun-flare occlusion, buildings, cranes, tank & road wheels, 1P gun, real-time vehicle/buggy dynamic shadows, tree leaves, zoom LOD, HUD, spawn menu, circular minimap, tank goggles border, and keyboard/mouse input. |
+| **Forgotten Hope 2 (`mods/fh2`, `alam_halfa`)** | Confirmed playable on `bf2fx` with **1,372/1,372 effects (`fail=0`)**, zero crashes, Lee-Enfield + ammo counter, tents, stone walls, camouflage netting, British truck + dynamic shadow, desert haze, and minimap. |
 | **32-bit Windows / Wine client** | Preserved intact and builds alongside the Linux x64 target. |
 
 ## Key Additions in This Fork
@@ -28,6 +28,13 @@ This fork of [OpenBF2](https://github.com/OpenBF2) focuses on running **Battlefi
 - **`Code/RendDX9Abi/D3dx9EffectLinux.cpp`:** Kept intact as the fallback backend when `--bf2fx` / `BF2_USE_BF2FX=1` is not set.
 
 ### 2. Confirmed x64 Rendering, Layout & Input Fixes
+- **Real-time dynamic shadows (`NVIDIA=1` hardware PCF):**
+  - Enabled `ObjectTemplate.castsDynamicShadow` (`0x800`) in `ObjectManagerConsole.cpp`.
+  - Implemented `QuadPatch::gatherShadowRanges()` and x64-safe `TerrainShadowRange` records in `Terrain.h`, `QuadPatch.cpp`, and `TerrainDraw.cpp`.
+  - Fixed x64 `__fastcall` dummy-`edx` parameter shifts across six geometry dispatch helpers in `XpLightManager.cpp`, pre-reserved shadow record storage to prevent dangling pointers, fixed `StaticMesh::m_dword34C` 32-bit pointer truncation, fixed `XpRenderRecordLayout` quality-3 flag offset (`0x495 → 0x4A9`), fixed `SkinnedMeshLodRecord::palettes` x64 offsets, fixed `BundledMesh::drawShadowMap()` null projection guard, fixed `DeviceCaps::d3d9` x64 offset, and fixed the TSM projective matrix typo (`projective.m[14] → m[12]`) in `calculateDirectionalShadowMatrix()`.
+  - Added `dxvk.conf` (`d3d9.invariantPosition = True`, `d3d9.floatEmulation = Strict`) for `bf2_client` since upstream DXVK only auto-matches `BF2.exe`.
+- **Lighting, HUD & minimap:**
+  - Fixed 2× `CEXP` overexposure in `RaCommon.fx` (`PSVERSION=13`), implemented FX2 shader constant states `148..163` (fixes pitch-black shaded hills), implemented `GetAnnotation()`/`GetAnnotationByName()` and fixed 21 `D3DRS_*` IDs in `bf2fx`, read frame ordinal from `rawBase()+0x104` (sun-flare occlusion), and wired `texture2` mask handle for the circular minimap.
 - **LOD & zoom (`Code/BF2/RendMisc/RenderView.cpp`):** Fixed inverted `m_zoom = cotFov / cotRef` calculation.
 - **Global textures (`Code/BF2/RendDX9/RenderQueues.cpp`):** Removed dead `x64TexBuf` path so `HemiMap`, `SpecLUT64`, `NormalizationCube`, and shadow/water maps bind properly.
 - **OverGrowth & foliage:** Typed `cellCentre(const OverGrowthCell*)` properly for x64 pointer scaling (fixed stretched sky triangles) and fixed `RaStreamDataEditable` `sizeof(void*)` stride.
@@ -41,11 +48,11 @@ This fork of [OpenBF2](https://github.com/OpenBF2) focuses on running **Battlefi
 
 ## Build & Run (Linux x64)
 
-### Build `libRendDX9.so` with `bf2fx`
+### Build `libRendDX9.so` (`bf2fx` default)
 ```bash
-python3 /media/ator/Tera/OpenBF2_dev/build_linux_plugins.py --renddx9 --incremental --bf2fx
+python3 /media/ator/Tera/OpenBF2_dev/build_linux_plugins.py --renddx9 --incremental
 ```
-*(Omit `--bf2fx` to build against the legacy `D3dx9EffectLinux.cpp` backend.)*
+*(Pass `--no-bf2fx` or `BF2_USE_BF2FX=0` to build against the legacy `D3dx9EffectLinux.cpp` backend.)*
 
 ### Run Vanilla BF2 (`Dalian_plant`, 1280×720 Windowed)
 ```bash
@@ -58,10 +65,10 @@ DISPLAY=:1 DXVK_WSI_DRIVER=SDL2 BF2_RENDDX9_FRONTIER=continue \
 *(For Wine / 32-bit Windows builds, include native `d3dx9_24=n,b;d3dx9_25=n,b` alongside `d3d9=n,b;dinput8=n,b` in `WINEDLLOVERRIDES`.)*
 
 ## Known Open Items
-- `DecalObject::getTerrainPatch()` `SIGSEGV` when placing a terrain decal (seen in `Dalian_plant` after ~49s).
-- Re-test FH2 (`alam_halfa`) on the new `bf2fx` runtime.
+- Investigate the slightly brighter terrain patch around the trenches/stone wall in FH2 `alam_halfa` (lightmap / `TerrainShader_Hi.fx` `p7` interaction).
+- `DecalObject::getTerrainPatch()` / `Heightmap::getWaterLevelFromGrid()` rare `SIGSEGV`s on extended play sessions.
 - `binkw32.dll` movie playback (intro/menu `.bik` files) has no native decoder yet.
-- Make `--bf2fx` the default in `build_linux_plugins.py` once FH2 is verified, and move developer-machine DXVK/vkd3d paths into CMake cache variables.
+- Move developer-machine DXVK/vkd3d paths in `build_linux_plugins.py` into CMake cache variables.
 
 ## Documentation
 
