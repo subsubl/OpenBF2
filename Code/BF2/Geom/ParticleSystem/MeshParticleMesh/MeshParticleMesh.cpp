@@ -491,67 +491,75 @@ MeshParticleMesh* fromScaleable(void* p)
     return reinterpret_cast<MeshParticleMesh*>(static_cast<unsigned char*>(p) - 0x30);
 }
 
-int   __fastcall mpm_addRef(void* s, void*)                   { return self(s)->addRef(); }
-int   __fastcall mpm_getRef(void* s, void*)                   { return self(s)->getRef(); }
-int   __fastcall mpm_release(void* s, void*)                  { return self(s)->release(); }
-void* __fastcall mpm_queryInterface(void* s, void*, unsigned int iid)
+#if defined(_M_IX86) || defined(__i386__)
+#define MPM_CALLCONV __fastcall
+#define MPM_DUMMY_EDX void*,
+#else
+#define MPM_CALLCONV
+#define MPM_DUMMY_EDX
+#endif
+
+int   MPM_CALLCONV mpm_addRef(void* s)                   { return self(s)->addRef(); }
+int   MPM_CALLCONV mpm_getRef(void* s)                   { return self(s)->getRef(); }
+int   MPM_CALLCONV mpm_release(void* s)                  { return self(s)->release(); }
+void* MPM_CALLCONV mpm_queryInterface(void* s, MPM_DUMMY_EDX unsigned int iid)
 { return self(s)->queryInterface(iid); }
-void  __fastcall mpm_setFov(void* s, void*, float v)          { self(s)->setFov(v); }
-float __fastcall mpm_getFov(void* s, void*)                   { return self(s)->getFov(); }
-void  __fastcall mpm_queueDraw(void* s, void*, void* a, void* b, int c)
+void  MPM_CALLCONV mpm_setFov(void* s, MPM_DUMMY_EDX float v)          { self(s)->setFov(v); }
+float MPM_CALLCONV mpm_getFov(void* s)                   { return self(s)->getFov(); }
+void  MPM_CALLCONV mpm_queueDraw(void* s, MPM_DUMMY_EDX void* a, void* b, int c)
 { self(s)->queueDraw(a, b, c); }
-int   __fastcall mpm_getGeometryType(void* s, void*)          { return self(s)->getGeometryType(); }
-void* __fastcall mpm_destroy(void* s, void*, unsigned int flags)
+int   MPM_CALLCONV mpm_getGeometryType(void* s)          { return self(s)->getGeometryType(); }
+void* MPM_CALLCONV mpm_destroy(void* s, MPM_DUMMY_EDX unsigned int flags)
 { return meshParticleMeshDestroyFlags(s, static_cast<unsigned char>(flags)); }
-void* __fastcall mpm_getTemplate(void* s, void*)              { return self(s)->getTemplate(); }
-const void* __fastcall mpm_getLocalBounds(void* s, void*)     { return self(s)->getLocalBounds(); }
-float __fastcall mpm_getBoundingRadius(void* s, void*)        { return self(s)->getBoundingRadius(); }
-const Mat4* __fastcall mpm_getGeometryTransformation(void* s, void*)
+void* MPM_CALLCONV mpm_getTemplate(void* s)              { return self(s)->getTemplate(); }
+const void* MPM_CALLCONV mpm_getLocalBounds(void* s)     { return self(s)->getLocalBounds(); }
+float MPM_CALLCONV mpm_getBoundingRadius(void* s)        { return self(s)->getBoundingRadius(); }
+const Mat4* MPM_CALLCONV mpm_getGeometryTransformation(void* s)
 { return self(s)->getGeometryTransformation(); }
-void  __fastcall mpm_setPartTransformation(void* s, void*, const Mat4* v, int part)
+void  MPM_CALLCONV mpm_setPartTransformation(void* s, MPM_DUMMY_EDX const Mat4* v, int part)
 { self(s)->setPartTransformation(v, part); }
-void  __fastcall mpm_setGeometryTransformation(void* s, void*, const Mat4* v)
+void  MPM_CALLCONV mpm_setGeometryTransformation(void* s, MPM_DUMMY_EDX const Mat4* v)
 { self(s)->setGeometryTransformation(v); }
-void  __fastcall mpm_setName(void* s, void*, const vc71::string& name) { self(s)->m_name = name.c_str(); }
-void  __fastcall mpm_setGeomIndex(void* s, void*, int g)      { self(s)->setGeomIndex(g); }
-int   __fastcall mpm_getGeomIndex(void* s, void*)             { return self(s)->getGeomIndex(); }
-int   __fastcall mpm_getGeomCount(void* s, void*)             { return self(s)->getGeomCount(); }
-void  __fastcall mpm_setLodIndex(void* s, void*, int l)       { self(s)->setLodIndex(l); }
-int   __fastcall mpm_getLodIndex(void* s, void*)              { return self(s)->getLodIndex(); }
-int   __fastcall mpm_getLodCount(void* s, void*)              { return self(s)->getLodCount(); }
-void  __fastcall mpm_setDword58(void* s, void*, unsigned int v) { self(s)->setDword58(v); }
-unsigned char __fastcall mpm_getFirstPerson(void* s, void*)   { return self(s)->getFirstPerson(); }
-void  __fastcall mpm_setFirstPerson(void* s, void*, unsigned int v)
+void  MPM_CALLCONV mpm_setName(void* s, MPM_DUMMY_EDX const vc71::string& name) { self(s)->m_name = name.c_str(); }
+void  MPM_CALLCONV mpm_setGeomIndex(void* s, MPM_DUMMY_EDX int g)      { self(s)->setGeomIndex(g); }
+int   MPM_CALLCONV mpm_getGeomIndex(void* s)             { return self(s)->getGeomIndex(); }
+int   MPM_CALLCONV mpm_getGeomCount(void* s)             { return self(s)->getGeomCount(); }
+void  MPM_CALLCONV mpm_setLodIndex(void* s, MPM_DUMMY_EDX int l)       { self(s)->setLodIndex(l); }
+int   MPM_CALLCONV mpm_getLodIndex(void* s)              { return self(s)->getLodIndex(); }
+int   MPM_CALLCONV mpm_getLodCount(void* s)              { return self(s)->getLodCount(); }
+void  MPM_CALLCONV mpm_setDword58(void* s, MPM_DUMMY_EDX unsigned int v) { self(s)->setDword58(v); }
+unsigned char MPM_CALLCONV mpm_getFirstPerson(void* s)   { return self(s)->getFirstPerson(); }
+void  MPM_CALLCONV mpm_setFirstPerson(void* s, MPM_DUMMY_EDX unsigned int v)
 { self(s)->setFirstPerson(static_cast<unsigned char>(v)); }  // `mov al, [ebp+8]` - the low byte
-unsigned char __fastcall mpm_getAlternateView(void* s, void*) { return self(s)->getAlternateView(); }
-void  __fastcall mpm_setAlternateView(void* s, void*, unsigned int v)
+unsigned char MPM_CALLCONV mpm_getAlternateView(void* s) { return self(s)->getAlternateView(); }
+void  MPM_CALLCONV mpm_setAlternateView(void* s, MPM_DUMMY_EDX unsigned int v)
 { self(s)->setAlternateView(static_cast<unsigned char>(v)); }
-void  __fastcall mpm_slotF8(void* s, void*, unsigned int a, unsigned int b, unsigned int c)
+void  MPM_CALLCONV mpm_slotF8(void* s, MPM_DUMMY_EDX unsigned int a, unsigned int b, unsigned int c)
 { self(s)->slotF8(a, b, c); }
-void  __fastcall mpm_setAlpha(void* s, void*, float v)        { self(s)->setAlpha(v); }
+void  MPM_CALLCONV mpm_setAlpha(void* s, MPM_DUMMY_EDX float v)        { self(s)->setAlpha(v); }
 
 // The shared bodies.
-void  __fastcall mpm_empty0(void*, void*) {}
-void  __fastcall mpm_empty1(void*, void*, unsigned int) {}
-void  __fastcall mpm_empty2(void*, void*, unsigned int, unsigned int) {}
-void  __fastcall mpm_empty3(void*, void*, unsigned int, unsigned int, unsigned int) {}
-void  __fastcall mpm_empty6(void*, void*, unsigned int, unsigned int, unsigned int,
+void  MPM_CALLCONV mpm_empty0(void*) {}
+void  MPM_CALLCONV mpm_empty1(void*, MPM_DUMMY_EDX unsigned int) {}
+void  MPM_CALLCONV mpm_empty2(void*, MPM_DUMMY_EDX unsigned int, unsigned int) {}
+void  MPM_CALLCONV mpm_empty3(void*, MPM_DUMMY_EDX unsigned int, unsigned int, unsigned int) {}
+void  MPM_CALLCONV mpm_empty6(void*, MPM_DUMMY_EDX unsigned int, unsigned int, unsigned int,
                             unsigned int, unsigned int, unsigned int) {}
-unsigned int __fastcall mpm_zero0(void*, void*) { return 0; }
-unsigned int __fastcall mpm_zero1(void*, void*, unsigned int) { return 0; }
-bool  __fastcall mpm_false0(void*, void*) { return false; }
-bool  __fastcall mpm_false1(void*, void*, unsigned int) { return false; }
-int   __fastcall mpm_minusOne(void*, void*) { return -1; }
-int   __fastcall mpm_seven(void*, void*) { return 7; }
+unsigned int MPM_CALLCONV mpm_zero0(void*) { return 0; }
+unsigned int MPM_CALLCONV mpm_zero1(void*, MPM_DUMMY_EDX unsigned int) { return 0; }
+bool  MPM_CALLCONV mpm_false0(void*) { return false; }
+bool  MPM_CALLCONV mpm_false1(void*, MPM_DUMMY_EDX unsigned int) { return false; }
+int   MPM_CALLCONV mpm_minusOne(void*) { return -1; }
+int   MPM_CALLCONV mpm_seven(void*) { return 7; }
 
 // IScaleable - four adjustor thunks (`sub ecx, 30h; jmp`) and the two bodies.
-int   __fastcall mpms_addRef(void* s, void*)                  { return fromScaleable(s)->addRef(); }
-int   __fastcall mpms_getRef(void* s, void*)                  { return fromScaleable(s)->getRef(); }
-int   __fastcall mpms_release(void* s, void*)                 { return fromScaleable(s)->release(); }
-void* __fastcall mpms_queryInterface(void* s, void*, unsigned int iid)
+int   MPM_CALLCONV mpms_addRef(void* s)                  { return fromScaleable(s)->addRef(); }
+int   MPM_CALLCONV mpms_getRef(void* s)                  { return fromScaleable(s)->getRef(); }
+int   MPM_CALLCONV mpms_release(void* s)                 { return fromScaleable(s)->release(); }
+void* MPM_CALLCONV mpms_queryInterface(void* s, MPM_DUMMY_EDX unsigned int iid)
 { return fromScaleable(s)->queryInterface(iid); }
-void  __fastcall mpms_setScale(void* s, void*, const Vec3& v) { fromScaleable(s)->setScale(v); }
-const Vec3& __fastcall mpms_getScale(void* s, void*)          { return fromScaleable(s)->getScale(); }
+void  MPM_CALLCONV mpms_setScale(void* s, MPM_DUMMY_EDX const Vec3& v) { fromScaleable(s)->setScale(v); }
+const Vec3& MPM_CALLCONV mpms_getScale(void* s)          { return fromScaleable(s)->getScale(); }
 
 } // anonymous namespace
 
