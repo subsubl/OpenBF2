@@ -788,11 +788,11 @@ void Terrain::drawMain()
     {
         if (m_shadowRanges.first)
         {
-            const unsigned int count = static_cast<unsigned int>((m_shadowRanges.last - m_shadowRanges.first) / 24);
+            const unsigned int count = static_cast<unsigned int>((m_shadowRanges.last - m_shadowRanges.first) / sizeof(TerrainShadowRange));
             if (count)
             {
                 dx9rend::effectBeginPass(m_effect, 7u);
-                dx9rend::indexBufferBind(m_indexBuffer);
+                dx9rend::indexBufferBind(m_lodIndexBuffer);
                 param(m_hShadowMap)->setValue(*reinterpret_cast<void**>(lightManagerRaw() + lmScaledOffset(0x21C)), 0);
                 for (QuadPatch** p = reinterpret_cast<QuadPatch**>(m_shadowPatches.first);
                      p != reinterpret_cast<QuadPatch**>(m_shadowPatches.last); ++p)

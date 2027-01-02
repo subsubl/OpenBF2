@@ -723,6 +723,17 @@ unsigned int& terrainRendererStat(unsigned int byteOffset);
 // LightManager +0x79C: the dynamic-shadow records (1176 bytes each; a Frustum sits at +16, the
 // lightviewprojortho matrix at +760 and lightviewproj at +952). The tree's LightManager never fills
 // it, so every reader below finds it empty; the offset is the shipped one (sub_1015C550).
+// X64-safe entry in Terrain::m_shadowRanges (retail x86 used a packed 24-byte slot with 32-bit pointers).
+struct TerrainCullerNode;
+struct TerrainShadowRange
+{
+    unsigned int             startIndex;
+    unsigned int             indexCount;
+    const unsigned char*     shadow;
+    const TerrainCullerNode* node;
+    int                      patchIndex;
+};
+
 vc71::vector_layout& terrainShadowRecords();
 unsigned int terrainShadowRecordCount();
 // sub_101C7980 - true unless one of the six frustum planes has the box entirely in front of it

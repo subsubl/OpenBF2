@@ -2036,50 +2036,87 @@ void QuadPatch::drawShadow()
         for (unsigned int k = 0; ; ++k)
         {
             const vc71::vector_layout& ranges = t->m_shadowRanges;
-            if (!ranges.first || k >= static_cast<unsigned int>((ranges.last - ranges.first) / 24))
+            if (!ranges.first || k >= static_cast<unsigned int>((ranges.last - ranges.first) / sizeof(TerrainShadowRange)))
                 break;
-            const unsigned int* const record = reinterpret_cast<const unsigned int*>(ranges.first + 24 * k);
-            const TerrainCullerNode* const node = reinterpret_cast<const TerrainCullerNode*>(record[3]);
-            const unsigned char* const shadow = reinterpret_cast<const unsigned char*>(record[2]);
-            if (node->lod == lod && static_cast<int>(record[5]) == patchIndex)
+            const TerrainShadowRange* const record =
+                reinterpret_cast<const TerrainShadowRange*>(ranges.first) + k;
+            const TerrainCullerNode* const node = record->node;
+            const unsigned char* const shadow = record->shadow;
+            if (node && shadow && node->lod == lod && record->patchIndex == patchIndex)
             {
                 param(t->m_hLightViewProj)->setValue(shadow + 952, 0);
                 param(t->m_hLightViewProjOrtho)->setValue(shadow + 760, 0);
                 param(t->m_hTexLayer[0])->setValue(lightmap, 0);
                 if (t->m_currentLod != lod)
                     t->setMorphConstants(lod);
-                const unsigned int prims = record[1] / 3;
-                drawPatchRange(t, prims, s_vertexCount, record[0]);
+                const unsigned int prims = record->indexCount / 3;
+                drawPatchRange(t, prims, s_vertexCount, record->startIndex);
                 terrainRendererStat(624) += prims;
             }
         }
     }
 }
 
-// one call of sub_1018AC00 per dynamic-shadow record of the LightManager; answers
-// whether any range was written. The record vector stays empty while no template carries flag
-// 0x800 (the directional casters' test, XpLightManager.cpp ~1159), so the loop body - unread - is
-// not entered today. objectManager's `castsDynamicShadow` row sets that flag on about 100 stock
-// templates and is held for this reason (RW-261): with it and dynamic shadows on, this stops.
+// Gather overlapping visible terrain node ranges for each dynamic-shadow record into Terrain::m_shadowRanges.
+// Uses Terrain::m_lodIndexBuffer indices (bound in Terrain::drawMain pass 7) so LOD morphing matches the patch draw.
 bool QuadPatch::gatherShadowRanges(void** lockedIndices, int* cursor)
 {
-    unsigned char any = 0;
+    (void)lockedIndices;
+    (void)cursor;
+    bool any = false;
     const vc71::vector_layout& records = terrainShadowRecords();
-    for (unsigned int i = 0; ; ++i)
-    {
+    if (!records.first || !terrain || !terrain->m_culler)
+        return false;
+
 #if defined(_M_IX86) || defined(__i386__)
-        constexpr unsigned int kShadowRecordStride = 0x498u;
+    constexpr unsigned int kShadowRecordStride = 0x498u;
 #else
-        constexpr unsigned int kShadowRecordStride = 0x4B0u;
+    constexpr unsigned int kShadowRecordStride = 0x4B0u;
 #endif
-        if (!records.first || i >= static_cast<unsigned int>((records.last - records.first) / kShadowRecordStride))
-            break;
-        (void)lockedIndices;
-        (void)cursor;
-        RD9_FRONTIER("dice::hfe::geom::QuadPatch::gatherShadowRanges (sub_1018AC00 - the shadow "
-                     "record vs patch range gather into Terrain +0x36C; unread, 3.8 KB)", 0x00);
+    const unsigned int recordCount =
+        static_cast<unsigned int>((records.last - records.first) / kShadowRecordStride);
+    if (!recordCount)
+        return false;
+
+    const vc71::vector_layout* const visibleList = terrain->m_culler->visiblePatches();
+    if (!visibleList || !visibleList->first)
+        return false;
+
+    for (unsigned int i = 0; i < recordCount; ++i)
+    {
+        const unsigned char* const shadow =
+            reinterpret_cast<const unsigned char*>(records.first) + i * kShadowRecordStride;
+        const Frustum* const frustum = reinterpret_cast<const Frustum*>(shadow + 0x10);
+        if (!frustum->inside(sphereCentre, sphereRadius))
+            continue;
+
+        TerrainCullerNode** it = reinterpret_cast<TerrainCullerNode**>(visibleList->first);
+        TerrainCullerNode** const end = reinterpret_cast<TerrainCullerNode**>(visibleList->last);
+        for (; it != end; ++it)
+        {
+            TerrainCullerNode* const node = *it;
+            if (!node || node->patch != this)
+                continue;
+            const float minMax[6] = {
+                node->bounds.min.x, node->bounds.min.y, node->bounds.min.z,
+                node->bounds.max.x, node->bounds.max.y, node->bounds.max.z
+            };
+            if (!terrainFrustumIntersectsBox(frustum, minMax))
+                continue;
+            const unsigned int count = lodCount(node);
+            if (!count)
+                continue;
+            TerrainShadowRange entry;
+            entry.startIndex = lodStart(node);
+            entry.indexCount = count;
+            entry.shadow = shadow;
+            entry.node = node;
+            entry.patchIndex = patchIndex;
+            vc71::vectorPushBackIn(terrain->m_shadowRanges, sizeof(TerrainShadowRange), &entry);
+            any = true;
+        }
     }
-    return any != 0;
+    return any;
 }
 
 // the Ra water submit: an RaQuadPatchAdapter over this patch's streams, a lighting
